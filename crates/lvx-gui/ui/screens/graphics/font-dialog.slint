@@ -2,6 +2,7 @@
 // of the channel and families downloaded from Google Fonts; a font file can
 // be added from this computer, a Google Fonts family downloaded by name.
 
+import { ListView } from "std-widgets.slint";
 import { TabFade } from "../../components/tab-fade.slint";
 import { Theme } from "../../theme/tokens.slint";
 import { Icons } from "../../theme/icons.slint";
@@ -34,8 +35,8 @@ component FontLine inherits ListRow {
         horizontal-stretch: 1;
         vertical-alignment: center;
         text: f.name;
-        // system families preview in their own typeface
-        font-family: f.file || f.note != "" ? "" : f.value;
+        // families preview in their own typeface (font files by name only)
+        font-family: f.file ? "" : f.value;
         font-size: 16px;
         color: Theme.color.on-surface;
         overflow: elide;
@@ -95,6 +96,34 @@ component GoogleLine inherits ListRow {
     }
 }
 
+// The chosen font on a sample line.
+component FontPreview inherits Rectangle {
+    height: 64px;
+    border-radius: Theme.radius-m;
+    background: Theme.color.surface-container-high;
+    clip: true;
+    HorizontalLayout {
+        padding-left: Theme.sp4;
+        padding-right: Theme.sp4;
+        spacing: Theme.sp3;
+        Text {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: "Эфир 24/7 — Съешь ещё этих мягких булок. Aa Bb 0123";
+            font-family: Gfx.s-font;
+            font-size: 24px;
+            color: Theme.color.on-surface;
+            overflow: elide;
+        }
+        Label {
+            text: Gfx.s-font == "" ? "По умолчанию" : "Предпросмотр";
+            vertical-alignment: center;
+            type-style: Theme.body-small;
+            color: Theme.color.on-surface-variant;
+        }
+    }
+}
+
 component InstalledTab inherits VerticalLayout {
     spacing: Theme.sp3;
     SearchField {
@@ -110,19 +139,15 @@ component InstalledTab inherits VerticalLayout {
         border-width: 1px;
         border-color: Theme.color.outline-variant;
         clip: true;
-        if Gfx.font-loading: CircularProgress { }
-        Flickable {
-            VerticalLayout {
-                alignment: start;
-                FontLine {
-                    f: { value: "", name: "По умолчанию", file: false, note: "" };
-                }
-                for f in Gfx.font-list: FontLine {
-                    f: f;
-                }
+        // only the visible rows are drawn: hundreds of typefaces stay quick
+        ListView {
+            for f in Gfx.font-list: FontLine {
+                f: f;
             }
         }
+        if Gfx.font-loading: CircularProgress { }
     }
+    FontPreview { }
 }
 
 component GoogleTab inherits VerticalLayout {
@@ -165,17 +190,14 @@ component GoogleTab inherits VerticalLayout {
                 color: Theme.color.error;
             }
         }
-        Flickable {
-            VerticalLayout {
-                alignment: start;
-                for f in Gfx.gf-list: GoogleLine {
-                    f: f;
-                }
+        ListView {
+            for f in Gfx.gf-list: GoogleLine {
+                f: f;
             }
         }
     }
     Label {
-        text: "Шрифт скачивает сервер вещания (нужен интернет) в папку канала: он переносится вместе с каналом при экспорте. Шрифты Google Fonts бесплатны и открыты (OFL / Apache).";
+        text: "Шрифт скачивает сервер вещания (нужен интернет) в папку канала: он переносится вместе с каналом при экспорте и сразу доступен остальным каналам — скачивать заново не нужно. Шрифты Google Fonts бесплатны и открыты (OFL / Apache).";
         wrap: word-wrap;
         type-style: Theme.body-small;
         color: Theme.color.on-surface-variant;

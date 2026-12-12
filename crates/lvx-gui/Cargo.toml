@@ -21,7 +21,7 @@ sha2 = "0.10.9"
 # femtovg over wgpu (Direct3D 12 / Vulkan on Windows, Metal on macOS,
 # Vulkan / GL on Linux): over OpenGL animations stuttered on Windows.
 # Keep OpenGL available for machines without a Vulkan adapter.
-slint = { version = "1.18.1", features = ["unstable-winit-030", "renderer-femtovg-wgpu", "renderer-femtovg"] }
+slint = { version = "1.18.1", features = ["unstable-winit-030", "renderer-femtovg-wgpu", "renderer-femtovg", "unstable-fontique-011"] }
 pollster = "0.4.0"
 # notification chime and listening to the air (C6); no decoders needed
 rodio = { version = "0.23.0", default-features = false, features = ["playback"] }

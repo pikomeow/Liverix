@@ -37,18 +37,29 @@ pub async fn list(State(s): State<AppState>, c: Caller, Path(id): Path<String>) 
     let h = channel(&s, &id)?;
     let dir = h.read(|d| d.dir.join(FONTS_DIR));
     let root = h.shared.root.clone();
-    let (system, files, families) = tokio::task::spawn_blocking(move || {
+    let (system, files, families, google) = tokio::task::spawn_blocking(move || {
         let mut files: Vec<String> = std::fs::read_dir(&dir)
             .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| is_font(p)).map(|p| paths::to_stored(&root, &p)).collect())
             .unwrap_or_default();
         files.sort();
-        // families of the font files in sub-folders (Google Fonts downloads)
-        let families = lvx_gfx::fonts::families_in(&dir.join(lvx_engine::google_fonts::DIR));
-        (system_families().clone(), files, families)
+        // Google Fonts downloads of every channel and of the project: the
+        // graphics find a family in any of them, so it needs no new download
+        let mut dirs = vec![dir.clone(), root.join(FONTS_DIR)];
+        if let Ok(rd) = std::fs::read_dir(root.join("channels")) {
+            dirs.extend(rd.flatten().map(|e| e.path().join(FONTS_DIR)).filter(|d| *d != dir));
+        }
+        let gf = lvx_engine::google_fonts::DIR;
+        let mut families: Vec<String> = dirs.iter().flat_map(|d| lvx_gfx::fonts::families_in(&d.join(gf))).collect();
+        let mut google: Vec<String> = dirs.iter().flat_map(|d| lvx_engine::google_fonts::downloaded_in(d)).collect();
+        for v in [&mut families, &mut google] {
+            v.sort_by_key(|a| a.to_lowercase());
+            v.dedup();
+        }
+        (system_families().clone(), files, families, google)
     })
     .await
     .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    Ok(Json(json!({ "system": system, "files": files, "families": families })))
+    Ok(Json(json!({ "system": system, "files": files, "families": families, "google": google })))
 }
 
 #[derive(Deserialize)]

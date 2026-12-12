@@ -131,6 +131,29 @@ pub fn parse_css(css: &str) -> Vec<(String, String)> {
     out
 }
 
+/// Holds the Google name of a downloaded family in its folder.
+const FAMILY_FILE: &str = "family.txt";
+
+/// Google names of the families downloaded under `fonts_dir` (folders of
+/// older downloads give their folder name).
+pub fn downloaded_in(fonts_dir: &Path) -> Vec<String> {
+    let Ok(rd) = std::fs::read_dir(fonts_dir.join(DIR)) else { return Vec::new() };
+    let mut v: Vec<String> = rd
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| {
+            std::fs::read_to_string(e.path().join(FAMILY_FILE))
+                .ok()
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| e.file_name().to_string_lossy().into_owned())
+        })
+        .collect();
+    v.sort_by_key(|a| a.to_lowercase());
+    v.dedup();
+    v
+}
+
 /// File-system safe version of a family name.
 fn file_stem(family: &str) -> String {
     family.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect()
@@ -171,6 +194,8 @@ pub fn download(family: &str, fonts_dir: &Path) -> Result<Vec<PathBuf>, String> 
     let stem = file_stem(&info.family);
     let dir = fonts_dir.join(DIR).join(&stem);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    // the Google name, for the list of downloaded families
+    let _ = std::fs::write(dir.join(FAMILY_FILE), &info.family);
     let mut written = Vec::new();
     for (style, url) in files {
         let data = agent()
@@ -214,6 +239,16 @@ mod tests {
         assert_eq!(c[0].family, "A Sans");
         assert!(c[0].cyrillic && c[0].bold && c[0].italic);
         assert!(!c[1].cyrillic && !c[1].bold);
+    }
+
+    #[test]
+    fn downloaded_families_keep_their_google_names() {
+        let d = std::env::temp_dir().join(format!("lvx-gf-{}", std::process::id()));
+        std::fs::create_dir_all(d.join(DIR).join("PTSans")).unwrap();
+        std::fs::write(d.join(DIR).join("PTSans").join(FAMILY_FILE), "PT Sans").unwrap();
+        std::fs::create_dir_all(d.join(DIR).join("Roboto")).unwrap();
+        assert_eq!(downloaded_in(&d), vec!["PT Sans".to_string(), "Roboto".to_string()]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
