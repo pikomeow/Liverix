@@ -56,7 +56,8 @@ pub struct Runtime {
     rx: mpsc::Receiver<Request>,
     status_tx: watch::Sender<ChannelStatus>,
     rundown_tx: watch::Sender<Arc<Rundown>>,
-    rundown_version: u64,
+    /// Scheduler version and opening / closing lengths last published.
+    rundown_key: (u64, usize, usize),
     events: broadcast::Sender<Event>,
     done_tx: mpsc::Sender<(u64, PlayOutcome)>,
     done_rx: mpsc::Receiver<(u64, PlayOutcome)>,
@@ -125,7 +126,7 @@ impl Runtime {
             rx,
             status_tx,
             rundown_tx,
-            rundown_version: 0,
+            rundown_key: (0, 0, 0),
             events,
             done_tx,
             done_rx,

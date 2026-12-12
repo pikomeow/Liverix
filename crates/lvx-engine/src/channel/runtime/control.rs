@@ -1,5 +1,6 @@
 //! Operator commands: start/stop, skip, manual mode, inserts, graphics.
 
+use lvx_core::add_ms;
 use lvx_core::config::ChannelConfig;
 use lvx_core::project::ChannelData;
 use lvx_core::validate::{Severity, validate_channel_full};
@@ -221,13 +222,16 @@ impl Runtime {
         if ok { Ok(()) } else { Err(format!("unknown graphic element '{id}'")) }
     }
 
-    /// When the on-air item is expected to end (or now).
+    /// When the planned schedule resumes: the on-air item's expected end
+    /// (or now), after the opening inserts still waiting to play.
     pub(super) fn expected_end(&self) -> lvx_core::WallTime {
-        self.on_air
+        let end = self
+            .on_air
             .as_ref()
             .map(|o| lvx_core::add_ms(o.started, o.item.duration_ms - o.offset_ms))
             .filter(|t| *t > now())
-            .unwrap_or_else(now)
+            .unwrap_or_else(now);
+        add_ms(end, self.opening.iter().map(|(i, o)| (i.duration_ms - o).max(0)).sum())
     }
 
     /// Re-read channel files from disk and replan.
@@ -308,21 +312,24 @@ impl Runtime {
         });
         {
             let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
+            // opening inserts play first: the schedule continues after them,
+            // so the rundown shows them and its times stay true
+            if !recovering || resume.is_none() {
+                self.opening = self.sched.broadcast_bookend(&data, t, true).into_iter().map(|item| (item, 0)).collect();
+            }
+            let opening_ms: i64 = self.opening.iter().map(|(i, _)| i.duration_ms.max(0)).sum();
+            let from = add_ms(t, opening_ms);
             match &resume {
                 Some((item, offset)) => {
-                    let end = lvx_core::add_ms(t, item.duration_ms - offset);
+                    let end = add_ms(from, item.duration_ms - offset);
                     self.sched.replan_hard(&data, end);
                 }
                 None => {
                     self.sched.block_key = None;
                     self.sched.block_items_done = 0;
-                    self.sched.replan_hard(&data, t);
+                    self.sched.replan_hard(&data, from);
                 }
             }
-        }
-        if !recovering || resume.is_none() {
-            let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
-            self.opening = self.sched.broadcast_bookend(&data, t, true).into_iter().map(|item| (item, 0)).collect();
         }
         if let Some((item, offset)) = resume {
             tracing::info!(channel = %self.shared.id, media = %item.media, offset, "resuming after restart");

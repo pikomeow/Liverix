@@ -101,11 +101,32 @@ impl Runtime {
         }
     }
 
-    /// Publish the rundown when it changed.
+    /// Publish the rundown when it changed. Opening / closing inserts that
+    /// play before the planned items are shown first, timed from now.
     pub(super) fn publish_rundown(&mut self) {
-        if self.sched.version != self.rundown_version {
-            self.rundown_version = self.sched.version;
-            let _ = self.rundown_tx.send(std::sync::Arc::new(self.sched.rundown.clone()));
+        let key = (self.sched.version, self.opening.len(), self.closing.as_ref().map_or(0, |c| c.len()));
+        if key == self.rundown_key {
+            return;
         }
+        self.rundown_key = key;
+        if key.1 == 0 && key.2 == 0 {
+            let _ = self.rundown_tx.send(std::sync::Arc::new(self.sched.rundown.clone()));
+            return;
+        }
+        let mut t = self.on_air.as_ref().map(|o| add_ms(o.started, o.item.duration_ms - o.offset_ms)).unwrap_or_else(now);
+        let mut items = Vec::new();
+        let ahead = self.closing.iter().flatten().map(|i| (i, 0)).chain(self.opening.iter().map(|(i, o)| (i, *o)));
+        for (item, offset) in ahead {
+            let mut item = item.clone();
+            item.start = t;
+            item.duration_ms = (item.duration_ms - offset).max(0);
+            t = add_ms(t, item.duration_ms);
+            items.push(item);
+        }
+        if self.closing.is_none() {
+            items.extend(self.sched.rundown.items.iter().cloned());
+        }
+        let r = lvx_core::rundown::Rundown { items, warnings: self.sched.rundown.warnings.clone() };
+        let _ = self.rundown_tx.send(std::sync::Arc::new(r));
     }
 }
