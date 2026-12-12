@@ -42,6 +42,7 @@ pub(super) enum Src<'a> {
     Media { items: &'a [String], pos: usize },
     Category { category: &'a str, kind: MediaKind },
     AdBreak { brk: &'a AdBreak },
+    Scene { m: &'a MediaItem, duration: Option<crate::Dur> },
     Empty,
 }
 

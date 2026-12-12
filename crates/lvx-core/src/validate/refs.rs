@@ -108,6 +108,9 @@ fn block_source(ch: &ChannelData, loc: &str, block: &str, src: &BlockSource, r: 
                 r.warn(loc, format!("block '{block}': no media in category '{category}'"));
             }
         }
+        BlockSource::Scene { scene, .. } if ch.library.get(scene).is_none_or(|m| !m.is_scene()) => {
+            r.error(loc, format!("block '{block}' uses unknown scene '{scene}'"))
+        }
         BlockSource::AdBreak { ad_break } if ch.rules.ad_break(ad_break).is_none() => {
             r.error(loc, format!("block '{block}' uses unknown ad break '{ad_break}'"))
         }

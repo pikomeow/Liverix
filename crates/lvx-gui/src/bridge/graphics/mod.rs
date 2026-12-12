@@ -1576,7 +1576,10 @@ fn rules_rows(c: &mut Ctx) {
             hide_empty: r.hide_if_empty,
             mode: rule_view::mode(&r.timing),
             summary: s(rule_view::summary(r)),
-            element_name: s(cfg.element(&r.element).map(|e| if e.name.is_empty() { e.id.clone() } else { e.name.clone() }).unwrap_or_default()),
+            element_name: s(cfg
+                .element(&r.element)
+                .map(|e| if e.name.is_empty() { e.id.clone() } else { e.name.clone() })
+                .unwrap_or_default()),
             extra_count: rule_view::extra_count(r),
             error: s(if cfg.elements.iter().any(|e| e.id == r.element) { "" } else { "Элемент не найден" }),
         })
@@ -1708,7 +1711,11 @@ fn rule_insert_var(c: &mut Ctx, i: usize, k: usize, var: &str) {
 }
 
 fn field_is_structural(key: &str) -> bool {
-    key.ends_with("-enabled") || key.ends_with("-element") || key.ends_with("-kind") || key.ends_with("-hide-empty") || key.ends_with("-mode")
+    key.ends_with("-enabled")
+        || key.ends_with("-element")
+        || key.ends_with("-kind")
+        || key.ends_with("-hide-empty")
+        || key.ends_with("-mode")
 }
 
 /// "a, b" → ["a", "b"].

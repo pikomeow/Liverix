@@ -35,6 +35,10 @@ where
                 Some(brk) => Src::AdBreak { brk },
                 None => Src::Empty,
             },
+            BlockSource::Scene { scene, duration } => match self.media(scene) {
+                Some(m) if m.enabled && m.is_scene() => Src::Scene { m, duration: *duration },
+                _ => Src::Empty,
+            },
         }
     }
 
@@ -98,7 +102,7 @@ where
                 let pick = self.pick_weighted(&cands, avoid)?;
                 Some((pick, Src::Category { category, kind: *kind }))
             }
-            Src::AdBreak { .. } | Src::Empty => None,
+            Src::AdBreak { .. } | Src::Scene { .. } | Src::Empty => None,
         }
     }
 

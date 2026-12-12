@@ -221,6 +221,9 @@ pub fn refresh(c: &mut Ctx) {
     g.set_schedule_index(if has { c.grid.sched as i32 } else { -1 });
     g.set_playlists(vec_model(c.model.playlists.iter().map(|p| SharedString::from(p.id.clone())).collect()));
     g.set_ad_breaks(vec_model(c.model.rules.ad_breaks.iter().map(|b| SharedString::from(b.id.clone())).collect()));
+    g.set_scenes(vec_model(
+        scenes(c).map(|m| SharedString::from(if m.title.is_empty() { m.id.clone() } else { m.title.clone() })).collect(),
+    ));
     let Some(s) = set.schedules.get(c.grid.sched) else {
         g.set_templates(vec_model(Vec::new()));
         g.set_days(vec_model(Vec::new()));
@@ -263,6 +266,11 @@ pub fn refresh(c: &mut Ctx) {
     flags(c);
 }
 
+/// Scenes of the library, in the order of the block source picker.
+fn scenes(c: &Ctx) -> impl Iterator<Item = &lvx_core::media::MediaItem> {
+    c.model.library.iter().filter(|m| m.is_scene())
+}
+
 fn source_parts(c: &Ctx, src: &BlockSource) -> (i32, i32, String) {
     match src {
         BlockSource::Playlist { playlist, .. } => {
@@ -273,6 +281,9 @@ fn source_parts(c: &Ctx, src: &BlockSource) -> (i32, i32, String) {
         BlockSource::AdBreak { ad_break } => {
             (3, c.model.rules.ad_breaks.iter().position(|b| &b.id == ad_break).map(|i| i as i32).unwrap_or(-1), String::new())
         }
+        BlockSource::Scene { scene, duration } => {
+            (4, scenes(c).position(|m| &m.id == scene).map(|i| i as i32).unwrap_or(-1), duration.map(|d| d.to_string()).unwrap_or_default())
+        }
     }
 }
 
@@ -281,6 +292,7 @@ fn block_row(c: &Ctx, i: usize, b: &Block) -> BlockRow {
     let problem = match &b.source {
         BlockSource::Playlist { playlist, .. } if !c.model.playlists.iter().any(|p| &p.id == playlist) => "плейлист не найден",
         BlockSource::AdBreak { ad_break } if !c.model.rules.ad_breaks.iter().any(|x| &x.id == ad_break) => "рекламный блок не найден",
+        BlockSource::Scene { scene, .. } if !scenes(c).any(|m| &m.id == scene) => "сцена не найдена",
         _ => "",
     };
     BlockRow {
@@ -394,11 +406,13 @@ fn block_edited(c: &mut Ctx, i: usize, field: &str, v: &str) {
         "source-type" => {
             let first_pl = c.model.playlists.first().map(|p| p.id.clone()).unwrap_or_default();
             let first_ab = c.model.rules.ad_breaks.first().map(|b| b.id.clone()).unwrap_or_default();
+            let first_scene = scenes(c).next().map(|m| m.id.clone()).unwrap_or_default();
             let src = match v {
                 "0" => BlockSource::Playlist { playlist: first_pl, restart: false },
                 "1" => BlockSource::Media { items: vec![] },
                 "2" => BlockSource::Category { category: String::new(), kind: None },
-                _ => BlockSource::AdBreak { ad_break: first_ab },
+                "3" => BlockSource::AdBreak { ad_break: first_ab },
+                _ => BlockSource::Scene { scene: first_scene, duration: None },
             };
             with_block(c, i, field, move |b| b.source = src);
             update_row(c, i, "");
@@ -407,6 +421,7 @@ fn block_edited(c: &mut Ctx, i: usize, field: &str, v: &str) {
             let idx: usize = v.parse().unwrap_or(0);
             let pl = c.model.playlists.get(idx).map(|p| p.id.clone());
             let ab = c.model.rules.ad_breaks.get(idx).map(|b| b.id.clone());
+            let sc = scenes(c).nth(idx).map(|m| m.id.clone());
             with_block(c, i, field, move |b| match &mut b.source {
                 BlockSource::Playlist { playlist, .. } => {
                     if let Some(p) = pl {
@@ -418,6 +433,11 @@ fn block_edited(c: &mut Ctx, i: usize, field: &str, v: &str) {
                         *ad_break = a;
                     }
                 }
+                BlockSource::Scene { scene, .. } => {
+                    if let Some(s) = sc {
+                        *scene = s;
+                    }
+                }
                 _ => {}
             });
             update_row(c, i, "");
@@ -425,6 +445,15 @@ fn block_edited(c: &mut Ctx, i: usize, field: &str, v: &str) {
         "source-text" => with_block(c, i, field, |b| match &mut b.source {
             BlockSource::Media { items } => *items = v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
             BlockSource::Category { category, .. } => *category = v.trim().to_string(),
+            BlockSource::Scene { duration, .. } => {
+                if v.trim().is_empty() {
+                    *duration = None;
+                } else if let Ok(d) = v.trim().parse::<Dur>()
+                    && d.ms() > 0
+                {
+                    *duration = Some(d);
+                }
+            }
             _ => {}
         }),
         "late" => {

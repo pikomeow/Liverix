@@ -273,9 +273,7 @@ pub fn fill(g: &Gfx, recent: &[String]) {
         PRESETS.iter().filter(|p| p.category == cats[i].0).collect()
     };
     g.set_add_presets(vec_model(
-        list.iter()
-            .map(|p| GfxPreset { id: s(p.id), title: s(p.title), icon: s(p.icon), badge: SharedString::from(p.badge) })
-            .collect(),
+        list.iter().map(|p| GfxPreset { id: s(p.id), title: s(p.title), icon: s(p.icon), badge: SharedString::from(p.badge) }).collect(),
     ));
 }
 

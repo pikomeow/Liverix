@@ -28,6 +28,14 @@ pub enum BlockSource {
     },
     /// A configured ad break.
     AdBreak { ad_break: String },
+    /// A scene (library item with a scene) for `duration`; without it the
+    /// scene lasts until the next fixed block (or `max_duration`), else its
+    /// own length.
+    Scene {
+        scene: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        duration: Option<Dur>,
+    },
 }
 
 /// What to do when a block cannot end before the next fixed-time block.

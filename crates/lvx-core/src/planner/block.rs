@@ -64,6 +64,7 @@ where
                 let items = self.build_ad_break(brk, t, None, false, 0);
                 return self.push_ad_items(items, t, Some(inst), false);
             }
+            Src::Scene { m, duration } => return self.fill_scene_block(inst, m, duration, t, hard_end, items_done),
             _ => {}
         }
         let bounds = BlockBounds {
@@ -90,6 +91,42 @@ where
                 Step::Placed => {}
                 Step::PlacedLast | Step::Stop => break,
             }
+        }
+        self.close_block(inst, &mut t);
+        t
+    }
+
+    /// A scene block: block rules around one scene stretched to its length.
+    fn fill_scene_block(
+        &mut self,
+        inst: &Inst<'a>,
+        m: &'a MediaItem,
+        duration: Option<crate::Dur>,
+        mut t: WallTime,
+        hard_end: Option<WallTime>,
+        items_done: usize,
+    ) -> WallTime {
+        let b = inst.block;
+        if items_done > 0 {
+            return t;
+        }
+        let block_start = t;
+        self.open_block(inst, &mut t);
+        let limit = [hard_end, b.max_duration.map(|d| add_ms(block_start, d.ms()))].into_iter().flatten().min();
+        let (len, end_at) = match (duration.map(|d| d.ms()).filter(|d| *d > 0), limit) {
+            (Some(d), Some(e)) if diff_ms(e, t) < d => (diff_ms(e, t), Some(e)),
+            (Some(d), _) => (d, None),
+            (None, Some(e)) => (diff_ms(e, t), Some(e)),
+            (None, None) => (m.play_duration(), None),
+        };
+        if len >= 1000 {
+            let cat = b.category.clone().or_else(|| m.category.clone());
+            self.push_main(m, &mut t, inst, cat, None, None, len, false);
+            if let Some(it) = self.out.last_mut() {
+                it.end_at = end_at;
+            }
+        } else {
+            self.warn(WarningKind::EmptySource, Some(t), format!("scene block '{}' has no time to air", b.id));
         }
         self.close_block(inst, &mut t);
         t

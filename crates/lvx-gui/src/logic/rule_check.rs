@@ -198,8 +198,7 @@ pub fn conditions_summary(c: &Conditions) -> String {
     const KIND_NAMES: [&str; 7] = ["передачи", "заставки", "реклама", "анонсы", "заполнение", "изображения", "потоки"];
     const DAYS: [&str; 7] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
     let mut parts: Vec<String> = Vec::new();
-    let kinds: Vec<&str> =
-        crate::fmt::KINDS.iter().zip(KIND_NAMES).filter(|(k, _)| c.kinds.contains(k)).map(|(_, n)| n).collect();
+    let kinds: Vec<&str> = crate::fmt::KINDS.iter().zip(KIND_NAMES).filter(|(k, _)| c.kinds.contains(k)).map(|(_, n)| n).collect();
     if !kinds.is_empty() {
         parts.push(kinds.join(", "));
     }
@@ -221,10 +220,8 @@ pub fn conditions_summary(c: &Conditions) -> String {
         (None, Some(t)) => parts.push(format!("до {}", hm(t))),
         _ => {}
     }
-    let more = [!c.blocks.is_empty(), !c.playlists.is_empty(), !c.exclude_media.is_empty(), !c.media.is_empty()]
-        .iter()
-        .filter(|x| **x)
-        .count();
+    let more =
+        [!c.blocks.is_empty(), !c.playlists.is_empty(), !c.exclude_media.is_empty(), !c.media.is_empty()].iter().filter(|x| **x).count();
     if more > 0 {
         parts.push(format!("ещё фильтров: {more}"));
     }
@@ -233,8 +230,7 @@ pub fn conditions_summary(c: &Conditions) -> String {
 
 /// Folded "Ограничения" section: "случайно · без повтора · приоритет 5".
 pub fn limits_summary(r: &InsertionRule) -> String {
-    let mut parts: Vec<String> =
-        vec![if r.select == lvx_core::rules::SelectMode::Random { "случайно" } else { "по очереди" }.into()];
+    let mut parts: Vec<String> = vec![if r.select == lvx_core::rules::SelectMode::Random { "случайно" } else { "по очереди" }.into()];
     if r.no_repeat {
         parts.push("без повтора подряд".into());
     }

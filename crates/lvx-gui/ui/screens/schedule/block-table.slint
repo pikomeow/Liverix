@@ -71,7 +71,7 @@ component BlockRowView inherits ListRow {
         alignment: center;
         Select {
             width: 130px;
-            options: ["Плейлист", "Ролики", "Категория", "Реклама"];
+            options: ["Плейлист", "Ролики", "Категория", "Реклама", "Сцена"];
             current-index: root.b.source-type;
             container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
             selected(i, _) => {
@@ -100,6 +100,28 @@ component BlockRowView inherits ListRow {
             container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
             selected(i, _) => {
                 Grid.block-edited(root.b.index, "source-index", i);
+            }
+        }
+        if root.b.source-type == 4: HorizontalLayout {
+            spacing: Theme.sp1;
+            Select {
+                horizontal-stretch: 1;
+                options: Grid.scenes;
+                current-index: root.b.source-index;
+                placeholder: Grid.scenes.length > 0 ? "Выберите сцену" : "Нет сцен";
+                container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
+                selected(i, _) => {
+                    Grid.block-edited(root.b.index, "source-index", i);
+                }
+            }
+            TextField {
+                width: 112px;
+                text: root.b.source-text;
+                placeholder: "до след. блока";
+                container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
+                edited(t) => {
+                    Grid.block-edited(root.b.index, "source-text", t);
+                }
             }
         }
         if root.b.source-type == 2: TextField {

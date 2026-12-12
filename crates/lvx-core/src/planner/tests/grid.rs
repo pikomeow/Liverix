@@ -215,3 +215,22 @@ fn replan_with_late_prefix_drops_optional_fillers() {
     assert_eq!(first_of_block(&r, "news").start, at(7, 0));
     assert_contiguous(&r);
 }
+
+#[test]
+fn scene_block_lasts_until_the_next_fixed_block_or_its_duration() {
+    let mut fx = Fx::new();
+    let sc = MediaItem::scene("clock", MediaKind::Filler, Dur::secs(60), crate::media::Scene::default());
+    fx.add(vec![prog("a", 10), sc]).playlist("m", &["a"]);
+    fx.blocks.push(fixed("sc", 6, 0, BlockSource::Scene { scene: "clock".into(), duration: None }));
+    fx.blocks.push(fixed("m", 7, 0, pl_src("m")));
+    fx.blocks.push(fixed("sc2", 8, 0, BlockSource::Scene { scene: "clock".into(), duration: Some(Dur::mins(5)) }));
+    let r = fx.plan(at(6, 0), at(8, 30));
+    let first = &r.items[0];
+    assert_eq!(first.media, "clock");
+    assert_eq!(first.duration_ms, 3_600_000);
+    assert_eq!(first.end_at, Some(at(7, 0)));
+    let second = r.items.iter().find(|i| i.block.as_deref() == Some("sc2")).unwrap();
+    assert_eq!(second.start, at(8, 0));
+    assert_eq!(second.duration_ms, 300_000);
+    assert_contiguous(&r);
+}

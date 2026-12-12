@@ -102,7 +102,9 @@ fn login_web_ended(c: &mut Ctx, r: Result<(String, bool), String>) {
 pub fn needs_login(error: &str) -> bool {
     let e = error.to_ascii_lowercase();
     e.contains("[youtube]")
-        && ["confirm your age", "age-restricted", "inappropriate for some users", "age restricted", "not a bot"].iter().any(|k| e.contains(k))
+        && ["confirm your age", "age-restricted", "inappropriate for some users", "age restricted", "not a bot"]
+            .iter()
+            .any(|k| e.contains(k))
 }
 
 /// YouTube's "Sign in to confirm you're not a bot" (other clients were
@@ -478,6 +480,9 @@ mod tests {
         assert!(!needs_login("[youtube] abc: Video unavailable"));
         assert!(needs_login("[youtube] Sign in to confirm you are not a bot. Use --cookies"));
         assert!(!needs_login("[vimeo] age-restricted"));
-        assert!(error_text("[youtube] x: Sign in to confirm you\u{2019}re not a bot. See https://github.com/yt-dlp/yt-dlp/wiki/FAQ").contains("не бот"));
+        assert!(
+            error_text("[youtube] x: Sign in to confirm you\u{2019}re not a bot. See https://github.com/yt-dlp/yt-dlp/wiki/FAQ")
+                .contains("не бот")
+        );
     }
 }
