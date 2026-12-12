@@ -613,6 +613,10 @@ fn analysis(c: &mut Ctx) {
     let cats = categories(c);
     g.set_problems(vec_model(rule_check::problems(&set, i, &cats).into_iter().map(SharedString::from).collect()));
     g.set_deps(vec_model(rule_check::dependencies(&set, i).into_iter().map(SharedString::from).collect()));
+    if let Some(r) = set.rules.get(i) {
+        g.set_cond_summary(s(rule_check::conditions_summary(&r.conditions)));
+        g.set_limits_summary(s(rule_check::limits_summary(r)));
+    }
 }
 
 fn toggle_list(c: &mut Ctx, kinds: bool, i: usize) {

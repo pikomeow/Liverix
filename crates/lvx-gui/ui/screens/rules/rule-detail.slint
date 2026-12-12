@@ -119,13 +119,25 @@ export component RuleDetail inherits Rectangle {
 
             WhenSection { }
             WhatSection { }
-            ConditionsSection { }
-            LimitsSection { }
+            // rarely changed: folded to a summary line
+            ConditionsSection {
+                collapsible: true;
+                open: false;
+                summary: Rules.cond-summary;
+            }
+            LimitsSection {
+                collapsible: true;
+                open: false;
+                summary: Rules.limits-summary;
+            }
 
             FormSection {
-                title: "Проверка без эфира";
-                hint: "по прогнозу на 24 часа с текущим черновиком";
+                title: "Проверка и связи";
+                hint: "прогноз на 24 часа с текущим черновиком, журнал, зависимости";
+                summary: Rules.deps.length > 0 ? "связанных правил: " + Rules.deps.length : "проверить на плане, журнал срабатываний";
                 icon: Icons.science;
+                collapsible: true;
+                open: false;
                 HorizontalLayout {
                     spacing: Theme.sp2;
                     alignment: start;
@@ -170,11 +182,11 @@ export component RuleDetail inherits Rectangle {
                     items: Rules.journal;
                     icon: Icons.history;
                 }
-            }
-
-            FormSection {
-                title: "Зависимости";
-                icon: Icons.account-tree;
+                Label {
+                    text: "Зависимости";
+                    type-style: Theme.label-medium;
+                    color: Theme.color.on-surface-variant;
+                }
                 Lines {
                     items: Rules.deps;
                     icon: Icons.link;

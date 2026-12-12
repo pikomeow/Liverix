@@ -193,6 +193,69 @@ pub fn new_id(set: &RuleSet, base: &str) -> String {
     }
 }
 
+/// Folded "Условия" section: "передачи · только news · Пн, Вт · 18:00–23:00".
+pub fn conditions_summary(c: &Conditions) -> String {
+    const KIND_NAMES: [&str; 7] = ["передачи", "заставки", "реклама", "анонсы", "заполнение", "изображения", "потоки"];
+    const DAYS: [&str; 7] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+    let mut parts: Vec<String> = Vec::new();
+    let kinds: Vec<&str> =
+        crate::fmt::KINDS.iter().zip(KIND_NAMES).filter(|(k, _)| c.kinds.contains(k)).map(|(_, n)| n).collect();
+    if !kinds.is_empty() {
+        parts.push(kinds.join(", "));
+    }
+    if !c.categories.is_empty() {
+        parts.push(format!("только {}", c.categories.join(", ")));
+    }
+    if !c.exclude_categories.is_empty() {
+        parts.push(format!("кроме {}", c.exclude_categories.join(", ")));
+    }
+    if !c.weekdays.is_empty() && c.weekdays.len() < 7 {
+        let mut d = c.weekdays.clone();
+        d.sort();
+        parts.push(d.iter().filter_map(|d| DAYS.get((*d as usize).wrapping_sub(1))).copied().collect::<Vec<_>>().join(", "));
+    }
+    let hm = |t: &chrono::NaiveTime| t.format("%H:%M").to_string();
+    match (&c.from, &c.to) {
+        (Some(f), Some(t)) => parts.push(format!("{}–{}", hm(f), hm(t))),
+        (Some(f), None) => parts.push(format!("с {}", hm(f))),
+        (None, Some(t)) => parts.push(format!("до {}", hm(t))),
+        _ => {}
+    }
+    let more = [!c.blocks.is_empty(), !c.playlists.is_empty(), !c.exclude_media.is_empty(), !c.media.is_empty()]
+        .iter()
+        .filter(|x| **x)
+        .count();
+    if more > 0 {
+        parts.push(format!("ещё фильтров: {more}"));
+    }
+    if parts.is_empty() { "без ограничений".into() } else { parts.join(" · ") }
+}
+
+/// Folded "Ограничения" section: "случайно · без повтора · приоритет 5".
+pub fn limits_summary(r: &InsertionRule) -> String {
+    let mut parts: Vec<String> =
+        vec![if r.select == lvx_core::rules::SelectMode::Random { "случайно" } else { "по очереди" }.into()];
+    if r.no_repeat {
+        parts.push("без повтора подряд".into());
+    }
+    if r.probability < 1.0 {
+        parts.push(format!("вероятность {}%", (r.probability * 100.0).round()));
+    }
+    if r.priority != 0 {
+        parts.push(format!("приоритет {}", r.priority));
+    }
+    if let Some(g) = r.group.as_ref().filter(|g| !g.is_empty()) {
+        parts.push(format!("группа {g}"));
+    }
+    if r.optional {
+        parts.push("можно пропустить".into());
+    }
+    if r.skip_on_manual {
+        parts.push("не в ручном режиме".into());
+    }
+    parts.join(" · ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,5 +302,20 @@ mod tests {
         let p = problems(&set, 0, &HashSet::new());
         assert_eq!(p.len(), 2);
         assert_eq!(new_id(&set, "rule"), "rule-2");
+    }
+
+    #[test]
+    fn summaries_of_folded_sections() {
+        let mut r = rule("a", Trigger::BlockStart, 0);
+        assert_eq!(conditions_summary(&r.conditions), "без ограничений");
+        r.conditions.kinds = vec![crate::fmt::KINDS[0]];
+        r.conditions.categories = vec!["news".into()];
+        r.conditions.weekdays = vec![2, 1];
+        r.conditions.blocks = vec!["b".into()];
+        assert_eq!(conditions_summary(&r.conditions), "передачи · только news · Пн, Вт · ещё фильтров: 1");
+        r.optional = false;
+        r.skip_on_manual = false;
+        r.priority = 5;
+        assert_eq!(limits_summary(&r), "случайно · без повтора подряд · приоритет 5");
     }
 }

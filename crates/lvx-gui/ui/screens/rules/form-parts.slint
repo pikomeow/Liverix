@@ -1,42 +1,101 @@
 // Small building blocks of the rule / policy forms: titled section card
-// and a toggle chip row (kinds, weekdays).
+// (optionally collapsible), a "more options" disclosure and a toggle chip
+// row (kinds, weekdays).
 
 import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
 import { Label } from "../../components/label.slint";
 import { Icon } from "../../components/icon.slint";
 import { FilterChip } from "../../components/chips.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
 
 export component FormSection inherits Rectangle {
     in property <string> title;
     in property <string> hint;
     in property <image> icon;
+    // a click on the header folds the body; folded, `summary` replaces `hint`
+    in property <bool> collapsible: false;
+    in-out property <bool> open: true;
+    in property <string> summary;
+    property <bool> shown: !root.collapsible || root.open;
     border-radius: Theme.radius-m;
     background: Theme.color.surface-container-low;
     VerticalLayout {
         padding: Theme.sp4;
-        spacing: Theme.sp3;
+        spacing: root.shown ? Theme.sp3 : 0;
         alignment: start;
-        HorizontalLayout {
-            spacing: Theme.sp2;
-            VerticalLayout {
-                alignment: center;
-                Icon {
-                    source: root.icon;
-                    size: 20px;
-                    tint: Theme.color.primary;
+        Rectangle {
+            HorizontalLayout {
+                spacing: Theme.sp2;
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        source: root.icon;
+                        size: 20px;
+                        tint: Theme.color.primary;
+                    }
+                }
+                Label {
+                    text: root.title;
+                    type-style: Theme.title-small;
+                }
+                Label {
+                    horizontal-stretch: 1;
+                    text: !root.shown && root.summary != "" ? root.summary : root.hint;
+                    type-style: Theme.body-small;
+                    color: Theme.color.on-surface-variant;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if root.collapsible: VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        source: root.open ? Icons.expand-less : Icons.expand-more;
+                        size: 20px;
+                        tint: Theme.color.on-surface-variant;
+                    }
                 }
             }
-            Label {
-                text: root.title;
-                type-style: Theme.title-small;
-            }
-            Label {
-                horizontal-stretch: 1;
-                text: root.hint;
-                type-style: Theme.body-small;
-                color: Theme.color.on-surface-variant;
+            if root.collapsible: TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.open = !root.open;
+                }
             }
         }
+        VerticalLayout {
+            spacing: Theme.sp3;
+            visible: root.shown;
+            height: root.shown ? self.preferred-height : 0px;
+            @children
+        }
+    }
+}
+
+// Rarely used fields behind a text button; `count` tells how many of them
+// are filled in, so a folded value is never out of sight.
+export component Disclosure inherits VerticalLayout {
+    in property <string> text;
+    in property <int> count;
+    in-out property <bool> open;
+    spacing: root.open ? Theme.sp3 : 0;
+    alignment: start;
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: root.text + (root.count > 0 ? " · " + root.count : "");
+            icon: root.open ? Icons.expand-less : Icons.expand-more;
+            has-icon: true;
+            variant: ButtonVariant.text;
+            clicked => {
+                root.open = !root.open;
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: Theme.sp3;
+        visible: root.open;
+        height: root.open ? self.preferred-height : 0px;
         @children
     }
 }

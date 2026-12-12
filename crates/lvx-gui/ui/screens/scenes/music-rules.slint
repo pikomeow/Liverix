@@ -14,7 +14,7 @@ import { Button, ButtonVariant } from "../../components/button.slint";
 import { IconButton } from "../../components/icon-button.slint";
 import { Icon } from "../../components/icon.slint";
 import { Scenes, MusicRow } from "../../state/scenes-state.slint";
-import { FormSection, ToggleChips } from "../rules/form-parts.slint";
+import { FormSection, ToggleChips, Disclosure } from "../rules/form-parts.slint";
 
 component TrackLine inherits HorizontalLayout {
     in property <string> title;
@@ -56,28 +56,116 @@ component TrackLine inherits HorizontalLayout {
     }
 }
 
+// A music rule: folded to one line (what plays, when); open, the tracks and
+// the schedule are on view and the playback details behind "Как играет".
 component MusicCard inherits Rectangle {
     in property <MusicRow> r;
     in property <int> count;
+    property <bool> open: Scenes.music-open == root.r.index || root.count == 1;
+    property <string> when: root.r.from != "" || root.r.to != "" ? " · " + (root.r.from != "" ? root.r.from : "00:00") + "–" + (root.r.to != "" ? root.r.to : "24:00") : "";
+    property <int> more-count: (root.r.volume != "" && root.r.volume != "0" ? 1 : 0) + (root.r.repeat-mode != 0 ? 1 : 0) + (root.r.gap != "" ? 1 : 0) + (root.r.delay != "" ? 1 : 0) + (root.r.random-start ? 1 : 0);
     border-radius: Theme.radius-m;
     background: Theme.color.surface-container;
     VerticalLayout {
-        padding: Theme.sp3;
-        spacing: Theme.sp3;
-        HorizontalLayout {
-            spacing: Theme.sp2;
-            VerticalLayout {
-                alignment: center;
-                Switch {
-                    checked: root.r.enabled;
-                    toggled(on) => {
-                        Scenes.music-edited(root.r.index, "enabled", on ? "1" : "0");
+        Rectangle {
+            TouchArea {
+                mouse-cursor: pointer;
+                enabled: root.count > 1;
+                clicked => {
+                    Scenes.music-open = root.open ? -1 : root.r.index;
+                    Scenes.music-more = root.more-count > 0;
+                }
+            }
+            HorizontalLayout {
+                padding-left: Theme.sp3;
+                padding-right: Theme.sp2;
+                padding-top: Theme.sp2;
+                padding-bottom: Theme.sp2;
+                spacing: Theme.sp2;
+                VerticalLayout {
+                    alignment: center;
+                    Switch {
+                        checked: root.r.enabled;
+                        toggled(on) => {
+                            Scenes.music-edited(root.r.index, "enabled", on ? "1" : "0");
+                        }
+                    }
+                }
+                Label {
+                    text: root.r.name != "" ? root.r.name : "Правило " + (root.r.index + 1);
+                    type-style: Theme.title-small;
+                }
+                Label {
+                    horizontal-stretch: 1;
+                    text: root.r.summary + root.when;
+                    type-style: Theme.body-small;
+                    color: Theme.color.on-surface-variant;
+                }
+                if root.count > 1: VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        source: root.open ? Icons.expand-less : Icons.expand-more;
+                        size: 20px;
+                        tint: Theme.color.on-surface-variant;
+                    }
+                }
+                if root.count > 1: VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.arrow-upward;
+                        tooltip: "Выше — проверяется раньше";
+                        enabled: root.r.index > 0;
+                        clicked => {
+                            if Scenes.music-open == root.r.index {
+                                Scenes.music-open -= 1;
+                            } else if Scenes.music-open == root.r.index - 1 {
+                                Scenes.music-open += 1;
+                            }
+                            Scenes.music-move(root.r.index, -1);
+                        }
+                    }
+                }
+                if root.count > 1: VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.arrow-downward;
+                        tooltip: "Ниже";
+                        enabled: root.r.index < root.count - 1;
+                        clicked => {
+                            if Scenes.music-open == root.r.index {
+                                Scenes.music-open += 1;
+                            } else if Scenes.music-open == root.r.index + 1 {
+                                Scenes.music-open -= 1;
+                            }
+                            Scenes.music-move(root.r.index, 1);
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.delete;
+                        icon-tint: Theme.color.error;
+                        tooltip: "Удалить правило";
+                        clicked => {
+                            if Scenes.music-open == root.r.index {
+                                Scenes.music-open = -1;
+                            } else if Scenes.music-open > root.r.index {
+                                Scenes.music-open -= 1;
+                            }
+                            Scenes.music-remove(root.r.index);
+                        }
                     }
                 }
             }
+        }
+        if root.open: VerticalLayout {
+            padding-left: Theme.sp3;
+            padding-right: Theme.sp3;
+            padding-bottom: Theme.sp3;
+            spacing: Theme.sp3;
             TextField {
-                horizontal-stretch: 1;
-                label: "Правило " + (root.r.index + 1);
+                label: "Название правила";
                 text: root.r.name;
                 placeholder: "Днём, ночью, по выходным…";
                 container-color: Theme.color.surface-container;
@@ -85,254 +173,225 @@ component MusicCard inherits Rectangle {
                     Scenes.music-edited(root.r.index, "name", t);
                 }
             }
-            VerticalLayout {
-                alignment: center;
-                IconButton {
-                    icon: Icons.arrow-upward;
-                    tooltip: "Выше — проверяется раньше";
-                    enabled: root.r.index > 0;
-                    clicked => {
-                        Scenes.music-move(root.r.index, -1);
-                    }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                IconButton {
-                    icon: Icons.arrow-downward;
-                    tooltip: "Ниже";
-                    enabled: root.r.index < root.count - 1;
-                    clicked => {
-                        Scenes.music-move(root.r.index, 1);
-                    }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                IconButton {
-                    icon: Icons.delete;
-                    icon-tint: Theme.color.error;
-                    tooltip: "Удалить правило";
-                    clicked => {
-                        Scenes.music-remove(root.r.index);
-                    }
-                }
-            }
-        }
 
-        // what plays
-        HorizontalLayout {
-            spacing: Theme.sp2;
-            Label {
-                horizontal-stretch: 1;
-                text: "Треки: " + root.r.summary;
-                type-style: Theme.label-large;
-                vertical-alignment: center;
-            }
-            Button {
-                text: "Выбрать из медиатеки";
-                icon: Icons.video-library;
-                has-icon: true;
-                variant: ButtonVariant.tonal;
-                clicked => {
-                    Scenes.music-pick(root.r.index);
+            // what plays
+            HorizontalLayout {
+                spacing: Theme.sp2;
+                Label {
+                    horizontal-stretch: 1;
+                    text: "Треки: " + root.r.summary;
+                    type-style: Theme.label-large;
+                    vertical-alignment: center;
+                }
+                Button {
+                    text: "Выбрать из медиатеки";
+                    icon: Icons.video-library;
+                    has-icon: true;
+                    variant: ButtonVariant.tonal;
+                    clicked => {
+                        Scenes.music-pick(root.r.index);
+                    }
                 }
             }
-        }
-        if root.r.tracks.length > 0: VerticalLayout {
-            spacing: 0;
-            for t[k] in root.r.tracks: TrackLine {
-                title: t.title;
-                duration: t.duration;
-                rule: root.r.index;
-                index: k;
-            }
-        }
-        HorizontalLayout {
-            spacing: Theme.sp2;
-            Select {
-                horizontal-stretch: 1;
-                label: "И всё из папки";
-                options: Scenes.folder-options;
-                current-index: root.r.folder == "" ? 0 : -1;
-                placeholder: root.r.folder == "" ? "нет" : root.r.folder;
-                container-color: Theme.color.surface-container;
-                selected(i, v) => {
-                    Scenes.music-edited(root.r.index, "folder", i == 0 ? "" : v);
+            if root.r.tracks.length > 0: VerticalLayout {
+                spacing: 0;
+                for t[k] in root.r.tracks: TrackLine {
+                    title: t.title;
+                    duration: t.duration;
+                    rule: root.r.index;
+                    index: k;
                 }
             }
-            CategoryMultiSelect {
-                horizontal-stretch: 1;
-                label: "Или категории";
-                text: root.r.category;
-                placeholder: "music";
-                container-color: Theme.color.surface-container;
-                edited(t) => {
-                    Scenes.music-edited(root.r.index, "category", t);
+            HorizontalLayout {
+                spacing: Theme.sp2;
+                Select {
+                    horizontal-stretch: 1;
+                    label: "И всё из папки";
+                    options: Scenes.folder-options;
+                    current-index: root.r.folder == "" ? 0 : -1;
+                    placeholder: root.r.folder == "" ? "нет" : root.r.folder;
+                    container-color: Theme.color.surface-container;
+                    selected(i, v) => {
+                        Scenes.music-edited(root.r.index, "folder", i == 0 ? "" : v);
+                    }
+                }
+                CategoryMultiSelect {
+                    horizontal-stretch: 1;
+                    label: "Или категории";
+                    text: root.r.category;
+                    placeholder: "music";
+                    container-color: Theme.color.surface-container;
+                    edited(t) => {
+                        Scenes.music-edited(root.r.index, "category", t);
+                    }
+                }
+                Select {
+                    horizontal-stretch: 1;
+                    label: "Порядок";
+                    options: ["По порядку", "Перемешать", "Один случайный трек"];
+                    current-index: root.r.order;
+                    container-color: Theme.color.surface-container;
+                    selected(i, _) => {
+                        Scenes.music-edited(root.r.index, "order", i);
+                    }
                 }
             }
-        }
 
-        // how it plays
-        HorizontalLayout {
-            spacing: Theme.sp2;
-            Select {
-                horizontal-stretch: 2;
-                label: "Порядок";
-                options: ["По порядку", "Перемешать", "Один случайный трек"];
-                current-index: root.r.order;
-                container-color: Theme.color.surface-container;
-                selected(i, _) => {
-                    Scenes.music-edited(root.r.index, "order", i);
-                }
-            }
-            TextField {
-                horizontal-stretch: 1;
-                label: "Громкость, дБ";
-                text: root.r.volume;
-                mono: true;
-                container-color: Theme.color.surface-container;
-                edited(t) => {
-                    Scenes.music-edited(root.r.index, "volume", t);
-                }
-            }
-            TextField {
-                horizontal-stretch: 1;
-                label: "Нарастание";
-                text: root.r.fade-in;
-                mono: true;
-                placeholder: "00:00:01.5";
-                container-color: Theme.color.surface-container;
-                edited(t) => {
-                    Scenes.music-edited(root.r.index, "fade-in", t);
-                }
-            }
-            TextField {
-                horizontal-stretch: 1;
-                label: "Затухание";
-                text: root.r.fade-out;
-                mono: true;
-                placeholder: "00:00:01.5";
-                container-color: Theme.color.surface-container;
-                edited(t) => {
-                    Scenes.music-edited(root.r.index, "fade-out", t);
-                }
-            }
-        }
-        // how many times, pauses
-        HorizontalLayout {
-            spacing: Theme.sp2;
-            Select {
-                horizontal-stretch: 2;
-                label: "Повтор";
-                options: ["По кругу до конца сцены", "Один раз", "Несколько раз"];
-                current-index: root.r.repeat-mode;
-                container-color: Theme.color.surface-container;
-                selected(i, _) => {
-                    Scenes.music-edited(root.r.index, "repeat-mode", i);
-                }
-            }
-            if root.r.repeat-mode == 2: TextField {
-                horizontal-stretch: 1;
-                label: "Сколько раз";
-                text: root.r.repeat-times;
-                mono: true;
-                placeholder: "2";
-                container-color: Theme.color.surface-container;
-                edited(t) => {
-                    Scenes.music-edited(root.r.index, "repeat", t);
-                }
-            }
-            TextField {
-                horizontal-stretch: 1;
-                label: "Пауза между треками";
-                text: root.r.gap;
-                mono: true;
-                placeholder: "00:00:00";
-                container-color: Theme.color.surface-container;
-                edited(t) => {
-                    Scenes.music-edited(root.r.index, "gap", t);
-                }
-            }
-            TextField {
-                horizontal-stretch: 1;
-                label: "Задержка начала";
-                text: root.r.delay;
-                mono: true;
-                placeholder: "00:00:00";
-                container-color: Theme.color.surface-container;
-                edited(t) => {
-                    Scenes.music-edited(root.r.index, "delay", t);
-                }
-            }
-        }
-        if root.r.length != "": HorizontalLayout {
-            spacing: Theme.sp2;
+            // when it plays
             Label {
-                horizontal-stretch: 1;
-                text: root.r.length;
-                wrap: word-wrap;
-                vertical-alignment: center;
-                type-style: Theme.body-small;
+                text: "Когда (ничего не выбрано — всегда)";
+                type-style: Theme.label-medium;
                 color: Theme.color.on-surface-variant;
             }
-            if root.r.can-fit: Button {
-                text: "Длительность сцены по музыке";
-                icon: Icons.timer;
-                has-icon: true;
-                variant: ButtonVariant.text;
-                tooltip: "Сцена закончится вместе с музыкой";
-                clicked => {
-                    Scenes.music-fit(root.r.index);
+            HorizontalLayout {
+                spacing: Theme.sp3;
+                VerticalLayout {
+                    alignment: center;
+                    ToggleChips {
+                        labels: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+                        values: root.r.days;
+                        toggled(i) => {
+                            Scenes.music-edited(root.r.index, "day", i);
+                        }
+                    }
                 }
-            }
-        }
-        Checkbox {
-            text: "Начинать первый трек со случайного места (для длинных миксов)";
-            checked: root.r.random-start;
-            toggled(on) => {
-                Scenes.music-edited(root.r.index, "random-start", on ? "1" : "0");
-            }
-        }
-
-        // when it plays
-        Label {
-            text: "Когда (ничего не выбрано — всегда)";
-            type-style: Theme.label-medium;
-            color: Theme.color.on-surface-variant;
-        }
-        HorizontalLayout {
-            spacing: Theme.sp3;
-            VerticalLayout {
-                alignment: center;
-                ToggleChips {
-                    labels: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-                    values: root.r.days;
-                    toggled(i) => {
-                        Scenes.music-edited(root.r.index, "day", i);
+                TextField {
+                    width: 96px;
+                    label: "С";
+                    text: root.r.from;
+                    mono: true;
+                    placeholder: "ЧЧ:ММ";
+                    container-color: Theme.color.surface-container;
+                    edited(t) => {
+                        Scenes.music-edited(root.r.index, "from", t);
+                    }
+                }
+                TextField {
+                    width: 96px;
+                    label: "До";
+                    text: root.r.to;
+                    mono: true;
+                    placeholder: "ЧЧ:ММ";
+                    container-color: Theme.color.surface-container;
+                    edited(t) => {
+                        Scenes.music-edited(root.r.index, "to", t);
                     }
                 }
             }
-            TextField {
-                width: 96px;
-                label: "С";
-                text: root.r.from;
-                mono: true;
-                placeholder: "ЧЧ:ММ";
-                container-color: Theme.color.surface-container;
-                edited(t) => {
-                    Scenes.music-edited(root.r.index, "from", t);
+            if root.r.length != "": HorizontalLayout {
+                spacing: Theme.sp2;
+                Label {
+                    horizontal-stretch: 1;
+                    text: root.r.length;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    type-style: Theme.body-small;
+                    color: Theme.color.on-surface-variant;
+                }
+                if root.r.can-fit: Button {
+                    text: "Длительность сцены по музыке";
+                    icon: Icons.timer;
+                    has-icon: true;
+                    variant: ButtonVariant.text;
+                    tooltip: "Сцена закончится вместе с музыкой";
+                    clicked => {
+                        Scenes.music-fit(root.r.index);
+                    }
                 }
             }
-            TextField {
-                width: 96px;
-                label: "До";
-                text: root.r.to;
-                mono: true;
-                placeholder: "ЧЧ:ММ";
-                container-color: Theme.color.surface-container;
-                edited(t) => {
-                    Scenes.music-edited(root.r.index, "to", t);
+
+            // how it plays
+            Disclosure {
+                text: "Как играет: громкость, плавность, повтор, паузы";
+                count: root.more-count;
+                open <=> Scenes.music-more;
+                HorizontalLayout {
+                    spacing: Theme.sp2;
+                    TextField {
+                        horizontal-stretch: 1;
+                        label: "Громкость, дБ";
+                        text: root.r.volume;
+                        mono: true;
+                        container-color: Theme.color.surface-container;
+                        edited(t) => {
+                            Scenes.music-edited(root.r.index, "volume", t);
+                        }
+                    }
+                    TextField {
+                        horizontal-stretch: 1;
+                        label: "Нарастание";
+                        text: root.r.fade-in;
+                        mono: true;
+                        placeholder: "00:00:01.5";
+                        container-color: Theme.color.surface-container;
+                        edited(t) => {
+                            Scenes.music-edited(root.r.index, "fade-in", t);
+                        }
+                    }
+                    TextField {
+                        horizontal-stretch: 1;
+                        label: "Затухание";
+                        text: root.r.fade-out;
+                        mono: true;
+                        placeholder: "00:00:01.5";
+                        container-color: Theme.color.surface-container;
+                        edited(t) => {
+                            Scenes.music-edited(root.r.index, "fade-out", t);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Theme.sp2;
+                    Select {
+                        horizontal-stretch: 2;
+                        label: "Повтор";
+                        options: ["По кругу до конца сцены", "Один раз", "Несколько раз"];
+                        current-index: root.r.repeat-mode;
+                        container-color: Theme.color.surface-container;
+                        selected(i, _) => {
+                            Scenes.music-edited(root.r.index, "repeat-mode", i);
+                        }
+                    }
+                    if root.r.repeat-mode == 2: TextField {
+                        horizontal-stretch: 1;
+                        label: "Сколько раз";
+                        text: root.r.repeat-times;
+                        mono: true;
+                        placeholder: "2";
+                        container-color: Theme.color.surface-container;
+                        edited(t) => {
+                            Scenes.music-edited(root.r.index, "repeat", t);
+                        }
+                    }
+                    TextField {
+                        horizontal-stretch: 1;
+                        label: "Пауза между треками";
+                        text: root.r.gap;
+                        mono: true;
+                        placeholder: "00:00:00";
+                        container-color: Theme.color.surface-container;
+                        edited(t) => {
+                            Scenes.music-edited(root.r.index, "gap", t);
+                        }
+                    }
+                    TextField {
+                        horizontal-stretch: 1;
+                        label: "Задержка начала";
+                        text: root.r.delay;
+                        mono: true;
+                        placeholder: "00:00:00";
+                        container-color: Theme.color.surface-container;
+                        edited(t) => {
+                            Scenes.music-edited(root.r.index, "delay", t);
+                        }
+                    }
+                }
+                Checkbox {
+                    text: "Начинать первый трек со случайного места (для длинных миксов)";
+                    checked: root.r.random-start;
+                    toggled(on) => {
+                        Scenes.music-edited(root.r.index, "random-start", on ? "1" : "0");
+                    }
                 }
             }
         }
@@ -359,6 +418,8 @@ export component SceneMusic inherits FormSection {
             has-icon: true;
             variant: ButtonVariant.text;
             clicked => {
+                Scenes.music-open = Scenes.music.length;
+                Scenes.music-more = false;
                 Scenes.music-add();
             }
         }

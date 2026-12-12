@@ -16,6 +16,7 @@ mod layers;
 mod local;
 pub(crate) mod plate_editor;
 pub mod presets;
+mod rule_view;
 pub mod scope;
 mod textures;
 
@@ -1573,6 +1574,10 @@ fn rules_rows(c: &mut Ctx) {
             text_labels: vec_model(rule_texts(&cfg, r).into_iter().map(|t| t.label).collect()),
             texts: vec_model(rule_texts(&cfg, r)),
             hide_empty: r.hide_if_empty,
+            mode: rule_view::mode(&r.timing),
+            summary: s(rule_view::summary(r)),
+            element_name: s(cfg.element(&r.element).map(|e| if e.name.is_empty() { e.id.clone() } else { e.name.clone() }).unwrap_or_default()),
+            extra_count: rule_view::extra_count(r),
             error: s(if cfg.elements.iter().any(|e| e.id == r.element) { "" } else { "Элемент не найден" }),
         })
         .collect();
@@ -1660,6 +1665,7 @@ fn rule_edited(c: &mut Ctx, i: usize, field: &str, v: &str) {
                 }
             }
             "hide-empty" => r.hide_if_empty = v == "1",
+            "mode" => rule_view::set_mode(&mut r.timing, v.parse().unwrap_or(rule_view::MODE_ALWAYS)),
             f => {
                 if let Some(k) = f.strip_prefix("text:").and_then(|k| k.parse::<usize>().ok()) {
                     if r.texts.len() <= k {
@@ -1702,7 +1708,7 @@ fn rule_insert_var(c: &mut Ctx, i: usize, k: usize, var: &str) {
 }
 
 fn field_is_structural(key: &str) -> bool {
-    key.ends_with("-enabled") || key.ends_with("-element") || key.ends_with("-kind") || key.ends_with("-hide-empty")
+    key.ends_with("-enabled") || key.ends_with("-element") || key.ends_with("-kind") || key.ends_with("-hide-empty") || key.ends_with("-mode")
 }
 
 /// "a, b" → ["a", "b"].
@@ -1728,8 +1734,14 @@ fn rule_add(c: &mut Ctx) {
             return;
         }
     };
+    let index = cfg.rules.len() as i32;
     mutate(c, None, |cfg| cfg.rules.push(rule));
     refresh(c);
+    // the new rule opens for editing, its rare conditions folded
+    if let Some(ui) = c.window() {
+        ui.global::<Gfx>().set_rule_open(index);
+        ui.global::<Gfx>().set_rule_more(false);
+    }
 }
 
 // ------------------------------------------------------------ variables

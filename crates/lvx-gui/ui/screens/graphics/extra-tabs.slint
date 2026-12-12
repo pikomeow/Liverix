@@ -15,224 +15,321 @@ import { ListRow } from "../../components/list-row.slint";
 import { EmptyState } from "../../components/feedback.slint";
 import { VarList } from "var-help.slint";
 import { Gfx, GRuleRow } from "../../state/graphics-state.slint";
-import { FormSection, ToggleChips } from "../rules/form-parts.slint";
+import { Disclosure, ToggleChips } from "../rules/form-parts.slint";
+import { Icon } from "../../components/icon.slint";
 
-component RuleCard inherits FormSection {
+component SubHeading inherits Label {
+    type-style: Theme.label-medium;
+    color: Theme.color.on-surface-variant;
+    wrap: word-wrap;
+}
+
+// Short monospace field of a rule card (times, priority).
+component TimeField inherits TextField {
+    horizontal-stretch: 1;
+    mono: true;
+    container-color: Theme.color.surface-container-low;
+}
+
+component IdField inherits TextField {
+    horizontal-stretch: 1;
+    container-color: Theme.color.surface-container-low;
+}
+
+// A display rule: folded to one summary line; the open card shows the
+// timing of the chosen mode, what it shows on and, behind "Ещё условия",
+// the rarely used filters.
+component RuleCard inherits Rectangle {
     in property <GRuleRow> r;
     // variable picker for the rule's own text, and the line it fills
     property <bool> show-vars;
     property <int> var-line;
-    title: r.name;
-    hint: "id: " + r.id;
-    TextField { label: "Название правила"; text: root.r.name; edited(t) => { Gfx.rule-edited(root.r.index, "name", t); } }
-    icon: Icons.rule;
-    HorizontalLayout {
-        spacing: Theme.sp3;
-        VerticalLayout {
-            alignment: center;
-            Switch {
-                text: "Включено";
-                checked: root.r.enabled;
-                toggled(on) => {
-                    Gfx.rule-edited(root.r.index, "enabled", on ? "1" : "0");
-                }
-            }
-        }
-        Select {
-            horizontal-stretch: 1;
-            label: "Элемент";
-            options: Gfx.element-names;
-            current-index: root.r.element-index;
-            selected(i, _) => {
-                Gfx.rule-edited(root.r.index, "element", i);
-            }
-        }
-        TextField {
-            width: 110px;
-            label: "Приоритет";
-            text: root.r.priority;
-            mono: true;
-            edited(t) => {
-                Gfx.rule-edited(root.r.index, "priority", t);
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            IconButton {
-                icon: Icons.delete;
-                tooltip: "Удалить правило";
+    property <bool> open: Gfx.rule-open == root.r.index;
+    border-radius: Theme.radius-m;
+    background: Theme.color.surface-container-low;
+    border-width: root.open ? 1px : 0;
+    border-color: Theme.color.outline-variant;
+    VerticalLayout {
+        Rectangle {
+            TouchArea {
+                mouse-cursor: pointer;
                 clicked => {
-                    Gfx.rule-remove(root.r.index);
+                    Gfx.rule-open = root.open ? -1 : root.r.index;
+                    Gfx.rule-more = root.r.extra-count > 0;
                 }
             }
-        }
-    }
-    HorizontalLayout {
-        spacing: Theme.sp2;
-        TextField { label: "Через (от начала)"; text: root.r.after; mono: true; placeholder: "00:00:10"; edited(t) => { Gfx.rule-edited(root.r.index, "after", t); } }
-        TextField { label: "Показывать"; text: root.r.duration; mono: true; placeholder: "до конца"; edited(t) => { Gfx.rule-edited(root.r.index, "duration", t); } }
-        TextField { label: "Скрыть до конца за"; text: root.r.before-end; mono: true; edited(t) => { Gfx.rule-edited(root.r.index, "before-end", t); } }
-        TextField { label: "Последние"; text: root.r.last; mono: true; edited(t) => { Gfx.rule-edited(root.r.index, "last", t); } }
-        TextField { label: "Каждые"; text: root.r.every; mono: true; edited(t) => { Gfx.rule-edited(root.r.index, "every", t); } }
-    }
-    HorizontalLayout {
-        spacing: Theme.sp2;
-        TextField {
-            horizontal-stretch: 1;
-            label: "В точное время (ЧЧ:ММ через запятую)";
-            text: root.r.at;
-            mono: true;
-            edited(t) => {
-                Gfx.rule-edited(root.r.index, "at", t);
-            }
-        }
-        TextField {
-            width: 96px;
-            label: "Часы с";
-            text: root.r.from;
-            mono: true;
-            placeholder: "ЧЧ:ММ";
-            edited(t) => {
-                Gfx.rule-edited(root.r.index, "from", t);
-            }
-        }
-        TextField {
-            width: 96px;
-            label: "до";
-            text: root.r.to;
-            mono: true;
-            placeholder: "ЧЧ:ММ";
-            edited(t) => {
-                Gfx.rule-edited(root.r.index, "to", t);
-            }
-        }
-    }
-    HorizontalLayout {
-        spacing: Theme.sp2;
-        CategoryMultiSelect {
-            horizontal-stretch: 1;
-            label: "Только для категорий";
-            text: root.r.categories;
-            edited(t) => {
-                Gfx.rule-edited(root.r.index, "categories", t);
-            }
-        }
-        CategoryMultiSelect {
-            horizontal-stretch: 1;
-            label: "Кроме категорий";
-            text: root.r.xcategories;
-            edited(t) => {
-                Gfx.rule-edited(root.r.index, "xcategories", t);
-            }
-        }
-    }
-    HorizontalLayout {
-        spacing: Theme.sp2;
-        TextField { horizontal-stretch: 1; label: "Только ролики (ID через запятую)"; text: root.r.media; edited(t) => { Gfx.rule-edited(root.r.index, "media", t); } }
-        TextField { horizontal-stretch: 1; label: "Кроме роликов (ID)"; text: root.r.xmedia; edited(t) => { Gfx.rule-edited(root.r.index, "xmedia", t); } }
-    }
-    HorizontalLayout {
-        spacing: Theme.sp2;
-        TextField { horizontal-stretch: 1; label: "Только блоки (ID)"; text: root.r.blocks; edited(t) => { Gfx.rule-edited(root.r.index, "blocks", t); } }
-        TextField { horizontal-stretch: 1; label: "Только плейлисты (ID)"; text: root.r.playlists; edited(t) => { Gfx.rule-edited(root.r.index, "playlists", t); } }
-    }
-    Label { text: "Пустые фильтры — весь эфир. Заполненные фильтры действуют одновременно. ID ролика можно посмотреть нажатием на него в очереди эфира."; wrap: word-wrap; color: Theme.color.on-surface-variant; }
-    Label {
-        text: "Типы контента (ничего не выбрано — любые)";
-        type-style: Theme.label-medium;
-        color: Theme.color.on-surface-variant;
-    }
-    ToggleChips {
-        labels: ["Передачи", "Заставки", "Реклама", "Анонсы", "Заполнение", "Изображения", "Потоки"];
-        values: root.r.kinds;
-        toggled(i) => {
-            Gfx.rule-edited(root.r.index, "kind", i);
-        }
-    }
-    if root.r.texts.length > 0: VerticalLayout {
-        spacing: Theme.sp3;
-        Label {
-            text: "Текст по этому правилу — пусто: как в дизайне элемента; {переменные} подставляются";
-            type-style: Theme.label-medium;
-            color: Theme.color.on-surface-variant;
-            wrap: word-wrap;
-        }
-        for t[k] in root.r.texts: TextField {
-            label: t.label;
-            text: t.text;
-            placeholder: t.design;
-            edited(v) => {
-                Gfx.rule-edited(root.r.index, "text:" + k, v);
-            }
-            changed has-focus => {
-                if self.has-focus {
-                    root.var-line = k;
+            HorizontalLayout {
+                padding-left: Theme.sp4;
+                padding-right: Theme.sp2;
+                padding-top: Theme.sp2;
+                padding-bottom: Theme.sp2;
+                spacing: Theme.sp3;
+                VerticalLayout {
+                    alignment: center;
+                    Switch {
+                        checked: root.r.enabled;
+                        toggled(on) => {
+                            Gfx.rule-edited(root.r.index, "enabled", on ? "1" : "0");
+                        }
+                    }
                 }
-            }
-        }
-        HorizontalLayout {
-            alignment: start;
-            spacing: Theme.sp2;
-            Button {
-                text: root.show-vars ? "Скрыть переменные" : "Вставить переменную";
-                icon: root.show-vars ? Icons.expand-less : Icons.expand-more;
-                has-icon: true;
-                variant: ButtonVariant.text;
-                clicked => {
-                    root.show-vars = !root.show-vars;
+                Label {
+                    text: root.r.name;
+                    type-style: Theme.title-small;
+                    color: root.r.enabled ? Theme.color.on-surface : Theme.color.on-surface-variant;
                 }
-            }
-            if root.show-vars && root.r.texts.length > 1: Select {
-                width: 220px;
-                label: "В строку";
-                options: root.r.text-labels;
-                current-index <=> root.var-line;
-            }
-        }
-        if root.show-vars: Rectangle {
-            border-radius: Theme.radius-m;
-            background: Theme.color.surface-container;
-            VerticalLayout {
-                padding: Theme.sp1;
-                VarList {
-                    insertable: true;
-                    insert(v) => {
-                        Gfx.rule-insert-var(root.r.index, root.var-line, v);
+                Label {
+                    text: root.r.element-name;
+                    type-style: Theme.label-large;
+                    color: Theme.color.primary;
+                }
+                Label {
+                    horizontal-stretch: 1;
+                    text: root.r.error != "" ? root.r.error : root.r.summary;
+                    type-style: Theme.body-small;
+                    color: root.r.error != "" ? Theme.color.error : Theme.color.on-surface-variant;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        source: root.open ? Icons.expand-less : Icons.expand-more;
+                        size: 20px;
+                        tint: Theme.color.on-surface-variant;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.delete;
+                        tooltip: "Удалить правило";
+                        clicked => {
+                            if Gfx.rule-open == root.r.index {
+                                Gfx.rule-open = -1;
+                            } else if Gfx.rule-open > root.r.index {
+                                Gfx.rule-open -= 1;
+                            }
+                            Gfx.rule-remove(root.r.index);
+                        }
                     }
                 }
             }
         }
-        Switch {
-            text: "Не показывать, если весь текст пустой (например, нет {presenter})";
-            checked: root.r.hide-empty;
-            toggled(on) => {
-                Gfx.rule-edited(root.r.index, "hide-empty", on ? "1" : "0");
+        if root.open: VerticalLayout {
+            padding-left: Theme.sp4;
+            padding-right: Theme.sp4;
+            padding-bottom: Theme.sp4;
+            padding-top: Theme.sp1;
+            spacing: Theme.sp3;
+            HorizontalLayout {
+                spacing: Theme.sp2;
+                TextField {
+                    horizontal-stretch: 1;
+                    label: "Название правила";
+                    text: root.r.name;
+                    container-color: Theme.color.surface-container-low;
+                    edited(t) => {
+                        Gfx.rule-edited(root.r.index, "name", t);
+                    }
+                }
+                Select {
+                    horizontal-stretch: 1;
+                    label: "Элемент";
+                    options: Gfx.element-names;
+                    current-index: root.r.element-index;
+                    container-color: Theme.color.surface-container-low;
+                    selected(i, _) => {
+                        Gfx.rule-edited(root.r.index, "element", i);
+                    }
+                }
+            }
+
+            SubHeading { text: "Когда показывать"; }
+            HorizontalLayout {
+                spacing: Theme.sp3;
+                Select {
+                    width: 240px;
+                    label: "Режим";
+                    options: ["Всегда", "От начала ролика", "В конце ролика", "В точное время"];
+                    current-index: root.r.mode;
+                    container-color: Theme.color.surface-container-low;
+                    selected(i, _) => {
+                        Gfx.rule-edited(root.r.index, "mode", i);
+                    }
+                }
+                Label {
+                    horizontal-stretch: 1;
+                    text: root.r.mode == 1 ? "Отсчёт идёт от начала каждого подходящего ролика."
+                        : root.r.mode == 2 ? "Перед концом ролика — например, плашка «Далее: …»."
+                        : root.r.mode == 3 ? "Каждый день в указанное время, какой бы ролик ни шёл."
+                        : "Элемент виден всё время, пока подходят условия ниже.";
+                    type-style: Theme.body-small;
+                    color: Theme.color.on-surface-variant;
+                    wrap: word-wrap;
+                }
+            }
+            if root.r.mode == 1: HorizontalLayout {
+                spacing: Theme.sp2;
+                TimeField { label: "Через"; text: root.r.after; placeholder: "00:00:10"; edited(t) => { Gfx.rule-edited(root.r.index, "after", t); } }
+                TimeField { label: "Показывать"; text: root.r.duration; placeholder: "до конца"; edited(t) => { Gfx.rule-edited(root.r.index, "duration", t); } }
+                TimeField { label: "Повторять каждые"; text: root.r.every; placeholder: "не повторять"; edited(t) => { Gfx.rule-edited(root.r.index, "every", t); } }
+                TimeField { label: "Скрыть до конца за"; text: root.r.before-end; placeholder: "не скрывать"; edited(t) => { Gfx.rule-edited(root.r.index, "before-end", t); } }
+            }
+            if root.r.mode == 2: HorizontalLayout {
+                spacing: Theme.sp2;
+                TimeField { label: "Последние"; text: root.r.last; placeholder: "00:00:30"; edited(t) => { Gfx.rule-edited(root.r.index, "last", t); } }
+                TimeField { label: "Скрыть до конца за"; text: root.r.before-end; placeholder: "не скрывать"; edited(t) => { Gfx.rule-edited(root.r.index, "before-end", t); } }
+                Rectangle { horizontal-stretch: 2; }
+            }
+            if root.r.mode == 3: HorizontalLayout {
+                spacing: Theme.sp2;
+                TimeField { horizontal-stretch: 3; label: "Время (ЧЧ:ММ через запятую)"; text: root.r.at; placeholder: "12:00, 18:30"; edited(t) => { Gfx.rule-edited(root.r.index, "at", t); } }
+                TimeField { label: "Показывать"; text: root.r.duration; placeholder: "00:01:00"; edited(t) => { Gfx.rule-edited(root.r.index, "duration", t); } }
+            }
+
+            SubHeading { text: "На чём (ничего не выбрано — на любых роликах)"; }
+            ToggleChips {
+                labels: ["Передачи", "Заставки", "Реклама", "Анонсы", "Заполнение", "Изображения", "Потоки"];
+                values: root.r.kinds;
+                to: 4;
+                toggled(i) => {
+                    Gfx.rule-edited(root.r.index, "kind", i);
+                }
+            }
+            ToggleChips {
+                labels: ["Передачи", "Заставки", "Реклама", "Анонсы", "Заполнение", "Изображения", "Потоки"];
+                values: root.r.kinds;
+                from: 4;
+                toggled(i) => {
+                    Gfx.rule-edited(root.r.index, "kind", i);
+                }
+            }
+            CategoryMultiSelect {
+                label: "Только для категорий";
+                text: root.r.categories;
+                container-color: Theme.color.surface-container-low;
+                edited(t) => {
+                    Gfx.rule-edited(root.r.index, "categories", t);
+                }
+            }
+
+            if root.r.texts.length > 0: VerticalLayout {
+                spacing: Theme.sp3;
+                SubHeading { text: "Текст по этому правилу — пусто: как в дизайне элемента; {переменные} подставляются"; }
+                for t[k] in root.r.texts: TextField {
+                    label: t.label;
+                    text: t.text;
+                    placeholder: t.design;
+                    container-color: Theme.color.surface-container-low;
+                    edited(v) => {
+                        Gfx.rule-edited(root.r.index, "text:" + k, v);
+                    }
+                    changed has-focus => {
+                        if self.has-focus {
+                            root.var-line = k;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.sp2;
+                    Button {
+                        text: root.show-vars ? "Скрыть переменные" : "Вставить переменную";
+                        icon: root.show-vars ? Icons.expand-less : Icons.expand-more;
+                        has-icon: true;
+                        variant: ButtonVariant.text;
+                        clicked => {
+                            root.show-vars = !root.show-vars;
+                        }
+                    }
+                    if root.show-vars && root.r.texts.length > 1: Select {
+                        width: 220px;
+                        label: "В строку";
+                        options: root.r.text-labels;
+                        current-index <=> root.var-line;
+                    }
+                }
+                if root.show-vars: Rectangle {
+                    border-radius: Theme.radius-m;
+                    background: Theme.color.surface-container;
+                    VerticalLayout {
+                        padding: Theme.sp1;
+                        VarList {
+                            insertable: true;
+                            insert(v) => {
+                                Gfx.rule-insert-var(root.r.index, root.var-line, v);
+                            }
+                        }
+                    }
+                }
+                Switch {
+                    text: "Не показывать, если весь текст пустой (например, нет {presenter})";
+                    checked: root.r.hide-empty;
+                    toggled(on) => {
+                        Gfx.rule-edited(root.r.index, "hide-empty", on ? "1" : "0");
+                    }
+                }
+            }
+
+            Disclosure {
+                text: "Ещё условия";
+                count: root.r.extra-count;
+                open <=> Gfx.rule-more;
+                HorizontalLayout {
+                    spacing: Theme.sp2;
+                    CategoryMultiSelect {
+                        horizontal-stretch: 1;
+                        label: "Кроме категорий";
+                        text: root.r.xcategories;
+                        container-color: Theme.color.surface-container-low;
+                        edited(t) => {
+                            Gfx.rule-edited(root.r.index, "xcategories", t);
+                        }
+                    }
+                    TimeField { width: 110px; label: "Часы с"; text: root.r.from; placeholder: "ЧЧ:ММ"; edited(t) => { Gfx.rule-edited(root.r.index, "from", t); } }
+                    TimeField { width: 110px; label: "до"; text: root.r.to; placeholder: "ЧЧ:ММ"; edited(t) => { Gfx.rule-edited(root.r.index, "to", t); } }
+                }
+                HorizontalLayout {
+                    spacing: Theme.sp2;
+                    IdField { label: "Только ролики (ID через запятую)"; text: root.r.media; edited(t) => { Gfx.rule-edited(root.r.index, "media", t); } }
+                    IdField { label: "Кроме роликов (ID)"; text: root.r.xmedia; edited(t) => { Gfx.rule-edited(root.r.index, "xmedia", t); } }
+                }
+                HorizontalLayout {
+                    spacing: Theme.sp2;
+                    IdField { label: "Только блоки (ID)"; text: root.r.blocks; edited(t) => { Gfx.rule-edited(root.r.index, "blocks", t); } }
+                    IdField { label: "Только плейлисты (ID)"; text: root.r.playlists; edited(t) => { Gfx.rule-edited(root.r.index, "playlists", t); } }
+                    TimeField { width: 110px; label: "Приоритет"; text: root.r.priority; edited(t) => { Gfx.rule-edited(root.r.index, "priority", t); } }
+                }
+                Label {
+                    text: "Пустые фильтры — весь эфир, заполненные действуют одновременно. ID ролика видно по нажатию на него в очереди эфира.";
+                    type-style: Theme.body-small;
+                    color: Theme.color.on-surface-variant;
+                    wrap: word-wrap;
+                }
             }
         }
-    }
-    if root.r.error != "": Label {
-        text: root.r.error;
-        type-style: Theme.body-small;
-        color: Theme.color.error;
     }
 }
 
 export component GfxRulesTab inherits VerticalLayout {
     spacing: Theme.sp3;
     HorizontalLayout {
+        spacing: Theme.sp3;
         Label {
             horizontal-stretch: 1;
-            text: "Выберите элемент и условия показа, затем сохраните. Для логотипа на передачах выберите тип «Передачи». Для плашки через 10 секунд на 8 секунд: «Через» = 00:00:10, «Показывать» = 00:00:08. Плавность задаётся в анимации элемента. Ручной показ в эфире действует до нажатия «По правилам».";
+            text: "Правила показывают элементы сами, по времени и типу ролика. Нажмите на правило, чтобы изменить его. Ручной показ в эфире действует до «По правилам».";
             wrap: word-wrap;
             color: Theme.color.on-surface-variant;
             vertical-alignment: center;
         }
-        Button {
-            text: "Новое правило показа";
-            icon: Icons.add;
-            has-icon: true;
-            clicked => {
-                Gfx.rule-add();
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Новое правило показа";
+                icon: Icons.add;
+                has-icon: true;
+                clicked => {
+                    Gfx.rule-add();
+                }
             }
         }
     }
@@ -248,7 +345,7 @@ export component GfxRulesTab inherits VerticalLayout {
             width: sv.visible-width;
             padding-right: Theme.sp3;
             padding-top: Theme.sp1;
-            spacing: Theme.sp3;
+            spacing: Theme.sp2;
             alignment: start;
             for r in Gfx.rules: RuleCard {
                 r: r;

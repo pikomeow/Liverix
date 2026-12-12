@@ -77,6 +77,10 @@ export global Scenes {
     in property <image> bg-thumb;
     in property <bool> has-bg-thumb;
     in property <[MusicRow]> music;
+    // the music rule card open for editing (-1: all folded; a single rule
+    // is always open) and whether its "Как играет" fields are shown
+    in-out property <int> music-open: -1;
+    in-out property <bool> music-more;
     in property <[SceneGfxRow]> gfx;
     // "Своя графика: элементов — 2, правил показа — 2."
     in property <string> gfx-summary;

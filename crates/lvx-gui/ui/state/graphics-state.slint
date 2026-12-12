@@ -77,6 +77,13 @@ export struct GRuleRow {
     // labels of `texts`, for the "insert variable into line" select
     text-labels: [string],
     hide-empty: bool,
+    // 0 всегда, 1 от начала ролика, 2 в конце ролика, 3 в точное время
+    mode: int,
+    // folded card: "через 00:00:10 на 00:00:08 · передачи"
+    summary: string,
+    element-name: string,
+    // filled-in fields behind "Ещё условия"
+    extra-count: int,
     error: string,
 }
 
@@ -377,6 +384,10 @@ export global Gfx {
     // display rules
     in property <[GRuleRow]> rules;
     in property <[string]> element-names;
+    // the rule card open for editing (-1: all folded) and whether its
+    // "Ещё условия" are shown; kept here since the rows are rebuilt on edits
+    in-out property <int> rule-open: -1;
+    in-out property <bool> rule-more;
 
     // variables
     in property <[VarRow]> vars;
