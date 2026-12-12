@@ -15,9 +15,33 @@ export struct ChannelRow {
     current: bool,
 }
 
+// A channel of another place (this computer while a server is open, or a
+// server signed in to before): a click switches the window there.
+export struct OtherChannel {
+    id: string,
+    name: string,
+    initial: string,
+    state-text: string,
+    on-air: bool,
+}
+
+export struct PlaceGroup {
+    // index for open-on()
+    place: int,
+    title: string,
+    // "" or why the list is missing (server not reachable …)
+    note: string,
+    rows: [OtherChannel],
+}
+
 export global Chan {
     in-out property <bool> open;
     in property <[ChannelRow]> rows;
+    // where the rows above live ("Этот компьютер", "Сервер host:port")
+    in property <string> current-place;
+    // channels elsewhere; empty: the list shows as one group
+    in property <[PlaceGroup]> others;
+    callback open-on(int, string);
 
     // form: "" (closed), "rename", "duplicate", "export" or "import"
     in-out property <string> form;

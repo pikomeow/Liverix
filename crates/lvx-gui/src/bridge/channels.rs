@@ -7,11 +7,27 @@ use slint::ComponentHandle;
 use super::{Ctx, vec_model, with};
 use crate::model::ChannelEntry;
 use crate::net::Msg;
-use crate::shell::{AppWindow, Chan, ChannelRow};
+use crate::shell::{AppWindow, Chan, ChannelRow, OtherChannel, PlaceGroup};
 
 pub fn connect(ui: &AppWindow) {
     let g = ui.global::<Chan>();
-    g.on_opened(|| with(reload_list));
+    g.on_opened(|| {
+        with(|c| {
+            reload_list(c);
+            load_others(c);
+        })
+    });
+    g.on_open_on(|place, id| {
+        let place = OTHERS.with(|o| o.borrow().get(place as usize).map(|(p, _)| p.clone()));
+        if let Some(place) = place {
+            with(|c| {
+                if let Some(ui) = c.window() {
+                    ui.global::<Chan>().set_open(false);
+                }
+            });
+            crate::shell::open_channel_on(place, id.to_string());
+        }
+    });
     g.on_select(|id| {
         with(move |c| {
             let id = id.to_string();
@@ -50,6 +66,81 @@ fn reload_list(c: &mut Ctx) {
             }
         })))
     });
+}
+
+thread_local! {
+    /// Other places and what they answered: channels, or why not.
+    static OTHERS: std::cell::RefCell<Vec<(crate::shell::OtherPlace, Result<Vec<ChannelEntry>, String>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Ask the other places (this computer in the background, servers signed
+/// in to before) for their channels, all at once, briefly.
+fn load_others(c: &mut Ctx) {
+    let places = crate::shell::other_places();
+    if places.is_empty() {
+        OTHERS.with(|o| o.borrow_mut().clear());
+        show_others(c);
+        return;
+    }
+    c.worker.spawn(move |_| {
+        let jobs: Vec<_> = places
+            .into_iter()
+            .map(|p| {
+                std::thread::spawn(move || {
+                    let api = crate::net::api::Api::new(&p.base, p.token.clone()).patient(4);
+                    let r = api
+                        .get::<Vec<Value>>("/channels")
+                        .map(|l| l.iter().filter_map(ChannelEntry::from_json).collect::<Vec<_>>());
+                    (p, r)
+                })
+            })
+            .collect();
+        let got: Vec<_> = jobs.into_iter().filter_map(|j| j.join().ok()).collect();
+        Ok(Msg::Apply(Box::new(move |c: &mut Ctx| {
+            OTHERS.with(|o| *o.borrow_mut() = got);
+            show_others(c);
+        })))
+    });
+}
+
+fn show_others(c: &mut Ctx) {
+    let Some(ui) = c.window() else { return };
+    let groups: Vec<PlaceGroup> = OTHERS.with(|o| {
+        o.borrow()
+            .iter()
+            .enumerate()
+            // a server that is down and has nothing to show stays out of the way
+            .filter(|(_, (p, r))| p.local || r.as_ref().is_ok_and(|l| !l.is_empty()))
+            .map(|(i, (p, r))| PlaceGroup {
+                place: i as i32,
+                title: p.label.as_str().into(),
+                note: match r {
+                    Err(_) => "нет связи".into(),
+                    Ok(l) if l.is_empty() => "каналов нет".into(),
+                    Ok(_) => "".into(),
+                },
+                rows: vec_model(
+                    r.as_ref()
+                        .map(|l| {
+                            l.iter()
+                                .map(|e| OtherChannel {
+                                    id: e.id.as_str().into(),
+                                    name: e.label().into(),
+                                    initial: e.initial().into(),
+                                    state_text: state_text(&e.state).into(),
+                                    on_air: e.state != "stopped",
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                ),
+            })
+            .collect()
+    });
+    let g = ui.global::<Chan>();
+    g.set_current_place(crate::shell::current_place().into());
+    g.set_others(vec_model(groups));
 }
 
 fn state_text(state: &str) -> &'static str {

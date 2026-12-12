@@ -13,7 +13,7 @@ import { StatusChip, StatusTone } from "../components/indicators.slint";
 import { Button, ButtonVariant } from "../components/button.slint";
 import { TextField } from "../components/text-field.slint";
 import { App } from "../state/app-state.slint";
-import { Chan, ChannelRow } from "../state/channels-state.slint";
+import { Chan, ChannelRow, OtherChannel, PlaceGroup } from "../state/channels-state.slint";
 import { Avatar } from "../components/avatar.slint";
 
 component ChannelLine inherits ListRow {
@@ -110,16 +110,101 @@ component ChannelLine inherits ListRow {
     }
 }
 
+// A channel of another place: switches the window there.
+component OtherLine inherits ListRow {
+    in property <OtherChannel> ch;
+    in property <int> place;
+    height: 56px;
+    divider: true;
+    clicked => {
+        Chan.open-on(root.place, ch.id);
+    }
+
+    VerticalLayout {
+        alignment: center;
+        Avatar {
+            size: 32px;
+            has-image: false;
+            initial: ch.initial;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        Label {
+            text: ch.name;
+            type-style: Theme.title-small;
+            overflow: elide;
+        }
+        Label {
+            text: ch.id;
+            mono: true;
+            type-style: Theme.body-small;
+            color: Theme.color.on-surface-variant;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        width: 150px;
+        StatusChip {
+            text: ch.state-text;
+            tone: ch.on-air ? StatusTone.live : StatusTone.idle;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: Icons.chevron-right;
+            tooltip: "Переключиться на этот канал";
+            clicked => {
+                Chan.open-on(root.place, ch.id);
+            }
+        }
+    }
+}
+
+// Heading above a group of channels: where they live.
+component PlaceHeading inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> note;
+    in property <bool> current;
+    spacing: Theme.sp2;
+    padding-top: Theme.sp1;
+    Label {
+        text: root.title;
+        type-style: Theme.label-large;
+        color: Theme.color.primary;
+        vertical-alignment: center;
+    }
+    if root.current: Label {
+        text: "· открыт сейчас";
+        type-style: Theme.body-small;
+        color: Theme.color.on-surface-variant;
+        vertical-alignment: center;
+    }
+    if root.note != "": Label {
+        text: "· " + root.note;
+        type-style: Theme.body-small;
+        color: Theme.color.on-surface-variant;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+}
+
 export component ChannelsDialog inherits Dialog {
     open: Chan.open && Chan.form == "";
     dialog-width: 760px;
     title: "Каналы";
-    text: "Щелчок по строке переключает на канал. Автозапуск — канал выходит в эфир сам при запуске программы.";
+    text: Chan.others.length > 0
+        ? "Щелчок по строке переключает на канал — и на другой сервер, если канал там. Эфир этого компьютера при этом продолжается в фоне. Автозапуск — канал выходит в эфир сам при запуске программы."
+        : "Щелчок по строке переключает на канал. Автозапуск — канал выходит в эфир сам при запуске программы.";
     dismissed => {
         Chan.open = false;
     }
 
-    Rectangle {
+    if Chan.others.length == 0: Rectangle {
         border-radius: Theme.radius-m;
         border-width: 1px;
         border-color: Theme.color.outline-variant;
@@ -128,6 +213,46 @@ export component ChannelsDialog inherits Dialog {
         list := VerticalLayout {
             for row in Chan.rows: ChannelLine {
                 ch: row;
+            }
+        }
+    }
+
+    // channels of this window's place first, then the other places
+    if Chan.others.length > 0: VerticalLayout {
+        spacing: Theme.sp2;
+        PlaceHeading {
+            title: Chan.current-place;
+            current: true;
+        }
+        Rectangle {
+            border-radius: Theme.radius-m;
+            border-width: 1px;
+            border-color: Theme.color.outline-variant;
+            clip: true;
+            VerticalLayout {
+                for row in Chan.rows: ChannelLine {
+                    ch: row;
+                }
+            }
+        }
+        for g in Chan.others: VerticalLayout {
+            spacing: Theme.sp2;
+            padding-top: Theme.sp2;
+            PlaceHeading {
+                title: g.title;
+                note: g.note;
+            }
+            if g.rows.length > 0: Rectangle {
+                border-radius: Theme.radius-m;
+                border-width: 1px;
+                border-color: Theme.color.outline-variant;
+                clip: true;
+                VerticalLayout {
+                    for row in g.rows: OtherLine {
+                        ch: row;
+                        place: g.place;
+                    }
+                }
             }
         }
     }

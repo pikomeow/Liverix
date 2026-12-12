@@ -327,3 +327,18 @@ mod tests {
         assert_eq!(s.list.iter().map(|x| x.url.as_str()).collect::<Vec<_>>(), ["a", "b"]);
     }
 }
+
+/// Servers with a session kept in the keyring: (address, token), most
+/// recent first, one per address.
+pub fn signed_in() -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for s in Servers::load().list {
+        if out.iter().any(|(u, _)| *u == s.url) {
+            continue;
+        }
+        if let Some(t) = saved_token(&s.url, &s.user) {
+            out.push((s.url, t));
+        }
+    }
+    out
+}

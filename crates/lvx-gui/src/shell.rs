@@ -229,3 +229,70 @@ fn raise(window: &slint::Window) {
         w.focus_window();
     });
 }
+
+/// Another place with channels the window can switch to: the broadcast of
+/// this computer (going on in the background while a server is open) or
+/// a server signed in to before.
+#[derive(Debug, Clone)]
+pub struct OtherPlace {
+    /// Shown above its channels ("Этот компьютер", the server address).
+    pub label: String,
+    pub base: String,
+    pub token: Option<String>,
+    pub local: bool,
+}
+
+/// Name of the place the window works with now.
+pub fn current_place() -> String {
+    CURRENT.with(|c| match c.borrow().as_ref() {
+        Some(o) if o.remote => place_label(&o.base_url),
+        _ => "Этот компьютер".to_string(),
+    })
+}
+
+fn place_label(url: &str) -> String {
+    let u = url.split("://").nth(1).unwrap_or(url);
+    format!("Сервер {}", u.trim_end_matches('/'))
+}
+
+/// Places other than the current one whose channels can be listed.
+pub fn other_places() -> Vec<OtherPlace> {
+    let Some(current) = CURRENT.with(|c| c.borrow().clone()) else { return Vec::new() };
+    let mut out = Vec::new();
+    if current.remote {
+        if let Some(bg) = BACKGROUND.with(|b| b.borrow().clone()) {
+            out.push(OtherPlace { label: "Этот компьютер".into(), base: bg.base_url, token: bg.token, local: true });
+        }
+    }
+    for (url, token) in crate::connect::signed_in() {
+        if current.remote && url == current.base_url {
+            continue;
+        }
+        out.push(OtherPlace { label: place_label(&url), base: url, token: Some(token), local: false });
+    }
+    out
+}
+
+/// Switch the window to `channel` of `place` (the broadcast of this
+/// computer goes on in the background).
+pub fn open_channel_on(place: OtherPlace, channel: String) {
+    let Some(current) = CURRENT.with(|c| c.borrow().clone()) else { return };
+    let next = if place.local {
+        match BACKGROUND.with(|b| b.borrow_mut().take()) {
+            Some(bg) => GuiOptions { channel: Some(channel), ..bg },
+            None => return,
+        }
+    } else {
+        GuiOptions {
+            base_url: place.base,
+            token: place.token,
+            channel: Some(channel),
+            embedded_engine: false,
+            project: None,
+            remote: true,
+            minimized: false,
+            hooks: current.hooks.clone(),
+        }
+    };
+    reconnect(current, next);
+}
