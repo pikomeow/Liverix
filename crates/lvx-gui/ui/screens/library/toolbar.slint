@@ -87,8 +87,10 @@ export component LibraryToolbar inherits VerticalLayout {
         }
     }
 
+    // one height with and without the bulk bar, so the table never jumps
     HorizontalLayout {
         spacing: Theme.sp2;
+        height: Theme.control-height + 8px;
         if Lib.checked-count == 0: Label {
             horizontal-stretch: 1;
             text: Lib.summary;
@@ -127,7 +129,8 @@ export component LibraryToolbar inherits VerticalLayout {
                 VerticalLayout {
                     alignment: center;
                     Select {
-                        width: 220px;
+                        min-width: 120px;
+                        preferred-width: 220px;
                         placeholder: "В плейлист…";
                         options: Lib.playlists;
                         container-color: Theme.color.secondary-container;
@@ -141,7 +144,8 @@ export component LibraryToolbar inherits VerticalLayout {
                 VerticalLayout {
                     alignment: center;
                     Select {
-                        width: 200px;
+                        min-width: 110px;
+                        preferred-width: 200px;
                         placeholder: "В папку…";
                         options: Lib.folder-options;
                         container-color: Theme.color.secondary-container;
@@ -236,7 +240,8 @@ export component LibraryToolbar inherits VerticalLayout {
                 vertical-alignment: center;
             }
         }
-        VerticalLayout {
+        // while items are checked the bar takes the row's room
+        if Lib.checked-count == 0: VerticalLayout {
             alignment: center;
             IconButton {
                 icon: Icons.check-circle;
@@ -249,7 +254,7 @@ export component LibraryToolbar inherits VerticalLayout {
             }
         }
         // one entry point for every way to add media
-        add := Button {
+        if Lib.checked-count == 0: add := Button {
             text: "Добавить";
             variant: ButtonVariant.tonal;
             icon: Icons.add;
