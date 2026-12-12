@@ -4,6 +4,7 @@
 
 import { Theme } from "../theme/tokens.slint";
 import { Label } from "label.slint";
+import { Icon } from "icon.slint";
 
 export enum CardStyle { filled, outlined, elevated, low }
 
@@ -35,7 +36,26 @@ export component Card inherits Rectangle {
 export component CardHeader inherits HorizontalLayout {
     in property <string> title;
     in property <string> subtitle;
+    // optional leading icon in a tonal circle
+    in property <image> icon;
+    in property <bool> has-icon: false;
     spacing: Theme.sp2;
+    if root.has-icon: VerticalLayout {
+        alignment: start;
+        padding-right: Theme.sp1;
+        Rectangle {
+            width: 36px;
+            height: 36px;
+            border-radius: self.width / 2;
+            background: Theme.color.secondary-container;
+            Icon {
+                width: Theme.icon-size;
+                height: Theme.icon-size;
+                source: root.icon;
+                tint: Theme.color.on-secondary-container;
+            }
+        }
+    }
     VerticalLayout {
         horizontal-stretch: 1;
         alignment: center;

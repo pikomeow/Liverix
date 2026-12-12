@@ -16,7 +16,8 @@ import { Button, ButtonVariant } from "../../components/button.slint";
 import { Interactive } from "../../components/interactive.slint";
 import { StatusChip, StatusTone } from "../../components/indicators.slint";
 import { Page, PageHeader } from "../../shell/page.slint";
-import { Settings } from "../../state/settings-state.slint";
+import { Settings, SettingsHit } from "../../state/settings-state.slint";
+import { SearchField } from "../../components/search-field.slint";
 import { Upd } from "../../state/update-state.slint";
 import { LinearProgress } from "../../components/feedback.slint";
 import { TelegramSettings } from "telegram.slint";
@@ -169,9 +170,50 @@ component CategoryNav inherits VerticalLayout {
     }
 }
 
+// Search results in place of the category list: a click opens the card.
+component SearchHits inherits VerticalLayout {
+    callback picked(int);
+    width: 232px;
+    spacing: 2px;
+    alignment: start;
+    if Settings.hits.length == 0: Label {
+        text: "Ничего не найдено";
+        type-style: Theme.body-medium;
+        color: Theme.color.on-surface-variant;
+        horizontal-alignment: center;
+    }
+    for hit in Settings.hits: Interactive {
+        height: 52px;
+        radius: Theme.radius-m;
+        state-tint: Theme.color.on-surface-variant;
+        accessible-role: button;
+        accessible-label: hit.title;
+        clicked => {
+            root.picked(hit.category);
+        }
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            alignment: center;
+            Label {
+                text: hit.title;
+                type-style: Theme.label-large;
+                overflow: elide;
+            }
+            Label {
+                text: hit.path;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+                overflow: elide;
+            }
+        }
+    }
+}
+
 export component SettingsScreen inherits Page {
     // index into the CategoryNav list
     property <int> category: 0;
+    property <string> query;
     // action whose new key is being captured (keyboard shortcuts)
     property <string> capturing;
     // the storage card asks the server when opened
@@ -191,8 +233,26 @@ export component SettingsScreen inherits Page {
         HorizontalLayout {
             vertical-stretch: 1;
             spacing: Theme.sp4;
-            CategoryNav {
-                current <=> root.category;
+            VerticalLayout {
+                width: 232px;
+                spacing: Theme.sp2;
+                alignment: start;
+                SearchField {
+                    placeholder: "Поиск в настройках";
+                    text <=> root.query;
+                    edited(t) => {
+                        Settings.search(t);
+                    }
+                }
+                if root.query == "": CategoryNav {
+                    current <=> root.category;
+                }
+                if root.query != "": SearchHits {
+                    picked(c) => {
+                        root.category = c;
+                        root.query = "";
+                    }
+                }
             }
             sv := ScrollView {
                 horizontal-stretch: 1;
@@ -207,7 +267,7 @@ export component SettingsScreen inherits Page {
                 if root.category == 6: Card {
                     card-style: CardStyle.low;
                     CardHeader {
-                        title: "Обновления";
+                        title: "Обновления"; icon: Icons.upgrade; has-icon: true;
                         subtitle: "Версия " + Upd.current + (Upd.status != "" ? " · " + Upd.status : "");
                         if Upd.phase != "checking" && Upd.phase != "downloading": Button {
                             text: "Проверить";
@@ -299,7 +359,7 @@ export component SettingsScreen inherits Page {
                 }
                 if root.category == 2: Card {
                     card-style: CardStyle.low;
-                    CardHeader { title: "Частота кадров предпросмотра"; subtitle: "Пресеты и синхронизация с монитором. Частота выходного видео сохраняется."; }
+                    CardHeader { title: "Частота кадров предпросмотра"; icon: Icons.speed; has-icon: true; subtitle: "Пресеты и синхронизация с монитором. Частота выходного видео сохраняется."; }
                     Select { label: "Режим"; options: Settings.preview-options; current-index <=> Settings.preview-preset;
                         selected(i, _) => { Settings.preview-selected(i); }
                     }
@@ -312,7 +372,7 @@ export component SettingsScreen inherits Page {
                 }
                 if root.category == 2: Card {
                     card-style: CardStyle.low;
-                    CardHeader { title: "Ретрансляция в локальную сеть"; subtitle: "Эфир выбранного канала в HLS (m3u8). У каждого канала должен быть свой свободный порт."; }
+                    CardHeader { title: "Ретрансляция в локальную сеть"; icon: Icons.stream; has-icon: true; subtitle: "Эфир выбранного канала в HLS (m3u8). У каждого канала должен быть свой свободный порт."; }
                     Switch { text: "Раздавать эфир по локальной сети"; checked <=> Settings.hls-enabled; enabled: Settings.hls-can-edit; }
                     TextField { label: "Порт HTTP"; text <=> Settings.hls-port; enabled: Settings.hls-can-edit; }
                     TextField { label: "Адрес плейлиста"; text: Settings.hls-url; read-only: true; }
@@ -321,7 +381,7 @@ export component SettingsScreen inherits Page {
                 }
                 if root.category == 1: Card {
                     card-style: CardStyle.low;
-                    CardHeader { title: "Программа передач (EPG)"; subtitle: "Файл XMLTV для IPTV‑плееров и сайтов: что уже прошло сегодня и что запланировано на дни вперёд."; }
+                    CardHeader { title: "Программа передач (EPG)"; icon: Icons.receipt-long; has-icon: true; subtitle: "Файл XMLTV для IPTV‑плееров и сайтов: что уже прошло сегодня и что запланировано на дни вперёд."; }
                     Switch { text: "Обновлять файл автоматически"; checked <=> Settings.epg-enabled; enabled: Settings.hls-can-edit; }
                     TextField { label: "Файл: путь от папки канала или полный; .json — JSON"; text <=> Settings.epg-path; enabled: Settings.hls-can-edit; }
                     HorizontalLayout {
@@ -339,7 +399,7 @@ export component SettingsScreen inherits Page {
                     card-style: CardStyle.low;
                     gap: Theme.sp4;
                     CardHeader {
-                        title: "Оформление";
+                        title: "Оформление"; icon: Icons.palette; has-icon: true;
                     }
                     Setting {
                         title: "Тема";
@@ -431,7 +491,7 @@ export component SettingsScreen inherits Page {
                     card-style: CardStyle.low;
                     gap: Theme.sp4;
                     CardHeader {
-                        title: "Запуск";
+                        title: "Запуск"; icon: Icons.play-arrow; has-icon: true;
                         subtitle: "Только для этого компьютера и этого пользователя, без прав администратора";
                     }
                     Setting {
@@ -478,7 +538,7 @@ export component SettingsScreen inherits Page {
                     card-style: CardStyle.low;
                     gap: Theme.sp4;
                     CardHeader {
-                        title: "Выход";
+                        title: "Выход"; icon: Icons.window-close; has-icon: true;
                     }
                     Setting {
                         title: "Закрытие окна";
@@ -517,7 +577,7 @@ export component SettingsScreen inherits Page {
                 if root.category == 3: Card {
                     card-style: CardStyle.low;
                     CardHeader {
-                        title: "Уведомления";
+                        title: "Уведомления"; icon: Icons.notifications; has-icon: true;
                         subtitle: "Всплывающие карточки в углу экрана с аватаром канала — видны поверх других окон, даже когда программа свёрнута в трей, и не забирают фокус";
                         Button {
                             text: "Проверить";
@@ -571,7 +631,7 @@ export component SettingsScreen inherits Page {
                 if root.category == 3: Card {
                     card-style: CardStyle.low;
                     CardHeader {
-                        title: "Пороги и тихие часы";
+                        title: "Пороги и тихие часы"; icon: Icons.timer; has-icon: true;
                         subtitle: "В тихие часы карточки и звук не показываются; критичные сбои — по выбору";
                     }
                     Setting {
@@ -643,7 +703,7 @@ export component SettingsScreen inherits Page {
                 if root.category == 3: Card {
                     card-style: CardStyle.low;
                     CardHeader {
-                        title: "Звук";
+                        title: "Звук"; icon: Icons.headphones; has-icon: true;
                         subtitle: "Короткий сигнал вместе с уведомлением";
                         Button {
                             text: "Прослушать";
@@ -697,7 +757,7 @@ export component SettingsScreen inherits Page {
                 if root.category == 0: Card {
                     card-style: CardStyle.low;
                     CardHeader {
-                        title: "Компоновка";
+                        title: "Компоновка"; icon: Icons.grid-view; has-icon: true;
                         subtitle: "Ширина панелей, вид медиатеки и навигации сохраняются между запусками";
                     }
                     HorizontalLayout {
@@ -731,7 +791,7 @@ export component SettingsScreen inherits Page {
                 if root.category == 7: Card {
                     card-style: CardStyle.low;
                     CardHeader {
-                        title: "Подключение";
+                        title: "Подключение"; icon: Icons.cloud-done; has-icon: true;
                         StatusChip {
                             text: Settings.online ? "Связь есть" : "Нет связи";
                             tone: Settings.online ? StatusTone.success : StatusTone.error;
@@ -770,7 +830,7 @@ export component SettingsScreen inherits Page {
                 if root.category == 5 && Settings.st-error != "": Card {
                     card-style: CardStyle.low;
                     CardHeader {
-                        title: "Хранение";
+                        title: "Хранение"; icon: Icons.warning; has-icon: true;
                         subtitle: "Резервные копии и сроки хранения служебных файлов";
                     }
                     Label {
@@ -791,7 +851,7 @@ export component SettingsScreen inherits Page {
                 if root.category == 5 && Settings.st-loaded: Card {
                     card-style: CardStyle.low;
                     CardHeader {
-                        title: "Резервные копии";
+                        title: "Резервные копии"; icon: Icons.save; has-icon: true;
                         subtitle: "Настройки, сетки, правила, графика и плейлисты в ZIP; медиа и записи не входят";
                     }
                     Setting {
@@ -850,7 +910,7 @@ export component SettingsScreen inherits Page {
                 if root.category == 5 && Settings.st-loaded: Card {
                     card-style: CardStyle.low;
                     CardHeader {
-                        title: "Сроки хранения";
+                        title: "Сроки хранения"; icon: Icons.history; has-icon: true;
                         subtitle: "Сервер раз в час удаляет файлы старше срока; 0 — хранить всегда";
                     }
                     Setting {
@@ -904,7 +964,7 @@ export component SettingsScreen inherits Page {
                     card-style: CardStyle.low;
                     gap: Theme.sp2;
                     CardHeader {
-                        title: "Горячие клавиши";
+                        title: "Горячие клавиши"; icon: Icons.keyboard; has-icon: true;
                         subtitle: "«Изменить» — нажмите новое сочетание (Esc — отмена). Нужен Ctrl или Alt; без них — F1–F12, Delete, Insert, Pause";
                     }
                     capture := FocusScope {
@@ -1026,7 +1086,7 @@ export component SettingsScreen inherits Page {
                 if root.category == 9: Card {
                     card-style: CardStyle.low;
                     CardHeader {
-                        title: "О программе";
+                        title: "О программе"; icon: Icons.info; has-icon: true;
                         subtitle: "Liverix " + Settings.app-version + " — плейаут интернет-телеканала";
                     }
                     Label {

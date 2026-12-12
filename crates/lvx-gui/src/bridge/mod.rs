@@ -38,6 +38,7 @@ pub mod scenes;
 pub mod schedule;
 pub mod server_files;
 pub mod settings;
+mod settings_search;
 pub mod shell;
 pub mod sources;
 pub mod sponsor;
@@ -239,6 +240,7 @@ pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
     encoder::connect(ui);
     record::connect(ui);
     settings::connect(ui);
+    settings_search::connect(ui);
     telegram::connect(ui);
     startup::connect(ui);
     hotkeys::connect(ui);

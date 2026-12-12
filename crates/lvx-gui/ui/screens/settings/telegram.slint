@@ -69,14 +69,14 @@ export component TelegramSettings inherits VerticalLayout {
     if !Tg.available: Card {
         card-style: CardStyle.low;
         CardHeader {
-            title: "Telegram";
+            title: "Telegram"; icon: Icons.campaign; has-icon: true;
             subtitle: "Выберите канал. Настройки сообщений доступны администратору.";
         }
     }
     if Tg.available: Card {
         card-style: CardStyle.low;
         CardHeader {
-            title: "Бот Telegram";
+            title: "Бот Telegram"; icon: Icons.campaign; has-icon: true;
             subtitle: "Сообщения о передачах и сбоях эфира в чаты и каналы Telegram. Создайте бота у @BotFather, добавьте его в нужные чаты (в канал — администратором) и вставьте токен.";
         }
         Switch {
@@ -115,7 +115,7 @@ export component TelegramSettings inherits VerticalLayout {
     if Tg.available: Card {
         card-style: CardStyle.low;
         CardHeader {
-            title: "Чаты";
+            title: "Чаты"; icon: Icons.group; has-icon: true;
             subtitle: "Id чата: число (у групп и каналов начинается с -100) или @имя публичного канала. «Найти» показывает чаты, где бот недавно получал сообщения.";
             Button {
                 text: "Найти";
@@ -204,7 +204,7 @@ export component TelegramSettings inherits VerticalLayout {
     if Tg.available: Card {
         card-style: CardStyle.low;
         CardHeader {
-            title: "Правила";
+            title: "Правила"; icon: Icons.rule; has-icon: true;
             subtitle: "Когда отправлять и что. Текст и картинка берут {переменные} из программы и из события.";
             Button {
                 text: "Правило";
@@ -258,7 +258,7 @@ export component TelegramSettings inherits VerticalLayout {
     if Tg.available && Tg.rule >= 0: Card {
         card-style: CardStyle.low;
         CardHeader {
-            title: "Сообщение";
+            title: "Сообщение"; icon: Icons.text-fields; has-icon: true;
             subtitle: "Выбранное правило";
             Button {
                 text: "Отправить проверку";
@@ -371,7 +371,7 @@ export component TelegramSettings inherits VerticalLayout {
     if Tg.available && Tg.rule >= 0 && Tg.r-card: Card {
         card-style: CardStyle.low;
         CardHeader {
-            title: "Картинка";
+            title: "Картинка"; icon: Icons.image; has-icon: true;
             subtitle: "Слои рисуются по порядку, снизу вверх. «Кадр эфира» — снимок того, что сейчас в эфире.";
             Button {
                 text: "Обновить";

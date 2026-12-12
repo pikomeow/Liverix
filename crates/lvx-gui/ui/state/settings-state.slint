@@ -17,7 +17,17 @@ export struct KeyBind {
     air: bool,
 }
 
+// A search result on the settings page: its card and where it is.
+export struct SettingsHit {
+    category: int,
+    title: string,
+    path: string,
+}
+
 export global Settings {
+    // search on the settings page (src/bridge/settings_search.rs)
+    callback search(string);
+    in property <[SettingsHit]> hits;
     in property <[string]> preview-options;
     in-out property <int> preview-preset;
     in-out property <string> preview-fps: "15";
