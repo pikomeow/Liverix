@@ -93,7 +93,7 @@
 | GET, PUT | `/graphics` | графика (`GraphicsConfig`) целиком |
 | POST | `/graphics/render` | PNG с прозрачностью: `{"config": GraphicsConfig, "vars": {…}, "t_ms": 250, "width": 1280, "elements": ["id", …]}` — черновик рисуется тем же компоновщиком, что и эфир, в размере кадра канала. `t_ms` — время с момента появления (анимация; по умолчанию элементы показаны полностью), `width` — уменьшить кадр, `elements` — какие элементы (по умолчанию все верхнего уровня). Переменные — живые (`{title}`, `{next_title}` …) плюс `vars`. Ничего не сохраняется |
 | GET | `/graphics/live` | `{"width", "height", "vars": {…}, "remaining_ms", "next_program_ms", "program"}` — размер кадра, живые переменные и часы эфира: с ними интерфейс на том же компьютере рисует черновик графики сам, без запроса на каждое изменение |
-| GET, POST | `/fonts` | шрифты сервера, файлы шрифтов канала и скачанные семейства (`{"system", "files", "families"}`); добавить файл `{"path"}` |
+| GET, POST | `/fonts` | шрифты сервера, файлы шрифтов канала и скачанные семейства всех каналов проекта (`{"system", "files", "families", "google"}`, `google` — имена семейств Google Fonts); добавить файл `{"path"}` |
 | POST | `/fonts/google` | скачать семейство Google Fonts в канал: `{"family": "PT Sans"}` (обычное, жирное, курсив) |
 | GET, PUT | `/config` | параметры канала (admin) |
 | POST | `/telegram/test` | отправить сообщение правила сейчас (admin): `{"rule": TelegramRule, "telegram": TelegramConfig}` — `telegram` необязателен (по умолчанию сохранённые настройки). Ответ `{"ok", "errors": […]}` |
