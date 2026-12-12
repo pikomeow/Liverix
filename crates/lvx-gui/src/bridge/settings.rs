@@ -32,17 +32,12 @@ pub struct SettingsState {
 pub fn connect(ui: &AppWindow) {
     let g = ui.global::<Settings>();
     g.on_switch_server(|| with(|c| super::shell::sign_in_again(c, "switch")));
+    // the broadcast of this computer goes on in the background while the
+    // window works with the server ("Этот компьютер" comes back to it)
     g.on_connect_server(|| {
         with(|c| {
-            c.ask(
-                "Подключиться к серверу?",
-                "Эфир, запущенный этим окном, остановится. Следующий запуск с ярлыка снова откроет этот компьютер.",
-                "Подключиться",
-                |c| {
-                    super::listen::stop_listening(c);
-                    slint::Timer::single_shot(std::time::Duration::ZERO, || crate::shell::switch_server(None, None));
-                },
-            )
+            super::listen::stop_listening(c);
+            slint::Timer::single_shot(std::time::Duration::ZERO, || crate::shell::switch_server(None, None));
         })
     });
     g.on_sign_out(|| {
