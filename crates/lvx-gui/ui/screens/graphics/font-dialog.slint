@@ -51,15 +51,22 @@ component FontLine inherits ListRow {
 
 component GoogleLine inherits ListRow {
     in property <GFontRow> f;
-    height: 52px;
+    height: 56px;
     focusable: false;
-    selected: Gfx.s-font == f.family;
+    selected: Gfx.gf-preview == f.family || Gfx.s-font == f.family;
+    clicked => {
+        Gfx.gf-show(f.family);
+    }
     VerticalLayout {
         horizontal-stretch: 1;
         alignment: center;
-        Label {
+        Text {
             text: f.family;
-            type-style: Theme.title-small;
+            // drawn in its own typeface once the preview subset arrived
+            font-family: f.ready ? f.family : "";
+            font-size: 18px;
+            color: Theme.color.on-surface;
+            overflow: elide;
         }
         Label {
             text: f.info;
@@ -96,11 +103,13 @@ component GoogleLine inherits ListRow {
     }
 }
 
-// The chosen font on a sample line.
+// A font on a sample line.
 component FontPreview inherits Rectangle {
+    in property <string> family: Gfx.s-font;
+    in property <string> note: Gfx.s-font == "" ? "По умолчанию" : "Предпросмотр";
     height: 64px;
     border-radius: Theme.radius-m;
-    background: Theme.color.surface-container-high;
+    background: Theme.color.surface-container-low;
     clip: true;
     HorizontalLayout {
         padding-left: Theme.sp4;
@@ -110,13 +119,13 @@ component FontPreview inherits Rectangle {
             horizontal-stretch: 1;
             vertical-alignment: center;
             text: "Эфир 24/7 — Съешь ещё этих мягких булок. Aa Bb 0123";
-            font-family: Gfx.s-font;
+            font-family: root.family;
             font-size: 24px;
             color: Theme.color.on-surface;
             overflow: elide;
         }
         Label {
-            text: Gfx.s-font == "" ? "По умолчанию" : "Предпросмотр";
+            text: root.note;
             vertical-alignment: center;
             type-style: Theme.body-small;
             color: Theme.color.on-surface-variant;
@@ -174,7 +183,7 @@ component GoogleTab inherits VerticalLayout {
         }
     }
     Rectangle {
-        height: 320px;
+        height: 280px;
         border-radius: Theme.radius-m;
         border-width: 1px;
         border-color: Theme.color.outline-variant;
@@ -195,6 +204,10 @@ component GoogleTab inherits VerticalLayout {
                 f: f;
             }
         }
+    }
+    FontPreview {
+        family: Gfx.gf-preview-ready ? Gfx.gf-preview : "";
+        note: Gfx.gf-preview == "" ? "Нажмите на шрифт" : Gfx.gf-preview-ready ? Gfx.gf-preview : "Загрузка…";
     }
     Label {
         text: "Шрифт скачивает сервер вещания (нужен интернет) в папку канала: он переносится вместе с каналом при экспорте и сразу доступен остальным каналам — скачивать заново не нужно. Шрифты Google Fonts бесплатны и открыты (OFL / Apache).";

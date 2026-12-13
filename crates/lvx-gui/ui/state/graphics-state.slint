@@ -132,6 +132,8 @@ export struct GFontRow {
     // category and styles, "Без засечек · кириллица · жирный, курсив"
     info: string,
     downloaded: bool,
+    // a preview subset of the typeface is loaded: the name is drawn in it
+    ready: bool,
 }
 
 export struct VarRow {
@@ -361,6 +363,10 @@ export global Gfx {
     in property <string> gf-busy;
     callback gf-search();
     callback gf-download(string);
+    // family shown on the sample line of the Google Fonts tab
+    in-out property <string> gf-preview;
+    in property <bool> gf-preview-ready;
+    callback gf-show(string);
 
     // 0 none, 1 fade, 2 slide left, 3 slide right, 4 slide up, 5 slide down
     in-out property <int> a-in;

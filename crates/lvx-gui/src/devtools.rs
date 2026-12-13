@@ -303,7 +303,7 @@ fn demo_overlay(ui: &AppWindow, name: &str) {
         "channels" => c.set_open(true),
         "graphics-fonts" | "graphics-fonts-installed" => {
             let g = ui.global::<crate::shell::Gfx>();
-            let row = |f: &str, d: bool| crate::shell::GFontRow { family: f.into(), info: "Без засечек · кириллица · жирный, курсив".into(), downloaded: d };
+            let row = |f: &str, d: bool| crate::shell::GFontRow { family: f.into(), info: "Без засечек · кириллица · жирный, курсив".into(), downloaded: d, ready: false };
             g.set_gf_list(model(vec![row("Roboto", false), row("Open Sans", true), row("Montserrat", false), row("PT Sans", false), row("Inter", false), row("Lato", false), row("Noto Sans", false), row("Rubik", false)]));
             g.set_font_tab(if name.ends_with("installed") { 0 } else { 1 });
             g.set_font_open(true);

@@ -3,7 +3,7 @@
 //! downloading a Google Fonts family (by the server, into the channel).
 
 use serde_json::{Value, json};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 use super::{props_changed, s, with};
 use crate::bridge::{Ctx, vec_model};
@@ -98,6 +98,7 @@ pub fn connect(ui: &AppWindow) {
     g.on_font_upload(|| with(upload));
     g.on_gf_search(|| with(gf_search));
     g.on_gf_download(|f| with(move |c| gf_download(c, f.to_string())));
+    g.on_gf_show(|f| with(move |c| gf_show(c, f.to_string())));
 }
 
 fn open(c: &mut Ctx) {
@@ -232,7 +233,8 @@ fn gf_search(c: &mut Ctx) {
                                         info.push(styles.join(", "));
                                     }
                                     let downloaded = c.gfx.fonts.is_downloaded(&family);
-                                    Some(GFontRow { family: s(family), info: s(info.join(" · ")), downloaded })
+                                    let ready = GF_READY.with(|r| r.borrow().contains(&family));
+                    Some(GFontRow { family: s(family), info: s(info.join(" · ")), downloaded, ready })
                                 })
                                 .collect()
                         })
@@ -240,7 +242,9 @@ fn gf_search(c: &mut Ctx) {
                     if rows.is_empty() {
                         g.set_gf_error(s("Ничего не найдено"));
                     }
+                    let families: Vec<String> = rows.iter().map(|r| r.family.to_string()).collect();
                     g.set_gf_list(vec_model(rows));
+                    gf_preview(families);
                 }
                 Err(e) => {
                     g.set_gf_list(vec_model(Vec::new()));
@@ -280,4 +284,129 @@ fn gf_download(c: &mut Ctx, family: String) {
             }
         })))
     });
+}
+
+/// Sample of the preview line; a subset of the typeface with just these
+/// characters (and the family name) is a few kilobytes.
+const SAMPLE: &str = "Эфир 24/7 — Съешь ещё этих мягких булок. Aa Bb 0123";
+
+thread_local! {
+    /// Google families whose preview subset was asked for / is loaded.
+    static GF_ASKED: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
+    static GF_READY: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
+}
+
+/// Show a family on the sample line of the Google Fonts tab.
+fn gf_show(c: &mut Ctx, family: String) {
+    let Some(ui) = c.window() else { return };
+    let g = ui.global::<Gfx>();
+    g.set_gf_preview_ready(GF_READY.with(|r| r.borrow().contains(&family)));
+    g.set_gf_preview(s(family.clone()));
+    gf_preview(vec![family]);
+}
+
+/// Fetch preview subsets of `families` straight from Google Fonts (this
+/// computer, not the server: works with a remote server too) and let the
+/// interface draw them. Failures only leave the default typeface.
+fn gf_preview(families: Vec<String>) {
+    let fresh: Vec<String> = GF_ASKED.with(|a| {
+        let mut a = a.borrow_mut();
+        families.into_iter().filter(|f| a.insert(f.clone())).collect()
+    });
+    if fresh.is_empty() {
+        return;
+    }
+    let queue = std::sync::Arc::new(std::sync::Mutex::new(fresh.into_iter().collect::<std::collections::VecDeque<_>>()));
+    for _ in 0..4 {
+        let queue = queue.clone();
+        std::thread::spawn(move || {
+            loop {
+                let Some(family) = queue.lock().ok().and_then(|mut q| q.pop_front()) else { break };
+                match subset(&family) {
+                    Ok(data) => {
+                        let _ = slint::invoke_from_event_loop(move || loaded(family, data));
+                    }
+                    Err(_) => {
+                        // may be tried again on a later search
+                        let _ = slint::invoke_from_event_loop(move || {
+                            GF_ASKED.with(|a| a.borrow_mut().remove(&family));
+                        });
+                    }
+                }
+            }
+        });
+    }
+}
+
+fn subset(family: &str) -> Result<Vec<u8>, String> {
+    let mut chars: Vec<char> = SAMPLE.chars().chain(family.chars()).collect();
+    chars.sort_unstable();
+    chars.dedup();
+    let text: String = chars.into_iter().collect();
+    let url = format!("https://fonts.googleapis.com/css2?family={}&text={}", encode(family), encode(&text));
+    let cfg = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(20))).build();
+    let agent = ureq::Agent::new_with_config(cfg);
+    // a plain user agent: the CSS API then answers with TrueType
+    let css = agent
+        .get(&url)
+        .header("User-Agent", "Liverix")
+        .call()
+        .map_err(|e| e.to_string())?
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
+    let font = css.split("url(").nth(1).and_then(|r| r.split(')').next()).ok_or("no font in the answer")?;
+    agent
+        .get(font.trim_matches(['\'', '"']))
+        .call()
+        .map_err(|e| e.to_string())?
+        .body_mut()
+        .with_config()
+        .limit(4 * 1024 * 1024)
+        .read_to_vec()
+        .map_err(|e| e.to_string())
+}
+
+fn encode(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// A preview subset arrived: register it and redraw the rows naming it.
+fn loaded(family: String, data: Vec<u8>) {
+    use slint::fontique_011::fontique;
+    slint::fontique_011::shared_collection().register_fonts(fontique::Blob::new(std::sync::Arc::new(data)), None);
+    GF_READY.with(|r| r.borrow_mut().insert(family.clone()));
+    with(move |c| {
+        let Some(ui) = c.window() else { return };
+        let g = ui.global::<Gfx>();
+        let list = g.get_gf_list();
+        for i in 0..list.row_count() {
+            if let Some(mut row) = list.row_data(i)
+                && row.family == family.as_str()
+            {
+                row.ready = true;
+                list.set_row_data(i, row);
+            }
+        }
+        if g.get_gf_preview() == family.as_str() {
+            g.set_gf_preview_ready(true);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn query_text_is_percent_encoded() {
+        assert_eq!(super::encode("PT Sans"), "PT+Sans");
+        assert_eq!(super::encode("Эф/"), "%D0%AD%D1%84%2F");
+    }
 }
