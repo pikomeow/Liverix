@@ -43,6 +43,9 @@ pub struct ScheduleState {
     /// Block id behind each timeline segment.
     seg_blocks: Vec<Option<String>>,
     plan_seq: u64,
+    /// When and for what the shown forecast was made: coming back to the tab
+    /// shortly after reuses it instead of asking the server again.
+    planned: Option<(Instant, String)>,
     rows: std::rc::Rc<VecModel<BlockRow>>,
     last_edit: Option<(usize, String, Instant)>,
 }
@@ -61,6 +64,7 @@ impl Default for ScheduleState {
             asrun: Vec::new(),
             seg_blocks: Vec::new(),
             plan_seq: 0,
+            planned: None,
             rows: Default::default(),
             last_edit: None,
         }
@@ -152,7 +156,13 @@ pub fn connect(ui: &AppWindow) {
 }
 
 /// Fresh schedules from the server.
+/// A document the forecast is built from changed: the next visit replans.
+pub fn stale(c: &mut Ctx) {
+    c.grid.planned = None;
+}
+
 pub fn reloaded(c: &mut Ctx) {
+    stale(c);
     let was_dirty = c.grid.dirty();
     c.grid.saved = Some(c.model.schedules.clone());
     if !was_dirty {
@@ -171,7 +181,19 @@ pub fn opened(c: &mut Ctx) {
         c.grid.draft = c.grid.saved.clone();
     }
     refresh(c);
-    replan(c);
+    let fresh = c.grid.planned.as_ref().is_some_and(|(at, key)| at.elapsed() < Duration::from_secs(60) && *key == plan_key(c));
+    if fresh && !c.grid.dirty() {
+        timeline_changed(c);
+    } else {
+        replan(c);
+    }
+}
+
+/// What a forecast depends on besides the documents: channel, view, day.
+fn plan_key(c: &Ctx) -> String {
+    let Some(ui) = c.window() else { return String::new() };
+    let g = ui.global::<Grid>();
+    format!("{}|{}|{}|{}", c.model.ch(), g.get_mode(), g.get_days_count_index(), c.grid.date)
 }
 
 fn template(set: &ScheduleSet, sched: usize, tpl: usize) -> Option<&DayTemplate> {
@@ -764,6 +786,7 @@ pub fn replan(c: &mut Ctx) {
     let (from, hours) =
         if many { (day_start(today), 24 * DAYS[(g.get_days_count_index().clamp(0, 2)) as usize]) } else { (day_start(c.grid.date), 24) };
     g.set_planning(true);
+    c.grid.planned = None;
     c.grid.plan_seq += 1;
     let seq = c.grid.plan_seq;
     let ch = c.model.ch();
@@ -796,6 +819,7 @@ pub fn replan(c: &mut Ctx) {
             }
             match plan {
                 Ok(p) => {
+                    c.grid.planned = (!c.grid.dirty()).then(|| (Instant::now(), plan_key(c)));
                     c.grid.plan = p;
                     c.grid.asrun = asrun;
                     timeline_changed(c);

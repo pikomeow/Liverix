@@ -445,6 +445,7 @@ impl Ctx {
                 }
                 self.model.library = l;
                 self.lib.loaded = true;
+                schedule::stale(self);
                 library::refresh(self);
                 air::media_results(self);
                 playlists::lists_changed(self);
@@ -458,6 +459,7 @@ impl Ctx {
                 self.model.playlists = p;
                 playlists::reloaded(self);
                 library::refresh(self);
+                schedule::stale(self);
                 schedule::refresh(self);
             }
             Msg::Schedules(s) => {
@@ -470,6 +472,7 @@ impl Ctx {
                 self.model.rules = r;
                 forms::refresh(self);
                 air::config_changed(self);
+                schedule::stale(self);
                 schedule::refresh(self);
                 rules::reloaded(self);
             }

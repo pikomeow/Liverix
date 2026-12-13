@@ -191,6 +191,9 @@ pub fn queue_changed(c: &mut Ctx) {
     let (cur, nxt) = (&c.air_marks.0, &c.air_marks.1);
     let skip = cur.as_ref().and_then(|u| r.items.iter().position(|i| &i.uid == u)).unwrap_or(0);
     let mut last_block = None;
+    // looked up once, not per row: the queue is rebuilt every few seconds
+    let scene_ids: std::collections::HashSet<&str> =
+        c.model.library.iter().filter(|m| m.is_scene()).map(|m| m.id.as_str()).collect();
     let rows: Vec<QueueRow> = r
         .items
         .iter()
@@ -199,15 +202,26 @@ pub fn queue_changed(c: &mut Ctx) {
         .map(|it| {
             let block_start = it.block_key != last_block;
             last_block = it.block_key.clone();
-            let why = why(&c.model, it);
+            let scene = !it.media.is_empty() && scene_ids.contains(it.media.as_str());
+            let why = why_of(&c.model, it, scene);
             let mut row = queue_row(it, why, block_start, cur.as_deref() == Some(it.uid.as_str()), nxt.as_deref() == Some(it.uid.as_str()));
-            if is_scene(&c.model, it) {
+            if scene {
                 row.kind = "scene".into();
             }
             row
         })
         .collect();
-    a.set_queue(model(rows));
+    // same length (the usual case): changed rows only, the list keeps its place
+    let current = a.get_queue();
+    if current.row_count() == rows.len() && rows.len() > 0 {
+        for (i, r) in rows.into_iter().enumerate() {
+            if current.row_data(i).as_ref() != Some(&r) {
+                current.set_row_data(i, r);
+            }
+        }
+    } else {
+        a.set_queue(model(rows));
+    }
     a.set_queue_summary(format!("{} элементов · {}", r.items.len(), hms(r.total_ms())).into());
     a.set_warnings(strings(r.warnings.iter().map(|w| {
         let at = w.at.map(|t| t.format("%H:%M:%S").to_string()).unwrap_or_default();
@@ -219,7 +233,10 @@ pub fn queue_changed(c: &mut Ctx) {
 /// Why a non-main item is in the queue: the rule (by name) that inserted
 /// it, a scene covering a gap.
 fn why(m: &crate::model::Model, it: &RundownItem) -> Option<String> {
-    let scene = is_scene(m, it);
+    why_of(m, it, is_scene(m, it))
+}
+
+fn why_of(m: &crate::model::Model, it: &RundownItem, scene: bool) -> Option<String> {
     let rule = it.rule.as_ref().map(|id| {
         m.rules.rules.iter().find(|r| &r.id == id).map_or(id.clone(), |r| if r.name.is_empty() { r.id.clone() } else { r.name.clone() })
     });
