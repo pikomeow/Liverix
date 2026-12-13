@@ -15,6 +15,7 @@ import { App } from "../../state/app-state.slint";
 import { VarList } from "var-help.slint";
 import { FormSection } from "../rules/form-parts.slint";
 import { Checkbox } from "../../components/checkbox.slint";
+import { SegmentedButton } from "../../components/segmented-button.slint";
 import { Field, ColorField } from "prop-fields.slint";
 import { ShapeSection } from "shape-props.slint";
 import { ToggleChips } from "../rules/form-parts.slint";
@@ -72,6 +73,10 @@ component AnchorGrid inherits Rectangle {
 export component PropertiesPanel inherits Rectangle {
     // variable reference under the text field
     property <bool> show-vars;
+    // 0 main (name, content), 1 look (text style, shape), 2 place, 3 animation
+    property <int> tab: 0;
+    // the element has text or shape settings
+    property <bool> has-look: Gfx.p-kind <= 3 || Gfx.p-kind == 5 || Gfx.p-kind == 7 || Gfx.p-kind == 8 || Gfx.p-kind == 9;
     border-radius: Theme.radius-l;
     background: Theme.color.surface-container-low;
     clip: true;
@@ -93,7 +98,11 @@ export component PropertiesPanel inherits Rectangle {
             spacing: Theme.sp3;
             alignment: start;
 
-            Field {
+            SegmentedButton {
+                segments: [{ text: "Основное" }, { text: "Вид" }, { text: "Место" }, { text: "Анимация" }];
+                selected <=> root.tab;
+            }
+            if root.tab == 0: Field {
                 label: "Название";
                 text <=> Gfx.p-name;
                 supporting: "id: " + Gfx.p-id;
@@ -105,7 +114,7 @@ export component PropertiesPanel inherits Rectangle {
                 wrap: word-wrap;
             }
 
-            FormSection {
+            if root.tab == 2: FormSection {
                 title: "Положение";
                 icon: Icons.my-location;
                 HorizontalLayout {
@@ -158,7 +167,7 @@ export component PropertiesPanel inherits Rectangle {
                 }
             }
 
-            FormSection {
+            if root.tab == 0: FormSection {
                 title: "Содержимое";
                 icon: Icons.edit;
                 if Gfx.p-kind <= 1: Field {
@@ -373,8 +382,8 @@ export component PropertiesPanel inherits Rectangle {
                 }
             }
 
-            if Gfx.p-kind == 7: PlateSection { }
-            if Gfx.p-kind == 7: HorizontalLayout {
+            if root.tab == 0 && Gfx.p-kind == 7: PlateSection { }
+            if root.tab == 0 && Gfx.p-kind == 7: HorizontalLayout {
                 alignment: start;
                 Button {
                     text: root.show-vars ? "Скрыть переменные" : "Вставить переменную в строку";
@@ -386,7 +395,7 @@ export component PropertiesPanel inherits Rectangle {
                     }
                 }
             }
-            if Gfx.p-kind == 7 && root.show-vars: Rectangle {
+            if root.tab == 0 && Gfx.p-kind == 7 && root.show-vars: Rectangle {
                 border-radius: Theme.radius-m;
                 background: Theme.color.surface-container;
                 VerticalLayout {
@@ -399,11 +408,18 @@ export component PropertiesPanel inherits Rectangle {
                     }
                 }
             }
-            if Gfx.p-kind == 5 || Gfx.p-kind == 7 || Gfx.p-kind == 8: ShapeSection { }
+            if root.tab == 1 && (Gfx.p-kind <= 3 || Gfx.p-kind == 7 || Gfx.p-kind == 9): TextStyleSection { }
 
-            if Gfx.p-kind <= 3 || Gfx.p-kind == 7 || Gfx.p-kind == 9: TextStyleSection { }
+            if root.tab == 1 && (Gfx.p-kind == 5 || Gfx.p-kind == 7 || Gfx.p-kind == 8): ShapeSection { }
 
-            FormSection {
+            if root.tab == 1 && !root.has-look: Label {
+                text: "У этого элемента нет настроек вида: размер — на вкладке «Место», файл — на «Основное».";
+                wrap: word-wrap;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+            }
+
+            if root.tab == 3: FormSection {
                 title: "Анимация";
                 icon: Icons.animation;
                 HorizontalLayout {
@@ -432,7 +448,7 @@ export component PropertiesPanel inherits Rectangle {
                 Field { label: "Длительность, мс"; text <=> Gfx.a-ms; mono: true; supporting: "обычно 300–800; для пружины и прыжка — 600–1000"; }
             }
 
-            Field {
+            if root.tab == 2: Field {
                 label: "Профили";
                 text <=> Gfx.p-profiles;
                 supporting: "пусто — во всех профилях выхода";
