@@ -219,7 +219,7 @@ pub fn navigate(c: &mut Ctx, id: &str) {
     if matches!(id, "playlists" | "library" | "scenes" | "schedule" | "jingles" | "ads" | "graphics" | "sources")
         && !c.loaded_within(Duration::from_secs(5))
     {
-        c.load_all();
+        c.reload_changed();
     }
     if id == "schedule" {
         super::schedule::opened(c);

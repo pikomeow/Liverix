@@ -597,6 +597,17 @@ impl Ctx {
 
     /// Reload all editable documents of the channel.
     pub fn load_all(&self) {
+        self.load_docs(false);
+    }
+
+    /// Like [`Ctx::load_all`], but a document that has not changed leaves
+    /// the screens alone (switching tabs: no rebuild of lists that are
+    /// the same).
+    pub fn reload_changed(&self) {
+        self.load_docs(true);
+    }
+
+    fn load_docs(&self, quiet: bool) {
         let ch = self.model.ch();
         if ch.is_empty() {
             return;
@@ -612,19 +623,38 @@ impl Ctx {
             for p in list {
                 full.push(api.get(&format!("/channels/{c}/playlists/{}", p["id"].as_str().unwrap_or("")))?);
             }
+            if quiet {
+                return Ok(Msg::Apply(Box::new(move |c: &mut Ctx| {
+                    if c.model.playlists != full {
+                        c.apply(Msg::Playlists(full));
+                    }
+                })));
+            }
             Ok(Msg::Playlists(full))
         });
         let c = ch.clone();
-        self.worker.spawn(move |api| Ok(Msg::Schedules(api.get(&format!("/channels/{c}/schedules"))?)));
+        self.worker.spawn(move |api| {
+            let s: lvx_core::schedule::ScheduleSet = api.get(&format!("/channels/{c}/schedules"))?;
+            Ok(if quiet { Msg::Apply(Box::new(move |c: &mut Ctx| if c.model.schedules != s { c.apply(Msg::Schedules(s)) })) } else { Msg::Schedules(s) })
+        });
         let c = ch.clone();
-        self.worker.spawn(move |api| Ok(Msg::Rules(api.get(&format!("/channels/{c}/rules"))?)));
+        self.worker.spawn(move |api| {
+            let r: lvx_core::rules::RuleSet = api.get(&format!("/channels/{c}/rules"))?;
+            Ok(if quiet { Msg::Apply(Box::new(move |c: &mut Ctx| if c.model.rules != r { c.apply(Msg::Rules(r)) })) } else { Msg::Rules(r) })
+        });
         let c = ch.clone();
-        self.worker.spawn(move |api| Ok(Msg::Graphics(api.get(&format!("/channels/{c}/graphics"))?)));
+        self.worker.spawn(move |api| {
+            let g: lvx_core::graphics::GraphicsConfig = api.get(&format!("/channels/{c}/graphics"))?;
+            Ok(if quiet { Msg::Apply(Box::new(move |c: &mut Ctx| if c.model.graphics != g { c.apply(Msg::Graphics(g)) })) } else { Msg::Graphics(g) })
+        });
         // needs the admin role; without it the GUI falls back to defaults
         let c = ch;
         self.worker.spawn(move |api| {
             let cfg: Option<Value> = api.get(&format!("/channels/{c}/config")).ok();
             Ok(Msg::Apply(Box::new(move |c: &mut Ctx| {
+                if quiet && c.channel_config == cfg {
+                    return;
+                }
                 c.channel_config = cfg;
                 settings::show(c);
                 watch::show(c);
