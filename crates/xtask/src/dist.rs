@@ -7,6 +7,10 @@
 //! 4. `target/dist/liverix-<version>-<os>-<arch>-setup[.exe]`
 //!    (`$CARGO_TARGET_DIR/dist` when that is set).
 //!
+//! `cargo dist` builds with the `dist-fast` profile (no LTO, incremental:
+//! minutes instead of ~20 after a change); `cargo dist --full` with the
+//! `release` profile (thin LTO, best compression) for a published release.
+//!
 //! Builds for the host OS. `cargo dist --linux` builds the Linux installer
 //! from any OS inside a Docker container (`rust:1-bookworm` with the GUI
 //! libraries) → `target/linux/dist/`.
@@ -26,9 +30,10 @@ const LINUX_DEPS: &str =
 
 pub fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
-        None => build(),
+        None => build(false),
+        Some("--full") => build(true),
         Some("--linux") => linux_in_docker(),
-        Some(other) => Err(format!("неизвестный параметр {other} (есть --linux)")),
+        Some(other) => Err(format!("неизвестный параметр {other} (есть --full, --linux)")),
     }
 }
 
@@ -51,7 +56,8 @@ fn linux_in_docker() -> Result<(), String> {
     Ok(())
 }
 
-fn build() -> Result<(), String> {
+fn build(full: bool) -> Result<(), String> {
+    let profile = if full { "release" } else { "dist-fast" };
     let root = crate::root();
     let version = app_version(&root)?;
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
@@ -70,12 +76,12 @@ fn build() -> Result<(), String> {
     }
 
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target"));
-    let release = target.join("release");
+    let release = target.join(profile);
     let dist = target.join("dist");
     let stage = dist.join("stage");
 
-    step(1, &format!("сборка Liverix {version} ({os}/{arch})"));
-    cargo(&root, &["build", "--locked", "--release", "-p", "liverix", "-p", "lvx-installer", "-p", "lvx-webview"], None)?;
+    step(1, &format!("сборка Liverix {version} ({os}/{arch}, профиль {profile})"));
+    cargo(&root, &["build", "--locked", "--profile", profile, "-p", "liverix", "-p", "lvx-installer", "-p", "lvx-webview"], None)?;
 
     step(2, "упаковка");
     let runtime = release.join("runtime");
@@ -132,11 +138,11 @@ fn build() -> Result<(), String> {
         "binary": binary, "icon": "liverix.svg", "uninstaller": uninstaller, "size": size,
     });
     let payload = dist.join(format!("payload-{os}-{arch}.zip"));
-    pack(&stage, &files, &manifest, &payload, &[binary.as_str(), uninstaller.as_str(), "ffmpeg", "ffprobe", "ffmpeg.exe", "ffprobe.exe"])?;
+    pack(&stage, &files, &manifest, &payload, if full { 9 } else { 6 }, &[binary.as_str(), uninstaller.as_str(), "ffmpeg", "ffprobe", "ffmpeg.exe", "ffprobe.exe"])?;
     println!("    {} файлов, {} → {}", files.len(), mb(size), mb(len(&payload)));
 
     step(3, "сборка установщика с приложением внутри");
-    cargo(&root, &["build", "--locked", "--release", "-p", "lvx-installer"], Some(&payload))?;
+    cargo(&root, &["build", "--locked", "--profile", profile, "-p", "lvx-installer"], Some(&payload))?;
     let out = dist.join(format!("liverix-{version}-{os}-{arch}-setup{EXE}"));
     std::fs::copy(release.join(format!("liverix-setup{EXE}")), &out).map_err(|e| format!("{}: {e}", out.display()))?;
 
@@ -208,10 +214,10 @@ fn cargo(root: &Path, args: &[&str], payload: Option<&Path>) -> Result<(), Strin
     if status.success() { Ok(()) } else { Err(format!("cargo {} завершился с ошибкой", args.join(" "))) }
 }
 
-fn pack(stage: &Path, files: &[(PathBuf, String)], manifest: &serde_json::Value, out: &Path, executables: &[&str]) -> Result<(), String> {
+fn pack(stage: &Path, files: &[(PathBuf, String)], manifest: &serde_json::Value, out: &Path, level: i64, executables: &[&str]) -> Result<(), String> {
     let file = std::fs::File::create(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut zip = zip::ZipWriter::new(file);
-    let base = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).compression_level(Some(9));
+    let base = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).compression_level(Some(level));
     let err = |e: zip::result::ZipError| e.to_string();
     zip.start_file("manifest.json", base.unix_permissions(0o644)).map_err(err)?;
     zip.write_all(serde_json::to_string_pretty(manifest).unwrap().as_bytes()).map_err(|e| e.to_string())?;

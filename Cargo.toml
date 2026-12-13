@@ -32,3 +32,13 @@ debug = false
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# `cargo dist` (without --full): same optimisation level, but no LTO, more
+# codegen units and incremental builds. The generated UI code is ~70 MB of
+# Rust: with thin LTO a rebuild after a small change took ~19 min, here a
+# few minutes. Its own folder: switching modes rebuilds nothing.
+[profile.dist-fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

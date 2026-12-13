@@ -1,5 +1,6 @@
 # Project commands (see crates/xtask):
-#   cargo dist          — release build + installer with the application inside
+#   cargo dist          — fast optimised build + installer with the application inside
+#   cargo dist --full   — the same with the LTO release profile (for publishing)
 #   cargo xtask icons   — regenerate the .ico from the app icon SVG
 [alias]
 xtask = "run -q -p xtask --"
