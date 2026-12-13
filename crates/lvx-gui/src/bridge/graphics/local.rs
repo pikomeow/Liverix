@@ -4,6 +4,11 @@
 //! and decoding per edit. The air's variables and clocks come from
 //! `GET /graphics/live` every few seconds. Drafts with HTML / SWF need the
 //! server's browser and are still rendered there.
+//!
+//! With a server elsewhere the same goes for drafts that need nothing of
+//! the server's files (no pictures, textures or font files, only fonts this
+//! computer has too): colours, sizes and texts change at once, without a
+//! round trip; the rest is drawn by the server.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -64,7 +69,10 @@ impl LocalRender {
 /// Draw `cfg` here if possible; `false`: the caller renders on the server.
 pub fn render(c: &mut Ctx, cfg: &GraphicsConfig) -> bool {
     let l = &mut c.gfx.local;
-    if l.root.is_none() || l.unsupported || lvx_gfx::preview::has_web(cfg) {
+    if l.unsupported || lvx_gfx::preview::has_web(cfg) {
+        return false;
+    }
+    if l.root.is_none() && !self_contained(cfg) {
         return false;
     }
     let stale = l.live.as_ref().is_none_or(|(_, at)| at.elapsed() > LIVE_TTL);
@@ -76,7 +84,8 @@ pub fn render(c: &mut Ctx, cfg: &GraphicsConfig) -> bool {
         // first frame: from the server while the variables load
         return false;
     };
-    let tx = l.tx.get_or_insert_with(|| spawn(l.root.clone().unwrap_or_default()));
+    // without the project: nothing is read from disk (see self_contained)
+    let tx = l.tx.get_or_insert_with(|| spawn(l.root.clone().unwrap_or_else(std::env::temp_dir)));
     l.serial += 1;
     let job = Job { cfg: cfg.clone(), live, serial: l.serial };
     if tx.send(job).is_err() {
@@ -88,6 +97,58 @@ pub fn render(c: &mut Ctx, cfg: &GraphicsConfig) -> bool {
     c.gfx.rendering = false;
     c.gfx.render_again = false;
     true
+}
+
+/// Font families of this computer (lower case), read once in the
+/// background; `None` until ready.
+fn local_families() -> Option<&'static std::collections::HashSet<String>> {
+    static FAMILIES: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        std::thread::spawn(|| {
+            let set = lvx_gfx::fonts::FontStore::new(std::path::Path::new(".")).families().into_iter().map(|f| f.to_lowercase()).collect();
+            let _ = FAMILIES.set(set);
+        });
+    });
+    FAMILIES.get()
+}
+
+/// The draft draws the same here as on the server: it names no file
+/// (picture, texture, font file) and only fonts this computer has.
+pub fn self_contained(cfg: &GraphicsConfig) -> bool {
+    let Ok(v) = serde_json::to_value(&cfg.elements) else { return false };
+    let mut fonts = Vec::new();
+    if !no_files(&v, &mut fonts) {
+        return false;
+    }
+    if fonts.is_empty() {
+        return true;
+    }
+    local_families().is_some_and(|set| fonts.iter().all(|f| set.contains(&f.to_lowercase())))
+}
+
+/// Walk the JSON of the elements: false at a file name; families collected.
+fn no_files(v: &serde_json::Value, fonts: &mut Vec<String>) -> bool {
+    use serde_json::Value;
+    match v {
+        Value::Object(m) => m.iter().all(|(k, x)| match (k.as_str(), x) {
+            ("path" | "image" | "file" | "src" | "texture", Value::String(t)) => t.trim().is_empty(),
+            ("font", Value::String(t)) => {
+                let t = t.trim();
+                let l = t.to_ascii_lowercase();
+                if t.contains(['/', '\\']) || [".ttf", ".otf", ".ttc"].iter().any(|e| l.ends_with(e)) {
+                    return false;
+                }
+                if !t.is_empty() {
+                    fonts.push(t.to_string());
+                }
+                true
+            }
+            _ => no_files(x, fonts),
+        }),
+        Value::Array(a) => a.iter().all(|x| no_files(x, fonts)),
+        _ => true,
+    }
 }
 
 /// Drop the render thread with its image and font caches.
@@ -187,6 +248,18 @@ fn show(c: &mut Ctx, serial: u64, w: u32, h: u32, rgba: Vec<u8>) {
 mod tests {
     use super::*;
     use lvx_core::graphics::{Anchor, Animation, Element, ElementKind, Placement};
+
+    #[test]
+    fn drafts_naming_files_are_left_to_the_server() {
+        let mut fonts = Vec::new();
+        let v = serde_json::json!([{ "kind": { "type": "image", "path": "media/logo.png" } }]);
+        assert!(!no_files(&v, &mut fonts));
+        let v = serde_json::json!([{ "style": { "font": "channels/a/fonts/x.ttf" } }]);
+        assert!(!no_files(&v, &mut fonts));
+        let v = serde_json::json!([{ "text": "24/7", "style": { "font": "Arial", "color": "#fff" }, "shape": { "image": null } }]);
+        assert!(no_files(&v, &mut fonts));
+        assert_eq!(fonts, vec!["Arial".to_string()]);
+    }
 
     #[test]
     fn draft_and_its_variables_are_drawn_here() {
