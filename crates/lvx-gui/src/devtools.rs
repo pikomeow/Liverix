@@ -74,7 +74,7 @@ pub fn snapshot(out: &Path, section: &str, width: u32, height: u32, scale: f32, 
     ui.set_section(
         if name == "theme-transition" {
             "settings"
-        } else if name == "graphics-delete" || name == "graphics-add" {
+        } else if name == "graphics-delete" || name == "graphics-add" || name.starts_with("graphics-fonts") {
             "graphics"
         } else if name == "air-details" {
             "air"
@@ -301,6 +301,14 @@ fn demo_overlay(ui: &AppWindow, name: &str) {
     c.set_rows(model(vec![r("main", "Основной канал", true, true, true), r("kids", "Детский", false, false, false)]));
     match name {
         "channels" => c.set_open(true),
+        "graphics-fonts" | "graphics-fonts-installed" => {
+            let g = ui.global::<crate::shell::Gfx>();
+            let row = |f: &str, d: bool| crate::shell::GFontRow { family: f.into(), info: "Без засечек · кириллица · жирный, курсив".into(), downloaded: d };
+            g.set_gf_list(model(vec![row("Roboto", false), row("Open Sans", true), row("Montserrat", false), row("PT Sans", false), row("Inter", false), row("Lato", false), row("Noto Sans", false), row("Rubik", false)]));
+            g.set_font_tab(if name.ends_with("installed") { 0 } else { 1 });
+            g.set_font_open(true);
+            return;
+        }
         "graphics-add" => {
             let g = ui.global::<crate::shell::Gfx>();
             g.set_add_category(1);

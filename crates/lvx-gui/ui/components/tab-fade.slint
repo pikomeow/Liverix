@@ -21,8 +21,12 @@ export component TabFade inherits Rectangle {
     property <float> t: root.entering ? clamp((animation-tick() - root.started) / 240ms, 0, 1) : 1;
     property <float> e: 1 - (1 - root.t) * (1 - root.t) * (1 - root.t);
     opacity: root.e;
+    // passed on explicitly: with a ListView inside, the moved layout's own
+    // size was lost and the tab collapsed to a strip
+    min-height: lay.min-height;
+    preferred-height: lay.preferred-height;
 
-    VerticalLayout {
+    lay := VerticalLayout {
         y: (1 - root.e) * 8px;
         @children
     }
