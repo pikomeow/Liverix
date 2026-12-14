@@ -32,6 +32,8 @@ struct Stream {
     avg_frame_rate: Option<String>,
     r_frame_rate: Option<String>,
     duration: Option<String>,
+    start_time: Option<String>,
+    display_aspect_ratio: Option<String>,
     channels: Option<u32>,
     #[serde(default)]
     tags: HashMap<String, String>,
@@ -127,6 +129,7 @@ pub fn parse_probe_json(json: &str) -> std::result::Result<ProbeResult, String> 
             height: v.height.unwrap_or(0),
             fps: rate(&v.avg_frame_rate).or_else(|| rate(&v.r_frame_rate)).unwrap_or(0.0),
             codec: v.codec_name.clone().unwrap_or_default(),
+            dar: v.display_aspect_ratio.clone().filter(|d| d != "0:1" && d != "N/A").unwrap_or_default(),
         }),
         has_audio: audio.is_some(),
         audio_codec: audio.and_then(|a| a.codec_name.clone()).unwrap_or_default(),
@@ -136,7 +139,16 @@ pub fn parse_probe_json(json: &str) -> std::result::Result<ProbeResult, String> 
         error: None,
         cover: video.is_some_and(|v| v.flag("attached_pic")),
         tags: music_tags(out.format.as_ref(), audio),
+        av_offset_ms: None,
+        av_length_gap_ms: None,
     };
+    // picture and sound of a real video: how far apart they start and end
+    let secs_of = |v: &Option<String>| v.as_deref().and_then(|s| s.parse::<f64>().ok()).map(|s| (s * 1000.0).round() as i64);
+    let mut info = info;
+    if let (Some(v), Some(a)) = (video.filter(|v| !v.flag("attached_pic")), audio) {
+        info.av_offset_ms = secs_of(&a.start_time).zip(secs_of(&v.start_time)).map(|(a, v)| a - v);
+        info.av_length_gap_ms = secs_of(&a.duration).zip(secs_of(&v.duration)).map(|(a, v)| a - v);
+    }
     if info.video.is_none() && !info.has_audio {
         return Err("no audio or video streams".into());
     }
@@ -173,6 +185,21 @@ mod tests {
         assert_eq!((v.width, v.height), (1920, 1080));
         assert!((v.fps - 29.97).abs() < 0.01);
         assert!(r.info.has_audio);
+        assert_eq!((r.info.av_offset_ms, r.info.av_length_gap_ms), (None, None));
+    }
+
+    #[test]
+    fn reads_display_aspect_and_sound_offset() {
+        let json = r#"{"streams":[
+            {"codec_type":"video","codec_name":"mpeg2video","width":720,"height":576,"display_aspect_ratio":"16:9","start_time":"0.000","duration":"60.000"},
+            {"codec_type":"audio","codec_name":"mp2","start_time":"0.320","duration":"57.000"}],
+            "format":{"duration":"60"}}"#;
+        let r = parse_probe_json(json).unwrap();
+        let v = r.info.video.as_ref().unwrap();
+        assert_eq!(v.dar, "16:9");
+        assert!((v.aspect().unwrap() - 16.0 / 9.0).abs() < 1e-9);
+        assert_eq!(r.info.av_offset_ms, Some(320));
+        assert_eq!(r.info.av_length_gap_ms, Some(-3_000));
     }
 
     #[test]

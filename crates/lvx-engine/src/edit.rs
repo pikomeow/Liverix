@@ -189,7 +189,7 @@ mod tests {
 
     fn video(path: &str) -> MediaItem {
         let mut m = MediaItem::new("clip", path, MediaKind::Program, Dur::secs(30));
-        m.probe.video = Some(VideoInfo { width: 1280, height: 720, fps: 25.0, codec: "h264".into() });
+        m.probe.video = Some(VideoInfo { width: 1280, height: 720, fps: 25.0, codec: "h264".into(), dar: String::new() });
         m
     }
 

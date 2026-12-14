@@ -13,6 +13,10 @@ export struct MediaRow {
     format: string,
     problem: string,
     enabled: bool,
+    // from the project's shared library
+    shared: bool,
+    // not allowed on air today by its rights ("" = allowed): the chip text
+    rights-off: string,
     checked: bool,
     thumb: image,
     has-thumb: bool,
@@ -39,6 +43,14 @@ export struct FolderRow {
 }
 
 // A timecode event of the edited clip (src/bridge/cues.rs).
+// A channel in the shared library's access list.
+export struct SharedRow {
+    id: string,
+    name: string,
+    // 0 none, 1 air only, 2 air and edit
+    access: int,
+}
+
 export struct CueRow {
     at: string,
     // index in the sheet's list of kinds
@@ -130,6 +142,26 @@ export global Lib {
     callback cue-set(int, string, string);
     in property <bool> e-stream;
     in-out property <string> e-backups;
+    // broadcast rights: dates as dd.mm.yyyy, channel ids (shared clips), a note
+    in-out property <string> e-rights-from;
+    in-out property <string> e-rights-until;
+    in-out property <string> e-rights-channels;
+    in-out property <string> e-rights-note;
+    in property <string> e-rights-error;
+    // the clip is in the shared library: its access here, as words
+    in property <bool> e-shared;
+    in property <string> e-shared-access;
+
+    // shared library dialog: who sees it and who may change it (admin)
+    in-out property <bool> shared-open;
+    in property <bool> shared-exists;
+    in property <string> shared-summary;
+    in property <[SharedRow]> shared-rows;
+    in-out property <int> shared-default: 1;
+    in property <bool> shared-busy;
+    callback shared-opened();
+    callback shared-set(int, int);
+    callback shared-save();
 
     // edit sheet, display settings (scaling, crop, picture filters)
     // 0 = channel setting, 1 fit, 2 fill, 3 stretch, 4 blurred background

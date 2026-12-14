@@ -42,6 +42,30 @@ impl Runtime {
         self.update_graphics_state();
         self.publish_status();
         self.epg_tick();
+        self.shared_tick().await;
+    }
+
+    /// Another channel changed the shared library (or it was created):
+    /// reload, so its clips and rights are current here too.
+    async fn shared_tick(&mut self) {
+        if self.shared_checked.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+        self.shared_checked = Instant::now();
+        let changed = {
+            let d = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
+            match &d.shared {
+                Some(link) => link.changed_on_disk(),
+                None => lvx_core::project::project_root_of(&d.dir)
+                    .is_some_and(|r| lvx_core::media::shared::path(&r).is_file()),
+            }
+        };
+        if changed {
+            tracing::info!(channel = %self.shared.id, "shared library changed: reloading");
+            if let Err(e) = Box::pin(self.execute(super::super::Command::Reload)).await {
+                tracing::warn!(channel = %self.shared.id, "reload after a shared library change: {e}");
+            }
+        }
     }
 
     /// Stopped channel: only start, commands and transitions replan, so the

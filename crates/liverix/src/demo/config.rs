@@ -40,7 +40,7 @@ fn library(ch: &mut ChannelData) {
         };
         m.category = Some(cat.into());
         m.probe = ProbeInfo {
-            video: Some(VideoInfo { width: 1280, height: 720, fps: 25.0, codec: "h264".into() }),
+            video: Some(VideoInfo { width: 1280, height: 720, fps: 25.0, codec: "h264".into(), dar: String::new() }),
             has_audio: true,
             audio_codec: "aac".into(),
             format: "mov,mp4".into(),

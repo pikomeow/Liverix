@@ -17,6 +17,7 @@
 //! | background jobs | [`jobs`] |
 //! | channel export / import | [`transfer`] |
 //! | server settings, backups, storage | [`server`] |
+//! | the project's shared media library | [`shared`] |
 
 pub mod avatar;
 pub mod backgrounds;
@@ -35,6 +36,7 @@ pub mod proposals;
 pub mod render;
 pub mod reports;
 pub mod server;
+pub mod shared;
 pub mod status;
 pub mod telegram;
 pub mod thumbs;
@@ -127,6 +129,7 @@ pub fn router(state: AppState) -> Router {
     let api = api
         .route("/channels", get(status::channels).post(status::create_channel))
         .route("/events", get(crate::ws::events_all))
+        .route("/shared", get(shared::get).put(shared::put))
         .route("/logs", get(reports::logs))
         .route("/fonts/google", get(fonts::google_search))
         .route("/version", get(status::version))

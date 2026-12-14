@@ -541,7 +541,14 @@ fn night_summary(v: &serde_json::Value) -> String {
     let n = |k: &str| v[k].as_array().map(Vec::len).unwrap_or(0);
     let slate = v["slate_ms"].as_i64().unwrap_or(0);
     let mut parts = Vec::new();
-    for (k, word) in [("missing", "нет файлов"), ("broken", "не читаются"), ("short", "короче плана")] {
+    for (k, word) in [
+        ("missing", "нет файлов"),
+        ("broken", "не читаются"),
+        ("short", "короче плана"),
+        ("sync", "звук не в такт"),
+        ("picture", "картинка не по кадру"),
+        ("rights", "права истекают"),
+    ] {
         if n(k) > 0 {
             parts.push(format!("{word}: {}", n(k)));
         }
@@ -569,7 +576,7 @@ fn night_summary(v: &serde_json::Value) -> String {
 
 fn night_rows(v: &serde_json::Value) -> Vec<NightRow> {
     let mut out = Vec::new();
-    for kind in ["missing", "broken", "short"] {
+    for kind in ["missing", "broken", "short", "rights", "sync", "picture"] {
         for p in v[kind].as_array().into_iter().flatten() {
             let airs = p["airs"]
                 .as_str()
@@ -625,12 +632,15 @@ mod night_tests {
         let v = serde_json::json!({
             "at": "2026-12-14T04:30:00", "items": 40, "files": 120, "probed": 30, "slate_ms": 120000,
             "missing": [{"media": "a", "title": "Новости", "message": "нет файла a.mp4", "airs": "2026-12-14T18:30:00"}],
-            "broken": [], "short": [], "warnings": ["Пустой источник «джинглы»"], "config": []
+            "broken": [], "short": [], "warnings": ["Пустой источник «джинглы»"], "config": [],
+            "sync": [{"media": "b", "title": "Концерт", "message": "звук отстаёт от картинки на 400 мс"}]
         });
         let rows = night_rows(&v);
-        assert_eq!(rows.len(), 2);
+        assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].airs.as_str(), "14.12 18:30");
-        assert_eq!(rows[1].kind.as_str(), "warning");
+        assert_eq!(rows[1].kind.as_str(), "sync");
+        assert_eq!(rows[2].kind.as_str(), "warning");
+        assert!(night_summary(&v).contains("звук не в такт: 1"));
         let line = night_summary(&v);
         assert!(line.contains("нет файлов: 1") && line.contains("заставка 2 мин"), "{line}");
         assert!(night_summary(&serde_json::json!({"items": 3})).starts_with("Всё в порядке"));

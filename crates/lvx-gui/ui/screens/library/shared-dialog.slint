@@ -1,0 +1,87 @@
+// The project's shared media library: which channels see its clips and
+// which may change them (admin).
+
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Dialog, DialogActions } from "../../components/dialog.slint";
+import { Select } from "../../components/select.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { ListRow } from "../../components/list-row.slint";
+import { Label } from "../../components/label.slint";
+import { Lib } from "../../state/library-state.slint";
+
+export component SharedDialog inherits Dialog {
+    // a row holds a whole Select field
+    property <length> row-h: 68px;
+    open: Lib.shared-open;
+    title: "Общая медиатека";
+    text: "Ролики папки «Общая медиатека» видны всем каналам с доступом и хранятся один раз на проект. Права на показ (даты, каналы) задаются в свойствах ролика.";
+    has-icon: true;
+    icon: Icons.group;
+    dialog-width: 560px;
+    dismissed => {
+        Lib.shared-open = false;
+    }
+
+    Label {
+        text: Lib.shared-summary;
+        wrap: word-wrap;
+        color: Theme.color.on-surface-variant;
+    }
+    Select {
+        label: "Доступ по умолчанию";
+        options: ["Нет доступа", "Только эфир", "Эфир и правка"];
+        current-index <=> Lib.shared-default;
+        supporting: "Для каналов, которым не задан свой доступ, и для новых каналов";
+        container-color: Theme.color.surface-container-high;
+    }
+    Rectangle {
+        height: min(Lib.shared-rows.length, 5) * root.row-h + 2px;
+        border-radius: Theme.radius-m;
+        border-width: 1px;
+        border-color: Theme.color.outline-variant;
+        clip: true;
+        ListView {
+            for r[i] in Lib.shared-rows: ListRow {
+                height: root.row-h;
+                divider: i < Lib.shared-rows.length - 1;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Label { text: r.name; overflow: elide; }
+                    Label { text: r.id; mono: true; overflow: elide; type-style: Theme.body-small; color: Theme.color.on-surface-variant; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Select {
+                    width: 200px;
+                    options: ["Нет доступа", "Только эфир", "Эфир и правка"];
+                    current-index: r.access;
+                    container-color: Theme.color.surface-container-high;
+                    selected(n, _) => {
+                        Lib.shared-set(i, n);
+                    }
+                    }
+                }
+            }
+        }
+    }
+
+    DialogActions {
+        Button {
+            text: "Отмена";
+            variant: ButtonVariant.text;
+            clicked => {
+                Lib.shared-open = false;
+            }
+        }
+        Button {
+            text: Lib.shared-exists ? "Сохранить" : "Создать общую медиатеку";
+            enabled: !Lib.shared-busy;
+            clicked => {
+                Lib.shared-save();
+            }
+        }
+    }
+}

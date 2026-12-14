@@ -34,6 +34,17 @@ export component MediaEditSheet inherits SideSheet {
         text: Lib.edit.problem;
         tone: StatusTone.error;
     }
+    if Lib.e-shared: StatusChip {
+        text: Lib.e-shared-access == "" ? "Общая медиатека" : "Общая медиатека · " + Lib.e-shared-access;
+        tone: StatusTone.info;
+        icon: Icons.group;
+    }
+    if Lib.e-shared && Lib.e-shared-access == "только эфир": Label {
+        text: "У канала доступ к общей медиатеке только для эфира: изменения этого ролика не сохранятся.";
+        wrap: word-wrap;
+        type-style: Theme.body-small;
+        color: Theme.color.on-surface-variant;
+    }
     TextField {
         label: "Название";
         text <=> Lib.e-title;
@@ -122,6 +133,62 @@ export component MediaEditSheet inherits SideSheet {
     Switch {
         text: "Используется в эфире";
         checked <=> Lib.e-enabled;
+    }
+    VerticalLayout {
+        spacing: Theme.sp4;
+        Label {
+            text: "ПРАВА НА ПОКАЗ";
+            type-style: Theme.label-small;
+            color: Theme.color.on-surface-variant;
+        }
+        HorizontalLayout {
+            spacing: Theme.sp3;
+            TextField {
+                horizontal-stretch: 1;
+                label: "С";
+                placeholder: "дд.мм.гггг";
+                text <=> Lib.e-rights-from;
+                container-color: Theme.color.surface-container-low;
+                edited => {
+                    Lib.validate-edit();
+                }
+            }
+            TextField {
+                horizontal-stretch: 1;
+                label: "По";
+                placeholder: "дд.мм.гггг";
+                text <=> Lib.e-rights-until;
+                supporting: "включительно";
+                container-color: Theme.color.surface-container-low;
+                edited => {
+                    Lib.validate-edit();
+                }
+            }
+        }
+        if Lib.e-shared: TextField {
+            label: "Только на каналах";
+            placeholder: "все с доступом";
+            text <=> Lib.e-rights-channels;
+            supporting: "Идентификаторы каналов через запятую";
+            container-color: Theme.color.surface-container-low;
+        }
+        TextField {
+            label: "Договор, правообладатель";
+            text <=> Lib.e-rights-note;
+            container-color: Theme.color.surface-container-low;
+        }
+        if Lib.e-rights-error != "": Label {
+            text: Lib.e-rights-error;
+            wrap: word-wrap;
+            type-style: Theme.body-small;
+            color: Theme.color.error;
+        }
+        Label {
+            text: "Вне этих дат ролик не попадает в эфир: планировщик его пропускает, ночная проверка за неделю предупреждает о конце прав.";
+            wrap: word-wrap;
+            type-style: Theme.body-small;
+            color: Theme.color.on-surface-variant;
+        }
     }
     DisplaySection { }
     if !Lib.e-stream: CueSection { }
@@ -234,7 +301,7 @@ export component MediaEditSheet inherits SideSheet {
             text: "Сохранить";
             icon: Icons.save;
             has-icon: true;
-            enabled: Lib.e-volume-error == "" && Lib.e-weight-error == "";
+            enabled: Lib.e-volume-error == "" && Lib.e-weight-error == "" && Lib.e-rights-error == "";
             clicked => {
                 Lib.save-edit();
             }

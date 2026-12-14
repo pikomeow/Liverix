@@ -9,6 +9,7 @@ pub mod display;
 pub mod edit;
 pub mod folders;
 pub mod scene;
+pub mod shared;
 pub mod subtitles;
 pub mod web;
 
@@ -55,6 +56,23 @@ pub struct VideoInfo {
     pub fps: f64,
     #[serde(default)]
     pub codec: String,
+    /// Display aspect ratio from the file ("16:9"); empty: square pixels.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dar: String,
+}
+
+impl VideoInfo {
+    /// Width / height as shown (the display aspect when the file sets one).
+    pub fn aspect(&self) -> Option<f64> {
+        if let Some((w, h)) = self.dar.split_once(':')
+            && let (Ok(w), Ok(h)) = (w.parse::<f64>(), h.parse::<f64>())
+            && w > 0.0
+            && h > 0.0
+        {
+            return Some(w / h);
+        }
+        (self.width > 0 && self.height > 0).then(|| self.width as f64 / self.height as f64)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -83,6 +101,12 @@ pub struct ProbeInfo {
     /// `album`, `genre`, `date`, lowercased keys.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub tags: std::collections::BTreeMap<String, String>,
+    /// Sound starts this much after the picture (negative: before), ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub av_offset_ms: Option<i64>,
+    /// Sound lasts this much longer than the picture (negative: shorter), ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub av_length_gap_ms: Option<i64>,
 }
 
 impl ProbeInfo {
@@ -263,6 +287,13 @@ pub struct MediaItem {
     /// 40:00 (the clip continues from there after the break).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cues: Vec<crate::automation::Cue>,
+    /// Broadcast rights: the period it may air, the channels (shared library).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rights: Option<shared::Rights>,
+    /// From the project's shared library (set when a channel loads; the
+    /// channel's own `library.json` never holds these).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
 }
 
 fn one() -> f64 {
@@ -302,7 +333,14 @@ impl MediaItem {
             cues: vec![],
             backup_urls: vec![],
             web: None,
+            rights: None,
+            shared: false,
         }
+    }
+
+    /// May air at `t`: switched on and within its rights period.
+    pub fn airable(&self, t: crate::WallTime) -> bool {
+        self.enabled && self.rights.as_ref().is_none_or(|r| r.allows_date(t.date()))
     }
 
     /// A scene item (no file).

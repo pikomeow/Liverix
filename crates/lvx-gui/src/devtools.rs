@@ -600,6 +600,23 @@ fn demo_air(ui: &AppWindow) {
 /// Put a screen into a representative state for review (live mode).
 fn prepare_live(section: &str) {
     if section == "library"
+        && let Ok(folder) = std::env::var("LVX_SNAPSHOT_FOLDER")
+    {
+        crate::bridge::with(move |c| {
+            if let Some(ui) = c.window() {
+                ui.global::<crate::shell::Lib>().set_folder(folder.into());
+            }
+            crate::bridge::library::refresh(c);
+        });
+    }
+    if section == "library" && std::env::var("LVX_SNAPSHOT_SHARED").is_ok() {
+        crate::bridge::with(|c| {
+            if let Some(ui) = c.window() {
+                ui.global::<crate::shell::Lib>().invoke_shared_opened();
+            }
+        });
+    }
+    if section == "library"
         && let Some(row) = std::env::var("LVX_SNAPSHOT_EDIT").ok().and_then(|v| v.parse().ok())
     {
         crate::bridge::with(move |c| {

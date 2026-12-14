@@ -57,6 +57,32 @@ pub struct ChannelData {
     pub graphics: GraphicsConfig,
     /// Macros, scenarios, action schedule, premieres (`automation.json`).
     pub automation: Automation,
+    /// The project's shared library as this channel loaded it.
+    pub shared: Option<SharedLink>,
+}
+
+/// What a channel took from the shared library, to write its changes back.
+#[derive(Debug, Clone)]
+pub struct SharedLink {
+    pub path: PathBuf,
+    pub access: crate::media::shared::Access,
+    /// The shared clips as loaded (channel form).
+    pub seen: Vec<crate::media::MediaItem>,
+    pub seen_folders: Vec<String>,
+    /// The file's modification time when loaded: a newer file means
+    /// another channel changed it.
+    pub stamp: Option<std::time::SystemTime>,
+}
+
+impl SharedLink {
+    pub fn changed_on_disk(&self) -> bool {
+        fs::metadata(&self.path).and_then(|m| m.modified()).ok() != self.stamp
+    }
+}
+
+/// The project root of a channel folder (`<root>/channels/<id>`).
+pub fn project_root_of(dir: &Path) -> Option<PathBuf> {
+    dir.ancestors().skip(1).take(3).find(|a| a.join(APP_FILE).is_file()).map(Path::to_path_buf)
 }
 
 impl ChannelData {
@@ -70,6 +96,7 @@ impl ChannelData {
             rules: RuleSet::default(),
             graphics: GraphicsConfig::default(),
             automation: Automation::default(),
+            shared: None,
         }
     }
 
@@ -97,6 +124,11 @@ impl ChannelData {
     pub fn load(dir: &Path) -> Result<Self> {
         let config: ChannelConfig = files::read_toml(&dir.join("channel.toml"))?;
         let mut library: Library = files::read_json_or_default(&dir.join("library.json"))?;
+        // older files may mark items shared: those are the channel's own
+        for m in &mut library.items {
+            m.shared = false;
+        }
+        let shared = Self::merge_shared(dir, &config.id, &mut library)?;
         library.reindex();
         let mut playlists = Vec::new();
         let pl_dir = dir.join("playlists");
@@ -120,7 +152,30 @@ impl ChannelData {
             rules: files::read_toml_or_default(&dir.join("rules.toml"))?,
             graphics: files::read_toml_or_default(&dir.join("graphics.toml"))?,
             automation: files::read_json_or_default(&dir.join("automation.json"))?,
+            shared,
         })
+    }
+
+    /// Add the shared clips this channel may see (its own clip with the
+    /// same id wins).
+    fn merge_shared(dir: &Path, channel: &str, library: &mut Library) -> Result<Option<SharedLink>> {
+        use crate::media::shared::{self, SharedLibrary};
+        let Some(root) = project_root_of(dir) else { return Ok(None) };
+        let path = shared::path(&root);
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let stamp = fs::metadata(&path).and_then(|m| m.modified()).ok();
+        let lib = SharedLibrary::load(&path)?;
+        let seen: Vec<_> = lib.view(channel).into_iter().filter(|m| library.get(&m.id).is_none()).collect();
+        let seen_folders = if lib.access(channel) == shared::Access::None { vec![] } else { lib.view_folders() };
+        library.items.extend(seen.iter().cloned());
+        for f in &seen_folders {
+            if !library.folders.contains(f) {
+                library.folders.push(f.clone());
+            }
+        }
+        Ok(Some(SharedLink { path, access: lib.access(channel), seen, seen_folders, stamp }))
     }
 
     /// Save all channel files (removing playlist files that no longer exist).
@@ -143,8 +198,39 @@ impl ChannelData {
         files::write_json(&path, &self.automation)
     }
 
+    /// The channel's own clips go to its `library.json`; changed shared clips
+    /// (those in the shared folder) to the shared library, when the channel
+    /// may edit it.
     pub fn save_library(&self) -> Result<()> {
-        files::write_json(&self.dir.join("library.json"), &self.library)
+        use crate::media::shared::{self, Access, SharedLibrary};
+        let is_shared = |m: &crate::media::MediaItem| shared::shared_folder(&m.folder).is_some();
+        let own = Library::new(self.library.items.iter().filter(|m| !is_shared(m)).cloned().map(|mut m| {
+            m.shared = false;
+            m
+        }).collect());
+        let mut own = own;
+        own.folders = self.library.folders.iter().filter(|f| shared::shared_folder(f).is_none()).cloned().collect();
+        if let Some(link) = &self.shared {
+            let now: Vec<_> = self.library.items.iter().filter(|m| is_shared(m)).collect();
+            let now_folders: Vec<String> = self.library.folders.iter().filter(|f| shared::shared_folder(f).is_some()).cloned().collect();
+            let ch = shared::changes(&link.seen, &now, &link.seen_folders, &now_folders);
+            if !ch.is_empty() {
+                if link.access != Access::Edit {
+                    return Err(CoreError::Invalid(format!(
+                        "общая медиатека: у канала «{}» {} — изменения в ней не сохранены ({})",
+                        self.id(),
+                        link.access.label(),
+                        ch.ids().join(", ")
+                    )));
+                }
+                let mut lib = SharedLibrary::load(&link.path)?;
+                lib.apply(&ch);
+                lib.save(&link.path)?;
+            }
+        } else if self.library.items.iter().any(is_shared) {
+            return Err(CoreError::Invalid(format!("общей медиатеки нет: создайте её в настройках проекта (папка «{}»)", shared::FOLDER)));
+        }
+        files::write_json(&self.dir.join("library.json"), &own)
     }
 
     pub fn save_playlists(&self) -> Result<()> {

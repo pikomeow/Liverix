@@ -67,7 +67,7 @@ where
                         );
                         continue;
                     };
-                    if !m.enabled || m.play_duration() <= 0 || self.recently_played(m, block, t) {
+                    if !m.airable(t) || m.play_duration() <= 0 || self.recently_played(m, block, t) {
                         continue;
                     }
                     return Some((m, Src::Playlist { pl, cursor: c }));
@@ -80,7 +80,7 @@ where
                     let id = &items[p];
                     p += 1;
                     match self.media(id) {
-                        Some(m) if m.enabled && m.play_duration() > 0 => return Some((m, Src::Media { items, pos: p })),
+                        Some(m) if m.airable(t) && m.play_duration() > 0 => return Some((m, Src::Media { items, pos: p })),
                         _ => self.warn(
                             WarningKind::MissingMedia,
                             Some(t),
@@ -95,7 +95,7 @@ where
                     .inp
                     .library
                     .by_kind_category(Some(*kind), Some(category))
-                    .filter(|m| m.play_duration() > 0)
+                    .filter(|m| m.play_duration() > 0 && m.airable(t))
                     .filter(|m| max_ms.is_none_or(|mx| m.play_duration() <= mx))
                     .filter(|m| !self.recently_played(m, block, t))
                     .collect();

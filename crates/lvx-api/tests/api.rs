@@ -912,3 +912,63 @@ async fn approvals_keep_operator_changes_until_a_producer_decides() {
     let (_, res) = call(&app, "GET", "/api/v1/channels/main/journal", Some("p-token"), None).await;
     assert!(res.contains("одобрено") && res.contains("Отклонено: Новый плейлист") && res.contains("Предложение: Новый плейлист"), "{res}");
 }
+
+#[tokio::test]
+async fn shared_library_with_access_and_rights() {
+    let dir = project(vec![]);
+    let app = app(&dir).await;
+    for id in ["second", "third"] {
+        let body = format!(r#"{{"id":"{id}","copy_from":"main"}}"#);
+        assert_eq!(call(&app, "POST", "/api/v1/channels", None, Some(&body)).await.0, StatusCode::OK);
+    }
+    let (_, body) = call(&app, "GET", "/api/v1/shared", None, None).await;
+    assert!(body.contains("\"exists\":false"), "{body}");
+    // no shared library yet: nothing can go into its folder
+    let clip = r#"{"id":"s1","path":"media/s1.mp4","kind":"program","duration":60000,"title":"Общий","folder":"Общая медиатека"}"#;
+    let (st, body) = call(&app, "POST", "/api/v1/channels/main/media", None, Some(clip)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("общей медиатеки нет"), "{body}");
+
+    // main edits, second only airs, third does not see it
+    let put = r#"{"default":"use","access":{"main":"edit","third":"none"}}"#;
+    let (st, body) = call(&app, "PUT", "/api/v1/shared", None, Some(put)).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert!(dir.path().join("shared/library.json").exists());
+    let clip = r#"{"id":"s1","path":"media/s1.mp4","kind":"program","duration":60000,"title":"Общий","folder":"Общая медиатека/Фильмы",
+        "rights":{"until":"2099-12-31","note":"договор 14"}}"#;
+    let (st, body) = call(&app, "POST", "/api/v1/channels/main/media", None, Some(clip)).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let file = std::fs::read_to_string(dir.path().join("shared/library.json")).unwrap();
+    assert!(file.contains("\"folder\": \"Фильмы\"") && file.contains("договор 14"), "{file}");
+    let own = std::fs::read_to_string(dir.path().join("channels/main/library.json")).unwrap();
+    assert!(!own.contains("s1"), "{own}");
+
+    // the other channels pick the change up from the file
+    let mut seen = String::new();
+    for _ in 0..40 {
+        seen = call(&app, "GET", "/api/v1/channels/second/media", None, None).await.1;
+        if seen.contains("\"s1\"") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+    assert!(seen.contains("\"s1\"") && seen.contains("\"shared\":true"), "{seen}");
+    let (_, third) = call(&app, "GET", "/api/v1/channels/third/media", None, None).await;
+    assert!(!third.contains("\"s1\""), "{third}");
+
+    // second may air it but not change it
+    let (st, body) = call(&app, "PUT", "/api/v1/channels/second/media/s1", None, Some(r#"{"id":"s1","path":"media/s1.mp4","kind":"program","duration":60000,"title":"Чужой","folder":"Общая медиатека/Фильмы"}"#)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("только эфир"), "{body}");
+    let (_, after) = call(&app, "GET", "/api/v1/channels/second/media/s1", None, None).await;
+    assert!(after.contains("Общий"), "the failed save left memory as on disk: {after}");
+
+    let (_, body) = call(&app, "GET", "/api/v1/shared", None, None).await;
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["items"], 1);
+    let by: std::collections::BTreeMap<String, String> =
+        v["channels"].as_array().unwrap().iter().map(|c| (c["id"].as_str().unwrap().into(), c["access"].as_str().unwrap().into())).collect();
+    assert_eq!(by["main"], "edit");
+    assert_eq!(by["second"], "use");
+    assert_eq!(by["third"], "none");
+}

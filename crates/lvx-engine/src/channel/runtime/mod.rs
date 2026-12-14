@@ -78,6 +78,8 @@ pub struct Runtime {
     lock: Option<InstanceLock>,
     fail_streak: u32,
     last_save: Instant,
+    /// Last look at the shared library file.
+    shared_checked: Instant,
     encoder_up_since: Option<Instant>,
     last_error: Option<String>,
     /// Settings the encoder was last started with: edits through the API
@@ -147,6 +149,7 @@ impl Runtime {
             lock: None,
             fail_streak: 0,
             last_save: Instant::now(),
+            shared_checked: Instant::now(),
             encoder_up_since: None,
             last_error: None,
             encoder_config: None,

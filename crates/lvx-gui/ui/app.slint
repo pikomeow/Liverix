@@ -37,6 +37,7 @@ import { CreatePlaylistDialog } from "screens/playlists/create-dialog.slint";
 import { LibraryScreen } from "screens/library/library.slint";
 import { ImportDialog } from "screens/library/import-dialog.slint";
 import { WatchDialog } from "screens/library/watch-dialog.slint";
+import { SharedDialog } from "screens/library/shared-dialog.slint";
 import { DownloadDialog } from "screens/library/download-dialog.slint";
 import { EditorDialog } from "screens/editor/editor-dialog.slint";
 import { FolderDialog } from "screens/library/folder-panel.slint";
@@ -63,7 +64,7 @@ export { Theme, ThemeMode } from "theme/tokens.slint";
 export { App, StatusInfo } from "state/app-state.slint";
 export { Air, NowInfo, NextInfo, QueueRow, MediaPick, GfxRow, LogRow } from "state/air-state.slint";
 export { Pl, PlaylistItem, EntryRow, EntryProps, SmartRow } from "state/playlists-state.slint";
-export { Lib, MediaRow, TileLine, MediaEdit, FolderRow, WatchRow, CueRow } from "state/library-state.slint";
+export { Lib, MediaRow, TileLine, MediaEdit, FolderRow, WatchRow, CueRow, SharedRow } from "state/library-state.slint";
 export { Dl } from "state/download-state.slint";
 export { Sb, SponsorRow } from "state/sponsor-state.slint";
 export { Ved, EditRegion } from "state/editor-state.slint";
@@ -234,6 +235,7 @@ export component AppWindow inherits Window {
 
     ImportDialog { }
     WatchDialog { }
+    SharedDialog { }
 
     DownloadDialog { }
 

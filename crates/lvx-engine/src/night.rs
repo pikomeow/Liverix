@@ -1,7 +1,9 @@
 //! Nightly check of a channel and the morning report: are the library's
 //! files still there and readable, and will the next day's plan play —
 //! every planned file probed again, too short files, gaps filled by the
-//! slate, planner warnings, configuration problems.
+//! slate, planner warnings, configuration problems; and across the library:
+//! sound out of step with the picture, a picture of another shape or much
+//! smaller than the channel's frame, rights running out.
 //!
 //! Runs once a day at `night.at` of the channel (see [`spawn`]) or on
 //! request; reports are kept in `reports/morning-<date>.json` of the
@@ -27,6 +29,47 @@ use crate::channel::events::{EventKind, Level};
 pub const HOURS: i64 = 24;
 /// Reports kept per channel.
 const KEEP: usize = 30;
+/// Rights ending this soon are reported.
+pub const RIGHTS_DAYS: i64 = 7;
+/// Sound this far from the picture is out of step, ms.
+const SYNC_MS: i64 = 200;
+/// Sound ending this far from the picture, ms.
+const LENGTH_MS: i64 = 2_000;
+
+/// What is off in a file's picture and sound for a `w`×`h` channel:
+/// `("sync" | "picture", message)`.
+pub fn quality(p: &lvx_core::media::ProbeInfo, w: u32, h: u32) -> Vec<(&'static str, String)> {
+    let mut out = vec![];
+    if let Some(d) = p.av_offset_ms.filter(|d| d.abs() > SYNC_MS) {
+        let s = if d > 0 { "отстаёт от картинки" } else { "опережает картинку" };
+        out.push(("sync", format!("звук {s} на {} мс", d.abs())));
+    }
+    if let Some(d) = p.av_length_gap_ms.filter(|d| d.abs() > LENGTH_MS) {
+        let s = if d > 0 { "длиннее" } else { "короче" };
+        out.push(("sync", format!("звук {s} картинки на {:.1} с", d.abs() as f64 / 1000.0)));
+    }
+    let Some(v) = p.video.as_ref().filter(|_| !p.cover) else { return out };
+    if w > 0 && h > 0 && let Some(a) = v.aspect() {
+        let frame = w as f64 / h as f64;
+        if (a / frame - 1.0).abs() > 0.03 {
+            out.push(("picture", format!("соотношение сторон {} при кадре канала {}", ratio(a), ratio(frame))));
+        }
+    }
+    // less than two thirds of the frame's height: visibly soft upscaled
+    if h > 0 && v.height > 0 && v.height * 3 < h * 2 {
+        out.push(("picture", format!("разрешение {}×{} при кадре канала {w}×{h}", v.width, v.height)));
+    }
+    out
+}
+
+fn ratio(a: f64) -> String {
+    for (n, d) in [(16, 9), (4, 3), (9, 16), (1, 1), (4, 5), (21, 9), (5, 4), (3, 2)] {
+        if (a - n as f64 / d as f64).abs() < 0.02 {
+            return format!("{n}:{d}");
+        }
+    }
+    format!("{a:.2}:1")
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Problem {
@@ -56,6 +99,15 @@ pub struct Report {
     pub broken: Vec<Problem>,
     /// Planned for longer than the file lasts.
     pub short: Vec<Problem>,
+    /// Sound starting or ending apart from the picture.
+    #[serde(default)]
+    pub sync: Vec<Problem>,
+    /// Another aspect ratio than the channel's frame, or a low resolution.
+    #[serde(default)]
+    pub picture: Vec<Problem>,
+    /// Rights ending within [`RIGHTS_DAYS`] days.
+    #[serde(default)]
+    pub rights: Vec<Problem>,
     /// Planner warnings (gaps, overlaps, empty sources …).
     pub warnings: Vec<String>,
     /// Configuration problems (validation errors).
@@ -68,9 +120,14 @@ impl Report {
         self.missing.len() + self.broken.len() + self.short.len() + self.config.len()
     }
 
+    /// Things to look at that do not stop the air.
+    pub fn notes(&self) -> usize {
+        self.sync.len() + self.picture.len() + self.rights.len()
+    }
+
     /// One line for events and notifications.
     pub fn summary(&self) -> String {
-        if self.problems() == 0 && self.warnings.is_empty() && self.slate_ms == 0 {
+        if self.problems() == 0 && self.warnings.is_empty() && self.slate_ms == 0 && self.notes() == 0 {
             return format!("Ночная проверка: всё в порядке · {} в плане на сутки, {} файлов", self.items, self.files);
         }
         let mut parts = Vec::new();
@@ -82,6 +139,15 @@ impl Report {
         }
         if !self.short.is_empty() {
             parts.push(format!("короче плана: {}", self.short.len()));
+        }
+        if !self.sync.is_empty() {
+            parts.push(format!("звук не в такт: {}", self.sync.len()));
+        }
+        if !self.picture.is_empty() {
+            parts.push(format!("картинка не по кадру: {}", self.picture.len()));
+        }
+        if !self.rights.is_empty() {
+            parts.push(format!("права истекают: {}", self.rights.len()));
         }
         if self.slate_ms > 0 {
             parts.push(format!("заставка {} мин", (self.slate_ms + 59_999) / 60_000));
@@ -179,6 +245,7 @@ pub async fn run(h: &ChannelHandle) -> Report {
     let mut r = Report { at: now, from: now, to, items: plan.items.len(), slate_ms, config, ..Default::default() };
     r.warnings = plan.warnings.iter().filter(|w| w.kind != WarningKind::MissingMedia).map(|w| w.message.clone()).collect();
     let mut probed = Vec::new();
+    let (fw, fh) = (data.config.video.width, data.config.video.height);
     for m in &data.library.items {
         if m.is_url() || m.is_scene() || m.kind == MediaKind::Stream {
             continue;
@@ -186,13 +253,29 @@ pub async fn run(h: &ChannelHandle) -> Report {
         r.files += 1;
         let planned = airs.get(m.id.as_str()).copied();
         let problem = |message: String| Problem { media: m.id.clone(), title: m.title.clone(), message, airs: planned.map(|p| p.0) };
+        if let Some(u) = m.rights.as_ref().and_then(|r| r.until)
+            && u >= now.date()
+            && (u - now.date()).num_days() < RIGHTS_DAYS
+        {
+            r.rights.push(problem(format!("права до {}", u.format("%d.%m.%Y"))));
+        }
         let path = paths::resolve_str(&root, &m.path);
         if !Path::new(&path).exists() {
             r.missing.push(problem(format!("нет файла {}", m.path)));
             continue;
         }
         // images need no probe; planned files and earlier failures do
-        if m.kind == MediaKind::Image || (planned.is_none() && m.probe.error.is_none()) {
+        if m.kind == MediaKind::Image {
+            continue;
+        }
+        let look = |p: &lvx_core::media::ProbeInfo, r: &mut Report| {
+            for (kind, msg) in quality(p, fw, fh) {
+                if kind == "sync" { &mut r.sync } else { &mut r.picture }.push(problem(msg));
+            }
+        };
+        // what was learned before, for files not on air tomorrow
+        if planned.is_none() && m.probe.error.is_none() {
+            look(&m.probe, &mut r);
             continue;
         }
         r.probed += 1;
@@ -208,6 +291,7 @@ pub async fn run(h: &ChannelHandle) -> Report {
                         need / 1000
                     )));
                 }
+                look(&p.info, &mut r);
                 probed.push((m.id.clone(), Ok(p)));
             }
             Err(e) => {
@@ -237,7 +321,7 @@ pub async fn run(h: &ChannelHandle) -> Report {
             })
             .await;
     }
-    for list in [&mut r.missing, &mut r.broken, &mut r.short] {
+    for list in [&mut r.missing, &mut r.broken, &mut r.short, &mut r.sync, &mut r.picture, &mut r.rights] {
         // what airs first comes first; what does not air at all, last
         list.sort_by_key(|p| (p.airs.is_none(), p.airs));
     }
@@ -291,6 +375,32 @@ mod tests {
         let s = r.summary();
         assert!(s.contains("нет файлов: 1") && s.contains("заставка 2 мин"), "{s}");
         assert_eq!(r.problems(), 1);
+    }
+
+    #[test]
+    fn picture_and_sound_off_the_channel_are_named() {
+        use lvx_core::media::{ProbeInfo, VideoInfo};
+        let v = |w, h, dar: &str| ProbeInfo {
+            video: Some(VideoInfo { width: w, height: h, fps: 25.0, codec: "h264".into(), dar: dar.into() }),
+            has_audio: true,
+            ..Default::default()
+        };
+        assert!(quality(&v(1920, 1080, "16:9"), 1920, 1080).is_empty());
+        // anamorphic SD shown 16:9 is right; shown 4:3 is not, and small
+        let sd = quality(&v(720, 576, "4:3"), 1920, 1080);
+        assert_eq!(sd.len(), 2, "{sd:?}");
+        assert!(sd[0].1.contains("4:3") && sd[0].1.contains("16:9"), "{sd:?}");
+        assert!(sd[1].1.contains("720×576"), "{sd:?}");
+        assert_eq!(quality(&v(720, 576, "16:9"), 1920, 1080).len(), 1);
+        let mut late = v(1920, 1080, "");
+        late.av_offset_ms = Some(400);
+        late.av_length_gap_ms = Some(-5_000);
+        let q = quality(&late, 1920, 1080);
+        assert_eq!(q.iter().filter(|(k, _)| *k == "sync").count(), 2, "{q:?}");
+        assert!(q[0].1.contains("отстаёт") && q[1].1.contains("короче картинки на 5.0 с"), "{q:?}");
+        let r = Report { sync: vec![Problem { media: "a".into(), title: "A".into(), message: String::new(), airs: None }], ..Default::default() };
+        assert!(r.summary().contains("звук не в такт: 1"), "{}", r.summary());
+        assert_eq!(r.problems(), 0);
     }
 
     #[test]

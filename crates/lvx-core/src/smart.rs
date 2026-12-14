@@ -77,7 +77,7 @@ impl SmartQuery {
     /// Whether `m` passes the filters at `now`.
     pub fn matches(&self, m: &MediaItem, now: WallTime, hist: &dyn PlayHistory) -> bool {
         let kind_ok = if self.kinds.is_empty() { m.kind == MediaKind::Program } else { self.kinds.contains(&m.kind) };
-        if !m.enabled || m.play_duration() <= 0 || !kind_ok {
+        if !m.airable(now) || m.play_duration() <= 0 || !kind_ok {
             return false;
         }
         if !self.categories.is_empty() && !m.category.as_deref().is_some_and(|c| self.categories.iter().any(|x| same(x, c))) {

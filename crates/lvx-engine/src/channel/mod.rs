@@ -136,12 +136,17 @@ impl ChannelHandle {
 
     /// Modify channel data, persist it and ask the actor to reload.
     pub async fn modify<R>(&self, f: impl FnOnce(&mut ChannelData) -> Result<R>) -> Result<R> {
-        let r = {
+        let (r, saved) = {
             let mut g = self.shared.data.write().unwrap_or_else(|e| e.into_inner());
             let r = f(&mut g)?;
-            g.save()?;
-            r
+            (r, g.save())
         };
+        if let Err(e) = saved {
+            // e.g. a shared clip changed without the right to: what is on
+            // disk stays the truth
+            let _ = self.send(Command::Reload).await;
+            return Err(e.into());
+        }
         self.send(Command::Reload).await?;
         Ok(r)
     }

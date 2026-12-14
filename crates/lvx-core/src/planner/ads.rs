@@ -73,6 +73,7 @@ where
         };
         cands.retain(|m| {
             m.play_duration() > 0
+                && m.airable(t)
                 && pol.max_per_day.is_none_or(|mx| self.hist.count_on(&m.id, date) < mx)
                 && pol.min_interval.is_none_or(|mi| self.hist.last_played(&m.id).is_none_or(|lp| diff_ms(t, lp) >= mi.ms()))
         });

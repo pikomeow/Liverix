@@ -248,7 +248,7 @@ export component NightLineView inherits Rectangle {
             alignment: center;
             Icon {
                 size: 18px;
-                source: item.kind == "missing" ? Icons.broken-image : bad ? Icons.error : item.kind == "short" ? Icons.timer : Icons.warning;
+                source: item.kind == "missing" ? Icons.broken-image : bad ? Icons.error : item.kind == "short" ? Icons.timer : item.kind == "sync" ? Icons.music-note : item.kind == "picture" ? Icons.crop-square : item.kind == "rights" ? Icons.event : Icons.warning;
                 tint: bad ? Theme.color.error : Theme.status.warning;
             }
         }
@@ -256,7 +256,7 @@ export component NightLineView inherits Rectangle {
             alignment: center;
             Label {
                 width: 116px;
-                text: item.kind == "missing" ? "Нет файла" : item.kind == "broken" ? "Не читается" : item.kind == "short" ? "Короче плана" : item.kind == "config" ? "Настройки" : "Планировщик";
+                text: item.kind == "missing" ? "Нет файла" : item.kind == "broken" ? "Не читается" : item.kind == "short" ? "Короче плана" : item.kind == "sync" ? "Звук не в такт" : item.kind == "picture" ? "Не по кадру" : item.kind == "rights" ? "Права" : item.kind == "config" ? "Настройки" : "Планировщик";
                 type-style: Theme.label-medium;
                 color: bad ? Theme.color.error : Theme.color.on-surface-variant;
             }

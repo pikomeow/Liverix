@@ -33,6 +33,8 @@ pub struct LibraryState {
     pub display: super::media_display::DisplayState,
     /// Timecode events of the edit sheet.
     pub(super) cues: super::cues::CueState,
+    /// The project's shared library as the server reports it (`/shared`).
+    pub(super) shared: Option<Value>,
 }
 
 pub fn connect(ui: &AppWindow) {
@@ -214,6 +216,8 @@ fn media_row(c: &Ctx, row: usize, m: &MediaItem) -> MediaRow {
         format: format_of(m).into(),
         problem: m.probe.error.clone().unwrap_or_default().into(),
         enabled: m.enabled,
+        shared: m.shared,
+        rights_off: super::shared::off_air(m).into(),
         checked: c.lib.checked.contains(&m.id),
         has_thumb: thumb.is_some(),
         thumb: thumb.unwrap_or_default(),
@@ -374,6 +378,7 @@ fn open_edit(c: &mut Ctx, row: i32) {
     c.lib.edit_id = Some(id);
     super::media_display::load(c, &m);
     super::cues::load(c, &m);
+    super::shared::load_edit(c, &m);
     super::sponsor::load(c, &m);
 }
 
@@ -399,6 +404,8 @@ fn validate_edit(c: &mut Ctx) {
     };
     g.set_e_volume_error(vol.into());
     g.set_e_weight_error(w.into());
+    let rights = super::shared::read_edit(c).err().unwrap_or_default();
+    g.set_e_rights_error(rights.into());
 }
 
 fn save_edit(c: &mut Ctx) {
@@ -426,6 +433,13 @@ fn save_edit(c: &mut Ctx) {
     }
     if let Some(d) = super::media_display::read(c) {
         m.display = d;
+    }
+    match super::shared::read_edit(c) {
+        Ok(r) => m.rights = r,
+        Err(e) => {
+            c.toast(e, true);
+            return;
+        }
     }
     match super::cues::read(c) {
         Ok(cues) => m.cues = cues,

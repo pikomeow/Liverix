@@ -51,6 +51,7 @@ pub mod system;
 mod telegram;
 pub mod thumbs;
 pub mod update;
+pub mod shared;
 pub mod watch;
 
 use std::cell::RefCell;
@@ -227,6 +228,7 @@ pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
     playlists::connect(ui);
     library::connect(ui);
     watch::connect(ui);
+    shared::connect(ui);
     download::connect(ui);
     sponsor::connect(ui);
     editor::connect(ui);
@@ -624,6 +626,7 @@ impl Ctx {
         let c = ch.clone();
         self.worker.spawn(move |api| Ok(Msg::Library(api.get(&format!("/channels/{c}/media"))?)));
         folders::load(self);
+        shared::load(self);
         let c = ch.clone();
         self.worker.spawn(move |api| {
             let list: Vec<Value> = api.get(&format!("/channels/{c}/playlists"))?;

@@ -139,16 +139,26 @@ component MediaRowView inherits ListRow {
         color: Theme.color.on-surface-variant;
     }
     VerticalLayout {
-        width: 120px;
+        width: 136px;
         alignment: center;
         if root.item.problem != "": StatusChip {
             text: "Ошибка файла";
             tone: StatusTone.error;
         }
-        if root.item.problem == "" && !root.item.enabled: StatusChip {
+        if root.item.problem == "" && root.item.rights-off != "": StatusChip {
+            text: root.item.rights-off;
+            tone: StatusTone.warning;
+            icon: Icons.event;
+        }
+        if root.item.problem == "" && root.item.rights-off == "" && !root.item.enabled: StatusChip {
             text: "Выключен";
             tone: StatusTone.idle;
             icon: Icons.visibility-off;
+        }
+        if root.item.problem == "" && root.item.rights-off == "" && root.item.enabled && root.item.shared: StatusChip {
+            text: "Общий";
+            tone: StatusTone.info;
+            icon: Icons.group;
         }
     }
     menu := RowMenu {
@@ -275,7 +285,7 @@ export component MediaTable inherits Rectangle {
             SortHeader { width: 72px; text: "ДЛИТ."; key: 2; right: true; }
             SortHeader { horizontal-stretch: 1; preferred-width: 0; min-width: 80px; text: "КАТЕГОРИЯ"; key: 3; }
             Label { horizontal-stretch: 1; preferred-width: 0; min-width: 120px; text: "ФОРМАТ"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
-            Label { width: 120px; text: "СОСТОЯНИЕ"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
+            Label { width: 136px; text: "СОСТОЯНИЕ"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
         }
         ListView {
             vertical-stretch: 1;

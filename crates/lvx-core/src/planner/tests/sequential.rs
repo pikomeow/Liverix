@@ -66,3 +66,19 @@ fn exclude_recent_skips_played_items() {
     let r = fx.plan(at(10, 0), at(10, 10));
     assert_eq!(ids(&r)[0], "b");
 }
+
+#[test]
+fn clips_air_only_within_their_rights() {
+    use crate::media::shared::Rights;
+    let mut fx = Fx::new();
+    let mut b = prog("b", 30);
+    // rights end with the test day: after midnight only "a" airs
+    b.rights = Some(Rights { until: Some(day()), ..Default::default() });
+    fx.add(vec![prog("a", 30), b]).playlist("main", &["a", "b"]);
+    fx.blocks.push(fixed("day", 0, 0, pl_src("main")));
+    let r = fx.plan(at(23, 0), at(23, 0) + chrono::Duration::hours(2));
+    let before: Vec<&str> = r.items.iter().filter(|i| i.start.date() == day()).map(|i| i.media.as_str()).collect();
+    let after: Vec<&str> = r.items.iter().filter(|i| i.start.date() > day()).map(|i| i.media.as_str()).collect();
+    assert!(before.contains(&"b"), "{before:?}");
+    assert!(!after.contains(&"b") && after.contains(&"a"), "{after:?}");
+}

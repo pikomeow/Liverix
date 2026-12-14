@@ -269,12 +269,15 @@ export component LibraryToolbar inherits VerticalLayout {
                     { id: "link", text: "Скачать по ссылке…", icon: Icons.download, has-icon: true, enabled: true },
                     { id: "import", text: "Импорт: путь, папка, URL…", icon: Icons.upload, has-icon: true, enabled: true },
                     { id: "watch", text: "Отслеживаемые папки…", icon: Icons.visibility, has-icon: true, enabled: true },
+                    { id: "shared", text: "Общая медиатека…", icon: Icons.group, has-icon: true, enabled: true, divider: true },
                 ];
                 activated(id) => {
                     if id == "files" {
                         Lib.browse-import(false);
                     } else if id == "watch" {
                         Lib.watch-opened();
+                    } else if id == "shared" {
+                        Lib.shared-opened();
                     } else if id == "link" {
                         Dl.open = true;
                         Dl.opened();
