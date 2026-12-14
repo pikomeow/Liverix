@@ -112,7 +112,7 @@ pub fn run(ctx: &Ctx, cmd: ScheduleCmd) -> Result<()> {
                 return Err(bail(Code::NotFound, format!("template '{t}' not found")));
             }
             s.exceptions.retain(|e| e.date != date);
-            s.exceptions.push(DateException { date, template: t, note: String::new() });
+            s.exceptions.push(DateException::day(date, t));
             s.exceptions.sort_by_key(|e| e.date);
             println!("exception for {date} saved");
         }

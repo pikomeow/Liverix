@@ -695,6 +695,9 @@ fn prepare_live(section: &str) {
             crate::bridge::system::opened(c);
         });
     }
+    if section == "schedule" && std::env::var("LVX_SNAPSHOT_EXCEPTIONS").is_ok() {
+        crate::bridge::with(crate::bridge::schedule::demo_exceptions);
+    }
     if section == "playlists" {
         crate::bridge::with(|c| {
             if let Some(id) = c.model.playlists.first().map(|p| p.id.clone()) {

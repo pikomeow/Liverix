@@ -44,6 +44,19 @@ export struct DayChip {
     on: bool,
 }
 
+// One date exception ("особый день") of the selected schedule.
+export struct ExceptionRow {
+    date: string,
+    until: string,
+    // 0 = no grid that day (filler), i + 1 = Grid.templates[i]
+    template-index: int,
+    yearly: bool,
+    note: string,
+    error: string,
+    // "сегодня", "через 3 дн.", "прошло"
+    status: string,
+}
+
 export global Grid {
     // schedule / template selection
     in property <[string]> schedules;
@@ -86,6 +99,16 @@ export global Grid {
     in-out property <int> mode;
     in property <[DayRow]> day-rows;
     in-out property <int> days-count-index: 1;
+
+    // date exceptions (holidays, special days)
+    in property <[ExceptionRow]> exceptions;
+    in-out property <bool> exceptions-open;
+    // "Без сетки (заполнитель)", then the day templates
+    in property <[string]> exception-templates;
+    // field: date, until, template, yearly, note
+    callback exception-edited(int, string, string);
+    callback add-exception();
+    callback remove-exception(int);
 
     callback select-schedule(int);
     callback select-template(int);

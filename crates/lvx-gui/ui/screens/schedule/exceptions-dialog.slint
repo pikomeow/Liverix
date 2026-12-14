@@ -1,0 +1,138 @@
+// Date exceptions of the selected schedule: holidays and special days that
+// use another day template (or no grid at all) instead of the weekday's.
+// Edits go into the schedule draft and are saved with «Сохранить».
+
+import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Dialog, DialogActions } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { IconButton } from "../../components/icon-button.slint";
+import { TextField } from "../../components/text-field.slint";
+import { Select } from "../../components/select.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { Label } from "../../components/label.slint";
+import { Grid, ExceptionRow } from "../../state/schedule-state.slint";
+
+component ExceptionCard inherits Rectangle {
+    in property <int> index;
+    in property <ExceptionRow> data;
+    in property <[string]> options;
+    border-radius: Theme.radius-m;
+    background: Theme.color.surface-container;
+
+    VerticalLayout {
+        padding: Theme.sp3;
+        spacing: Theme.sp2;
+        HorizontalLayout {
+            spacing: Theme.sp2;
+            TextField {
+                width: 140px;
+                label: "Дата";
+                placeholder: "ДД.ММ.ГГГГ";
+                mono: true;
+                text: root.data.date;
+                edited(t) => {
+                    Grid.exception-edited(root.index, "date", t);
+                }
+            }
+            TextField {
+                width: 140px;
+                label: "по (вкл.)";
+                placeholder: "один день";
+                mono: true;
+                text: root.data.until;
+                edited(t) => {
+                    Grid.exception-edited(root.index, "until", t);
+                }
+            }
+            Select {
+                width: 220px;
+                label: "Шаблон дня";
+                options: root.options;
+                current-index: root.data.template-index;
+                selected(i, _) => {
+                    Grid.exception-edited(root.index, "template", i);
+                }
+            }
+            TextField {
+                horizontal-stretch: 1;
+                min-width: 120px;
+                label: "Заметка";
+                placeholder: "Новый год, День города…";
+                text: root.data.note;
+                edited(t) => {
+                    Grid.exception-edited(root.index, "note", t);
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.delete;
+                    tooltip: "Удалить";
+                    clicked => {
+                        Grid.remove-exception(root.index);
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp4;
+            Checkbox {
+                text: "Каждый год";
+                checked: root.data.yearly;
+                toggled(on) => {
+                    Grid.exception-edited(root.index, "yearly", on ? "1" : "");
+                }
+            }
+            Label {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                text: root.data.error != "" ? root.data.error : root.data.status;
+                color: root.data.error != "" ? Theme.color.error : Theme.color.on-surface-variant;
+                type-style: Theme.body-small;
+            }
+        }
+    }
+}
+
+export component ExceptionsDialog inherits Dialog {
+    open: Grid.exceptions-open;
+    title: "Особые дни";
+    text: "Праздники и особые даты: в эти дни вместо шаблона дня недели используется выбранный шаблон. «Без сетки» — эфир идёт заполнителем. Изменения сохраняются вместе с расписанием.";
+    dialog-width: 900px;
+    dismissed => {
+        Grid.exceptions-open = false;
+    }
+
+    if Grid.exceptions.length == 0: Label {
+        text: "Особых дней нет.";
+        color: Theme.color.on-surface-variant;
+    }
+    for r[i] in Grid.exceptions: ExceptionCard {
+        index: i;
+        data: r;
+        options: Grid.exception-templates;
+    }
+
+    DialogActions {
+        Button {
+            text: "Добавить день";
+            icon: Icons.add;
+            has-icon: true;
+            variant: ButtonVariant.tonal;
+            enabled: Grid.has-schedule;
+            clicked => {
+                Grid.add-exception();
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        Button {
+            text: "Готово";
+            clicked => {
+                Grid.exceptions-open = false;
+            }
+        }
+    }
+}

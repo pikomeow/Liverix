@@ -189,6 +189,37 @@ pub struct DateException {
     pub template: Option<String>,
     #[serde(default)]
     pub note: String,
+    /// Last day of a period (holidays, a festival week); `None` = one day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<NaiveDate>,
+    /// Every year on the same dates (New Year, national holidays).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yearly: bool,
+}
+
+impl DateException {
+    pub fn day(date: NaiveDate, template: Option<String>) -> Self {
+        Self { date, template, note: String::new(), until: None, yearly: false }
+    }
+
+    /// Whether the exception applies on `date`.
+    pub fn covers(&self, date: NaiveDate) -> bool {
+        let until = self.until.filter(|u| *u >= self.date).unwrap_or(self.date);
+        if !self.yearly {
+            return date >= self.date && date <= until;
+        }
+        // the same month/day span in `date`'s year (a span across New Year
+        // is checked from the previous year as well)
+        [date.year(), date.year() - 1].into_iter().any(|y| {
+            let shift = |d: NaiveDate, y: i32| {
+                d.with_year(y).or_else(|| NaiveDate::from_ymd_opt(y, d.month(), 28))
+            };
+            let (Some(a), Some(b)) = (shift(self.date, y), shift(until, y + (until.year() - self.date.year()))) else {
+                return false;
+            };
+            date >= a && date <= b
+        })
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -215,7 +246,9 @@ impl Schedule {
     }
 
     pub fn template_for(&self, date: NaiveDate) -> Option<&DayTemplate> {
-        if let Some(ex) = self.exceptions.iter().find(|e| e.date == date) {
+        // a single day inside a period wins over the period
+        let span = |e: &&DateException| e.until.map_or(0, |u| (u - e.date).num_days().max(0));
+        if let Some(ex) = self.exceptions.iter().filter(|e| e.covers(date)).min_by_key(span) {
             return ex.template.as_deref().and_then(|t| self.template(t));
         }
         self.week.get(date.weekday()).and_then(|t| self.template(t))
@@ -318,6 +351,25 @@ impl ScheduleSet {
 mod tests {
     use super::*;
 
+    #[test]
+    fn exception_periods_and_yearly_dates() {
+        let d = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let mut ny = DateException::day(d(2025, 12, 30), Some("holiday".into()));
+        ny.until = Some(d(2026, 1, 8));
+        assert!(ny.covers(d(2026, 1, 3)));
+        assert!(!ny.covers(d(2027, 1, 3)));
+        ny.yearly = true;
+        assert!(ny.covers(d(2027, 1, 3)));
+        assert!(ny.covers(d(2031, 12, 31)));
+        assert!(!ny.covers(d(2027, 1, 9)));
+        let mut s = Schedule::default();
+        s.exceptions.push(ny);
+        s.exceptions.push(DateException::day(d(2027, 1, 1), None));
+        s.templates.push(DayTemplate { id: "holiday".into(), ..Default::default() });
+        assert_eq!(s.template_for(d(2027, 1, 2)).map(|t| t.id.as_str()), Some("holiday"));
+        assert!(s.template_for(d(2027, 1, 1)).is_none());
+    }
+
     fn t(h: u32, m: u32) -> NaiveTime {
         NaiveTime::from_hms_opt(h, m, 0).unwrap()
     }
@@ -347,7 +399,7 @@ mod tests {
         let mon = NaiveDate::from_ymd_opt(2026, 10, 26).unwrap();
         assert_eq!(s.template_for(sat).unwrap().id, "we");
         assert_eq!(s.template_for(mon).unwrap().id, "d");
-        s.exceptions.push(DateException { date: mon, template: Some("we".into()), note: String::new() });
+        s.exceptions.push(DateException::day(mon, Some("we".into())));
         assert_eq!(s.template_for(mon).unwrap().id, "we");
     }
 

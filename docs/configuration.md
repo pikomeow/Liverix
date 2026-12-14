@@ -412,6 +412,9 @@ default = "weekday"
 [[schedules.exceptions]]                # исключения по датам
 date = "2026-12-31"
 template = "new-year"                   # отсутствие template = без сетки (заглушка)
+until = "2027-01-08"                    # необязательно: последний день периода
+yearly = true                           # необязательно: каждый год в те же даты
+note = "Новогодние каникулы"            # в GUI: Сетка вещания → «Особые дни»
 
 [[schedules.templates]]
 id = "weekday"

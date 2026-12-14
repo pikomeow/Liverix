@@ -10,14 +10,14 @@ use slint::{ComponentHandle, Model, SharedString, VecModel};
 
 use lvx_core::history::AsRunRecord;
 use lvx_core::rundown::Rundown;
-use lvx_core::schedule::{Block, BlockSource, DayTemplate, LatePolicy, Schedule, ScheduleSet};
+use lvx_core::schedule::{Block, BlockSource, DateException, DayTemplate, LatePolicy, Schedule, ScheduleSet};
 use lvx_core::{Dur, WallTime};
 
 use super::picker::{self, Target};
 use super::{Ctx, vec_model, with};
 use crate::logic::timeline::{self, Segment};
 use crate::logic::undo::History;
-use crate::shell::{AppWindow, BlockDetails, BlockRow, DayChip, DayRow, Grid, TimelineSegment};
+use crate::shell::{AppWindow, BlockDetails, BlockRow, DayChip, DayRow, ExceptionRow, Grid, TimelineSegment};
 
 const WEEK: [(Weekday, &str); 7] = [
     (Weekday::Mon, "Пн"),
@@ -47,6 +47,7 @@ pub struct ScheduleState {
     /// shortly after reuses it instead of asking the server again.
     planned: Option<(Instant, String)>,
     rows: std::rc::Rc<VecModel<BlockRow>>,
+    exceptions: std::rc::Rc<VecModel<ExceptionRow>>,
     last_edit: Option<(usize, String, Instant)>,
 }
 
@@ -66,6 +67,7 @@ impl Default for ScheduleState {
             plan_seq: 0,
             planned: None,
             rows: Default::default(),
+            exceptions: Default::default(),
             last_edit: None,
         }
     }
@@ -153,6 +155,9 @@ pub fn connect(ui: &AppWindow) {
     g.on_undo(|| with(undo));
     g.on_redo(|| with(redo));
     g.on_menu_action(|a| with(move |c| menu_action(c, a.as_str())));
+    g.on_exception_edited(|i, field, value| with(move |c| exception_edited(c, i as usize, field.as_str(), value.as_str())));
+    g.on_add_exception(|| with(add_exception));
+    g.on_remove_exception(|i| with(move |c| remove_exception(c, i as usize)));
 }
 
 /// Fresh schedules from the server.
@@ -285,7 +290,192 @@ pub fn refresh(c: &mut Ctx) {
     ));
     rows(c);
     details(c);
+    exceptions(c);
     flags(c);
+}
+
+// ------------------------------------------------------- date exceptions
+
+/// "31.12.2026", "31.12" (this year) or "2026-12-31".
+fn parse_date(t: &str) -> Option<NaiveDate> {
+    let t = t.trim();
+    NaiveDate::parse_from_str(t, "%d.%m.%Y")
+        .or_else(|_| NaiveDate::parse_from_str(t, "%Y-%m-%d"))
+        .ok()
+        .or_else(|| NaiveDate::parse_from_str(&format!("{t}.{}", Local::now().year()), "%d.%m.%Y").ok())
+}
+
+fn exception_status(e: &DateException, today: NaiveDate) -> String {
+    let until = e.until.unwrap_or(e.date);
+    if e.covers(today) {
+        return "Действует сегодня".into();
+    }
+    // the next date it applies on within a year
+    if let Some(d) = (1..=366).map(|n| today + chrono::Duration::days(n)).find(|d| e.covers(*d)) {
+        let n = (d - today).num_days();
+        let days = if e.until.is_some_and(|u| u > e.date) { format!(", {} дн.", (until - e.date).num_days() + 1) } else { String::new() };
+        return format!("Через {n} дн. — {}{days}", d.format("%d.%m.%Y"));
+    }
+    if !e.yearly && until < today { "Прошло".into() } else { String::new() }
+}
+
+fn exception_row(e: &DateException, s: &Schedule) -> ExceptionRow {
+    ExceptionRow {
+        date: e.date.format("%d.%m.%Y").to_string().into(),
+        until: e.until.map(|d| d.format("%d.%m.%Y").to_string()).unwrap_or_default().into(),
+        template_index: e.template.as_deref().and_then(|t| s.templates.iter().position(|x| x.id == t)).map_or(0, |i| i as i32 + 1),
+        yearly: e.yearly,
+        note: e.note.clone().into(),
+        error: match &e.template {
+            Some(t) if s.template(t).is_none() => format!("Шаблона «{t}» нет в расписании").into(),
+            _ => SharedString::new(),
+        },
+        status: exception_status(e, Local::now().date_naive()).into(),
+    }
+}
+
+fn exceptions(c: &mut Ctx) {
+    let Some(ui) = c.window() else { return };
+    let g = ui.global::<Grid>();
+    let set = c.grid.draft.clone().unwrap_or_default();
+    let Some(s) = set.schedules.get(c.grid.sched) else {
+        g.set_exceptions(vec_model(Vec::new()));
+        return;
+    };
+    let mut opts = vec![SharedString::from("Без сетки (заполнитель)")];
+    opts.extend(s.templates.iter().map(|t| SharedString::from(if t.name.is_empty() { t.id.clone() } else { t.name.clone() })));
+    g.set_exception_templates(vec_model(opts));
+    let rows: Vec<_> = s.exceptions.iter().map(|e| exception_row(e, s)).collect();
+    // same count: update rows in place so a field being typed in keeps focus
+    if c.grid.exceptions.row_count() == rows.len() {
+        for (i, r) in rows.into_iter().enumerate() {
+            if c.grid.exceptions.row_data(i).as_ref() != Some(&r) {
+                c.grid.exceptions.set_row_data(i, r);
+            }
+        }
+    } else {
+        c.grid.exceptions = std::rc::Rc::new(VecModel::from(rows));
+    }
+    g.set_exceptions(c.grid.exceptions.clone().into());
+}
+
+fn exception_edited(c: &mut Ctx, i: usize, field: &str, v: &str) {
+    let sched = c.grid.sched;
+    let bad = |c: &mut Ctx, msg: &str| {
+        if let Some(mut r) = c.grid.exceptions.row_data(i) {
+            if field == "date" {
+                r.date = v.into();
+            } else {
+                r.until = v.into();
+            }
+            r.error = msg.into();
+            c.grid.exceptions.set_row_data(i, r);
+        }
+    };
+    let date = match field {
+        "date" | "until" if v.trim().is_empty() && field == "until" => None,
+        "date" | "until" => match parse_date(v) {
+            Some(d) => Some(d),
+            None => return bad(c, "Дата в виде ДД.ММ.ГГГГ"),
+        },
+        _ => None,
+    };
+    if field == "until"
+        && let Some(u) = date
+        && let Some(start) = c.grid.draft.as_ref().and_then(|d| d.schedules.get(sched)).and_then(|s| s.exceptions.get(i)).map(|e| e.date)
+        && u < start
+    {
+        return bad(c, "Конец периода раньше начала");
+    }
+    let tpl = match field {
+        "template" => {
+            let n: usize = v.parse().unwrap_or(0);
+            Some(if n == 0 {
+                None
+            } else {
+                c.grid.draft.as_ref().and_then(|d| d.schedules.get(sched)).and_then(|s| s.templates.get(n - 1)).map(|t| t.id.clone())
+            })
+        }
+        _ => None,
+    };
+    mutate(c, Some((10_000 + i, format!("exc-{field}"))), |set| {
+        let Some(e) = set.schedules.get_mut(sched).and_then(|s| s.exceptions.get_mut(i)) else { return };
+        match field {
+            "date" => {
+                if let Some(d) = date {
+                    // a period keeps its length
+                    if let Some(u) = e.until {
+                        e.until = Some(d + (u - e.date));
+                    }
+                    e.date = d;
+                }
+            }
+            "until" => e.until = date.filter(|u| *u != e.date),
+            "template" => e.template = tpl.flatten(),
+            "yearly" => e.yearly = !v.is_empty(),
+            "note" => e.note = v.to_string(),
+            _ => {}
+        }
+    });
+    exceptions(c);
+}
+
+fn add_exception(c: &mut Ctx) {
+    if c.grid.draft.is_none() {
+        c.grid.draft = Some(c.model.schedules.clone());
+    }
+    let sched = c.grid.sched;
+    let today = Local::now().date_naive();
+    mutate(c, None, |set| {
+        let Some(s) = set.schedules.get_mut(sched) else { return };
+        // the day after the last exception, or tomorrow
+        let mut d = s.exceptions.iter().map(|e| e.until.unwrap_or(e.date)).max().map_or(today, |d| d.max(today)) + chrono::Duration::days(1);
+        while s.exceptions.iter().any(|e| e.covers(d)) {
+            d += chrono::Duration::days(1);
+        }
+        let tpl = s.week.slot(Weekday::Sun).clone().or_else(|| s.templates.first().map(|t| t.id.clone()));
+        s.exceptions.push(DateException::day(d, tpl));
+    });
+    exceptions(c);
+}
+
+/// Snapshot review: a holiday period and a one-off day in the draft (not
+/// saved), with the dialog open.
+#[cfg(feature = "snapshot")]
+pub fn demo_exceptions(c: &mut Ctx) {
+    if c.grid.draft.is_none() {
+        c.grid.draft = Some(c.model.schedules.clone());
+    }
+    let sched = c.grid.sched;
+    let y = Local::now().year();
+    mutate(c, None, |set| {
+        let Some(s) = set.schedules.get_mut(sched) else { return };
+        let tpl = s.templates.last().map(|t| t.id.clone());
+        let mut ny = DateException::day(NaiveDate::from_ymd_opt(y, 12, 31).unwrap(), tpl.clone());
+        ny.until = NaiveDate::from_ymd_opt(y + 1, 1, 8);
+        ny.yearly = true;
+        ny.note = "Новогодние каникулы".into();
+        s.exceptions.push(ny);
+        let mut day = DateException::day(NaiveDate::from_ymd_opt(y + 1, 5, 9).unwrap(), None);
+        day.note = "Трансляция парада".into();
+        s.exceptions.push(day);
+    });
+    exceptions(c);
+    if let Some(ui) = c.window() {
+        ui.global::<Grid>().set_exceptions_open(true);
+    }
+}
+
+fn remove_exception(c: &mut Ctx, i: usize) {
+    let sched = c.grid.sched;
+    mutate(c, None, |set| {
+        if let Some(s) = set.schedules.get_mut(sched)
+            && i < s.exceptions.len()
+        {
+            s.exceptions.remove(i);
+        }
+    });
+    exceptions(c);
 }
 
 /// Scenes of the library, in the order of the block source picker.
@@ -750,6 +940,12 @@ fn menu_action(c: &mut Ctx, a: &str) {
             refresh(c);
         }
         "replan" => replan(c),
+        "exceptions" => {
+            exceptions(c);
+            if let Some(ui) = c.window() {
+                ui.global::<Grid>().set_exceptions_open(true);
+            }
+        }
         _ => {}
     }
 }

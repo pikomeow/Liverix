@@ -130,6 +130,7 @@ export component GridHeader inherits VerticalLayout {
                         { id: "new-schedule", text: "Новое расписание", icon: Icons.calendar-month, has-icon: true, enabled: true },
                         { id: "new-template", text: "Новый шаблон дня", icon: Icons.add, has-icon: true, enabled: Grid.has-schedule },
                         { id: "duplicate-template", text: "Дублировать шаблон", icon: Icons.content-copy, has-icon: true, enabled: Grid.templates.length > 0 },
+                        { id: "exceptions", text: "Особые дни…", icon: Icons.event, has-icon: true, enabled: Grid.has-schedule },
                         { id: "replan", text: "Пересчитать прогноз", icon: Icons.refresh, has-icon: true, enabled: true, divider: true },
                         { id: "export-epg", text: "Экспорт программы передач…", icon: Icons.download, has-icon: true, enabled: true },
                     ];
@@ -167,6 +168,19 @@ export component GridHeader inherits VerticalLayout {
                 accessible-description: d.template != "" ? "сейчас: " + d.template : "без шаблона";
                 toggled => {
                     Grid.toggle-day(i);
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: Grid.exceptions.length > 0 ? "Особые дни · " + Grid.exceptions.length : "Особые дни";
+                icon: Icons.event;
+                has-icon: true;
+                variant: ButtonVariant.text;
+                enabled: Grid.has-schedule;
+                clicked => {
+                    Grid.exceptions-open = true;
                 }
             }
         }
