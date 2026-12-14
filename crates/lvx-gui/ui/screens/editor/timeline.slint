@@ -22,8 +22,8 @@ export component EditorTimeline inherits VerticalLayout {
     }
     board := Rectangle {
         height: Ved.has-audio ? 192px : 112px;
-        background: #24272e;
-        border-width: 1px; border-color: #444a57;
+        background: #16293a;
+        border-width: 1px; border-color: #33495e;
         clip: true;
         property <length> usable: max(1px, self.width - 60px);
         property <float> span: max(1, Ved.duration-ms);
@@ -37,13 +37,13 @@ export component EditorTimeline inherits VerticalLayout {
                 return reject;
             }
         }
-        Label { x: 6px; y: 32px; width: 40px; height: 70px; text: "V1"; mono: true; color: #b9cfff; }
+        Label { x: 6px; y: 32px; width: 40px; height: 70px; text: "V1"; mono: true; color: #8fd0f2; }
         if Ved.has-audio: Label { x: 6px; y: 110px; width: 40px; height: 70px; text: "A1"; mono: true; color: #ffc0c8; }
         lanes := Rectangle {
             x: 48px; width: board.usable; height: board.height; clip: true;
-            Rectangle { y: 30px; height: 76px; background: #3e5785;
-                Rectangle { x: 0px; y: 0px; height: 24px; background: #536fa1;
-                    Label { x: 8px; width: parent.width - 16px; height: 24px; text: Ved.media-title; color: #eef3ff; type-style: Theme.label-small; }
+            Rectangle { y: 30px; height: 76px; background: #0a4e76;
+                Rectangle { x: 0px; y: 0px; height: 24px; background: #1580bc;
+                    Label { x: 8px; width: parent.width - 16px; height: 24px; text: Ved.media-title; color: #eaf6fd; type-style: Theme.label-small; }
                 }
                 for thumb[i] in Ved.thumbnails: Image {
                     x: i * lanes.width / 8; y: 25px; width: lanes.width / 8; height: 50px;
@@ -67,7 +67,7 @@ export component EditorTimeline inherits VerticalLayout {
                 x: clamp(lanes.width * i / board.ticks - 32px, 0px, lanes.width - 68px);
                 y: 0px; width: 68px; height: 22px;
                 text: Ved.clock(board.span * i / board.ticks);
-                mono: true; type-style: Theme.label-small; color: #bfc5d1;
+                mono: true; type-style: Theme.label-small; color: #a9b8c6;
             }
             for track in Ved.has-audio ? [0, 1] : [0]: Rectangle {
                 y: track == 0 ? 30px : 110px; height: 76px;
@@ -120,7 +120,7 @@ export component EditorTimeline inherits VerticalLayout {
                         width: max(0px, parent.width - 8px);
                         height: 24px;
                         text: (seg.checked ? "✕ " : "") + seg.title;
-                        color: #0d1017;
+                        color: #0f1b26;
                         type-style: Theme.label-small;
                         visible: parent.width > 18px;
                     }
@@ -134,8 +134,8 @@ export component EditorTimeline inherits VerticalLayout {
             }
             Rectangle {
                 x: clamp(lanes.width * Ved.position-ms / board.span, 0px, lanes.width - 2px);
-                y: 0px; width: 2px; height: board.height - 6px; background: #f5f7ff;
-                Rectangle { x: -4px; y: 0px; width: 10px; height: 12px; background: #f5f7ff; border-radius: 2px; }
+                y: 0px; width: 2px; height: board.height - 6px; background: #eaf6fd;
+                Rectangle { x: -4px; y: 0px; width: 10px; height: 12px; background: #eaf6fd; border-radius: 2px; }
             }
             for handle in [0, 1, 2, 3]: Rectangle {
                 property <bool> audio: handle >= 2;

@@ -52,7 +52,7 @@ export component ListenBar inherits Rectangle {
                 x: 0;
                 width: parent.width * clamp(Air.listen-level, 0, 1);
                 height: parent.height;
-                background: Air.listen-level > 0.95 ? Theme.color.error : Air.listen-level > 0.8 ? #e0a000 : #3fae5a;
+                background: Air.listen-level > 0.95 ? Theme.color.error : Air.listen-level > 0.8 ? Theme.status.warning : Theme.status.success;
                 animate width { duration: 60ms; }
             }
         }
