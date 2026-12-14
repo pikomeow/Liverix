@@ -245,6 +245,20 @@ pub async fn plan_preview(
     Ok(Json(plan_with(&h, q.from, q.hours, PlanDraft::default()).await))
 }
 
+/// The newest morning report of the nightly check (`null`: none yet).
+pub async fn night_report(State(s): State<AppState>, c: Caller, Path(id): Path<String>) -> ApiResult<Json<Option<lvx_engine::night::Report>>> {
+    c.require(Role::Viewer)?;
+    let dir = channel(&s, &id)?.read(|d| d.dir.clone());
+    Ok(Json(tokio::task::spawn_blocking(move || lvx_engine::night::latest(&dir)).await.unwrap_or_default()))
+}
+
+/// Run the nightly check now: library files and the next day's plan.
+pub async fn night_check(State(s): State<AppState>, c: Caller, Path(id): Path<String>) -> ApiResult<Json<lvx_engine::night::Report>> {
+    c.require(Role::Operator)?;
+    let h = channel(&s, &id)?;
+    Ok(Json(lvx_engine::night::run(&h).await))
+}
+
 /// Unsaved documents substituted for the stored ones when planning.
 #[derive(Deserialize, Default)]
 pub struct PlanDraft {

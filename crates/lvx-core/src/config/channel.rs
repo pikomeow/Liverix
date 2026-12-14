@@ -621,6 +621,10 @@ pub struct ChannelConfig {
     /// Start broadcasting automatically when the daemon starts.
     #[serde(default = "yes")]
     pub autostart: bool,
+    /// Changes by operators (editors) wait for an admin (producer) to
+    /// approve them (see `project::proposals`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub approvals: bool,
     #[serde(default)]
     pub video: VideoFormat,
     #[serde(default)]
@@ -647,6 +651,9 @@ pub struct ChannelConfig {
     pub monitor: MonitorConfig,
     #[serde(default)]
     pub epg: EpgConfig,
+    /// Nightly check of the library and the next day's plan.
+    #[serde(default, skip_serializing_if = "NightConfig::is_default")]
+    pub night: NightConfig,
     /// Folders whose new files are added to the library automatically.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub watch: Vec<WatchFolder>,
@@ -713,6 +720,37 @@ pub enum EpgMode {
     Items,
 }
 
+/// Nightly check: every file of the library looked at, the next day's
+/// plan run through (missing or unreadable files, files shorter than
+/// planned, the slate), a morning report kept in `reports/`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NightConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    /// Local time of the check, `HH:MM`.
+    #[serde(default = "NightConfig::default_at")]
+    pub at: String,
+}
+
+impl NightConfig {
+    fn default_at() -> String {
+        "04:30".into()
+    }
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+    /// The time of day, if `at` reads as `HH:MM`.
+    pub fn time(&self) -> Option<chrono::NaiveTime> {
+        chrono::NaiveTime::parse_from_str(self.at.trim(), "%H:%M").ok()
+    }
+}
+
+impl Default for NightConfig {
+    fn default() -> Self {
+        NightConfig { enabled: false, at: Self::default_at() }
+    }
+}
+
 /// Programme guide (EPG) export.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EpgConfig {
@@ -772,6 +810,7 @@ impl ChannelConfig {
             name: id.into(),
             enabled: true,
             autostart: true,
+            approvals: false,
             video: VideoFormat::default(),
             audio: AudioFormat::default(),
             radio: RadioConfig::default(),
@@ -783,6 +822,7 @@ impl ChannelConfig {
             planning: PlanningConfig::default(),
             graphics: GraphicsOutput::default(),
             epg: EpgConfig::default(),
+            night: NightConfig::default(),
             watch: vec![],
             subtitles: SubtitleConfig::default(),
             monitor: MonitorConfig::default(),

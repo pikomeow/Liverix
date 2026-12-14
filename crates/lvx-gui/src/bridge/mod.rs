@@ -28,6 +28,7 @@ pub mod jobs;
 pub mod library;
 pub mod listen;
 pub mod log;
+pub mod cues;
 pub mod media_display;
 pub mod notifications;
 pub mod panel;
@@ -230,6 +231,7 @@ pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
     sponsor::connect(ui);
     editor::connect(ui);
     media_display::connect(ui);
+    cues::connect(ui);
     folders::connect(ui);
     schedule::connect(ui);
     rules::connect(ui);
@@ -553,6 +555,7 @@ impl Ctx {
             air::queue_changed(self);
         }
         self.poller.set_channel(ch);
+        log::channel_changed(self);
     }
 
     /// The project has no channels (first start, or the last one was
@@ -732,6 +735,8 @@ impl Ctx {
 
     fn show_toast(&mut self, text: String, error: bool, action: &str) {
         let Some(ui) = self.window() else { return };
+        // a proposal is not a failure, whoever reports it
+        let error = error && !text.contains(crate::net::api::Api::PROPOSED);
         self.toast_serial += 1;
         let g = ui.global::<App>();
         g.set_toast_text(text.into());

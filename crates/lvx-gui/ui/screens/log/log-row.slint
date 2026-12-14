@@ -5,6 +5,9 @@ import { Icons } from "../../theme/icons.slint";
 import { Label } from "../../components/label.slint";
 import { Icon } from "../../components/icon.slint";
 import { LogRow } from "../../state/air-state.slint";
+import { JournalRow, ProposalRow, NightRow, Log } from "../../state/log-state.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { IconButton } from "../../components/icon-button.slint";
 
 export component LogLineView inherits Rectangle {
     in property <LogRow> item;
@@ -49,6 +52,242 @@ export component LogLineView inherits Rectangle {
                 type-style: Theme.body-small;
                 color: critical ? Theme.color.on-error-container : Theme.color.on-surface;
                 wrap: word-wrap;
+            }
+        }
+    }
+}
+
+// One journal entry: time, who, what; notes stand out; a rollback button
+// for entries that changed the channel's files.
+export component JournalLineView inherits Rectangle {
+    in property <JournalRow> item;
+    in property <bool> odd;
+    property <bool> note: item.kind == "note";
+    property <bool> undo: item.kind == "undo";
+    min-height: Theme.dense(36px, 40px);
+    background: note ? Theme.color.secondary-container.with-alpha(0.55) : odd ? Theme.color.surface-container-low : transparent;
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: item.at + " " + item.who + ": " + item.action + " " + item.detail;
+
+    HorizontalLayout {
+        padding-left: Theme.sp3;
+        padding-right: Theme.sp2;
+        spacing: Theme.sp3;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 18px;
+                source: item.action == "Передача смены" ? Icons.group : note ? Icons.edit : undo ? Icons.undo : Icons.history;
+                tint: note ? Theme.color.on-secondary-container : undo ? Theme.color.primary : Theme.color.on-surface-variant;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Label {
+                width: 108px;
+                text: item.at;
+                mono: true;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Label {
+                width: 120px;
+                text: item.who;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            Label {
+                text: item.action;
+                type-style: Theme.label-large;
+                color: Theme.color.on-surface;
+            }
+            if item.detail != "": Label {
+                text: item.detail;
+                type-style: Theme.body-small;
+                color: note ? Theme.color.on-secondary-container : Theme.color.on-surface-variant;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            width: 40px;
+            if item.can-undo: IconButton {
+                icon: Icons.undo;
+                tooltip: "Вернуть канал как было до этого изменения";
+                clicked => {
+                    Log.undo(item);
+                }
+            }
+        }
+    }
+}
+
+// A proposed change: who, what, its state; approve / reject / withdraw
+// while it waits.
+export component ProposalLineView inherits Rectangle {
+    in property <ProposalRow> item;
+    in property <bool> odd;
+    property <bool> pending: item.status == "pending";
+    min-height: Theme.dense(44px, 48px);
+    background: pending ? Theme.color.tertiary-container.with-alpha(0.4) : odd ? Theme.color.surface-container-low : transparent;
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: item.at + " " + item.who + ": " + item.action + ", " + status-text.text;
+
+    HorizontalLayout {
+        padding-left: Theme.sp3;
+        padding-right: Theme.sp2;
+        spacing: Theme.sp3;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 18px;
+                source: pending ? Icons.history : item.status == "approved" ? Icons.check-circle : Icons.close;
+                tint: pending ? Theme.color.tertiary : item.status == "approved" ? Theme.status.success : Theme.color.on-surface-variant;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Label {
+                width: 108px;
+                text: item.at;
+                mono: true;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Label {
+                width: 120px;
+                text: item.who;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            Label {
+                text: item.action;
+                type-style: Theme.label-large;
+            }
+            status-text := Label {
+                text: pending ? "ждёт решения" : item.decided;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+                wrap: word-wrap;
+            }
+        }
+        if pending: HorizontalLayout {
+            spacing: Theme.sp1;
+            alignment: end;
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Одобрить";
+                    has-icon: true;
+                    icon: Icons.check;
+                    variant: ButtonVariant.tonal;
+                    clicked => {
+                        Log.approve(item);
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Отклонить";
+                    variant: ButtonVariant.text;
+                    clicked => {
+                        Log.reject(item);
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.undo;
+                    tooltip: "Отозвать (автор)";
+                    clicked => {
+                        Log.withdraw(item);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A finding of the nightly check: what kind, which clip, what is wrong,
+// when it airs.
+export component NightLineView inherits Rectangle {
+    in property <NightRow> item;
+    in property <bool> odd;
+    property <bool> bad: item.kind == "missing" || item.kind == "broken" || item.kind == "config";
+    min-height: Theme.dense(36px, 44px);
+    background: odd ? Theme.color.surface-container-low : transparent;
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: item.title + ": " + item.message;
+
+    HorizontalLayout {
+        padding-left: Theme.sp3;
+        padding-right: Theme.sp3;
+        spacing: Theme.sp3;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 18px;
+                source: item.kind == "missing" ? Icons.broken-image : bad ? Icons.error : item.kind == "short" ? Icons.timer : Icons.warning;
+                tint: bad ? Theme.color.error : Theme.status.warning;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Label {
+                width: 116px;
+                text: item.kind == "missing" ? "Нет файла" : item.kind == "broken" ? "Не читается" : item.kind == "short" ? "Короче плана" : item.kind == "config" ? "Настройки" : "Планировщик";
+                type-style: Theme.label-medium;
+                color: bad ? Theme.color.error : Theme.color.on-surface-variant;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            if item.title != "": Label {
+                text: item.title;
+                type-style: Theme.label-large;
+                color: Theme.color.on-surface;
+                overflow: elide;
+            }
+            Label {
+                text: item.message;
+                type-style: item.title != "" ? Theme.body-small : Theme.body-medium;
+                color: item.title != "" ? Theme.color.on-surface-variant : Theme.color.on-surface;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Label {
+                width: 128px;
+                horizontal-alignment: right;
+                text: item.airs == "" ? "" : "в эфире " + item.airs;
+                mono: true;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
             }
         }
     }

@@ -54,10 +54,19 @@ pub fn connect(ui: &AppWindow) {
     });
     g.on_watch_browse(|| {
         with(|c| {
-            let Some(dir) = rfd::FileDialog::new().set_title("Папка для отслеживания").pick_folder() else { return };
-            if let Some(ui) = c.window() {
-                ui.global::<Lib>().set_watch_path(dir.display().to_string().into());
+            let Some(ui) = c.window() else { return };
+            // the folder is watched by the server: on a remote one, its folders
+            if c.remote {
+                let start = ui.global::<Lib>().get_watch_path().to_string();
+                super::server_files::pick(c, "Папка для отслеживания", &start, |c, path| {
+                    if let Some(ui) = c.window() {
+                        ui.global::<Lib>().set_watch_path(path.into());
+                    }
+                });
+                return;
             }
+            let Some(dir) = rfd::FileDialog::new().set_title("Папка для отслеживания").pick_folder() else { return };
+            ui.global::<Lib>().set_watch_path(dir.display().to_string().into());
         })
     });
 }

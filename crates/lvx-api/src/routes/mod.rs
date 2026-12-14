@@ -27,9 +27,11 @@ pub mod edit;
 pub mod files;
 pub mod fonts;
 pub mod jobs;
+pub mod journal;
 pub mod library;
 pub mod monitor;
 pub mod playlists;
+pub mod proposals;
 pub mod render;
 pub mod reports;
 pub mod server;
@@ -68,7 +70,15 @@ pub fn router(state: AppState) -> Router {
         .route("/plan", get(status::plan_preview).post(status::plan_draft))
         .route("/epg", get(status::epg))
         .route("/validate", get(status::validate))
+        .route("/night", get(status::night_report).post(status::night_check))
         .route("/command", post(control::command))
+        .route("/journal", get(journal::list))
+        .route("/journal/note", post(journal::note))
+        .route("/journal/{entry}/undo", post(journal::undo))
+        .route("/proposals", get(proposals::list))
+        .route("/proposals/{proposal}/approve", post(proposals::approve))
+        .route("/proposals/{proposal}/reject", post(proposals::reject))
+        .route("/proposals/{proposal}/withdraw", post(proposals::withdraw))
         .route("/start", post(control::start))
         .route("/stop", post(control::stop))
         .route("/skip", post(control::skip))
@@ -158,7 +168,11 @@ pub fn router(state: AppState) -> Router {
         .route("/graphics/templates/{name}", put(files::put_template).delete(files::delete_template))
         .nest("/channels/{id}", ch.route("/events", get(crate::ws::events_channel)))
         .route("/channels/{id}/var/{key}", put(control::set_var));
-    Router::new().nest("/api/v1", api).layer(axum::middleware::from_fn(measure)).layer(CorsLayer::permissive()).with_state(state)
+    let api = api.layer(axum::middleware::from_fn_with_state(state.clone(), journal::record));
+    let slot = state.router.clone();
+    let r = Router::new().nest("/api/v1", api).layer(axum::middleware::from_fn(measure)).layer(CorsLayer::permissive()).with_state(state);
+    let _ = slot.set(r.clone());
+    r
 }
 
 async fn measure(request: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {

@@ -14,8 +14,10 @@
 //! ```
 
 pub mod files;
+pub mod journal;
 pub mod m3u;
 pub mod paths;
+pub mod proposals;
 pub mod rebase;
 
 use std::fs;

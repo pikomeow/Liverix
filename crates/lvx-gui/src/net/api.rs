@@ -77,12 +77,19 @@ impl Api {
         self.token.as_deref()
     }
 
+    /// The answer to a change that waits for approval.
+    pub const PROPOSED: &str = "Отправлено на одобрение: изменение вступит в силу, когда его одобрит продюсер";
+
     fn finish(res: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Vec<u8>, String> {
         let mut res = res.map_err(|e| format!("Нет связи с сервером: {e}"))?;
         let status = res.status().as_u16();
         let body = res.body_mut().with_config().limit(64 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
         if status == 401 {
             SESSION_LOST.store(true, Ordering::Release);
+        }
+        // kept as a proposal (approvals on): not applied, so not "saved"
+        if status == 202 && serde_json::from_slice::<Value>(&body).is_ok_and(|v| v.get("proposal").is_some()) {
+            return Err(Self::PROPOSED.to_string());
         }
         if status >= 400 {
             let text = String::from_utf8_lossy(&body).to_string();

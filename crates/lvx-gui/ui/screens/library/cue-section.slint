@@ -1,0 +1,144 @@
+// "Метки по таймкоду" part of the media edit sheet: events at moments of
+// the file — a mid-roll ad break, a macro, graphics, a variable, a sound,
+// a log line (src/bridge/cues.rs).
+
+import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Label } from "../../components/label.slint";
+import { Select } from "../../components/select.slint";
+import { TextField } from "../../components/text-field.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { IconButton } from "../../components/icon-button.slint";
+import { Lib, CueRow } from "../../state/library-state.slint";
+
+component CueLine inherits Rectangle {
+    in property <CueRow> item;
+    in property <int> index;
+    border-radius: Theme.radius-m;
+    border-width: 1px;
+    border-color: Theme.color.outline-variant;
+
+    // what happens on top, then the moment and what it acts on, then a note;
+    // outlined fields carry their label on the border: rows need room
+    VerticalLayout {
+        padding: Theme.sp3;
+        padding-top: Theme.sp4;
+        spacing: Theme.sp3;
+        HorizontalLayout {
+            spacing: Theme.sp2;
+            if item.fixed == "": Select {
+                horizontal-stretch: 1;
+                label: "Что";
+                options: ["Рекламный разрыв", "Макрос", "Показать графику", "Скрыть графику", "Переменная", "Звук", "Строка в журнал"];
+                current-index: item.kind;
+                container-color: Theme.color.surface-container-lowest;
+                selected(i) => {
+                    Lib.cue-set(index, "kind", i);
+                }
+            }
+            if item.fixed != "": VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Label {
+                    text: "Несколько действий:";
+                    type-style: Theme.label-small;
+                    color: Theme.color.on-surface-variant;
+                }
+                Label {
+                    text: item.fixed;
+                    wrap: word-wrap;
+                    type-style: Theme.body-medium;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.delete;
+                    tooltip: "Убрать метку";
+                    clicked => {
+                        Lib.cue-remove(index);
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp2;
+            TextField {
+                width: 112px;
+                label: "Момент файла";
+                text: item.at;
+                placeholder: "00:12:30";
+                container-color: Theme.color.surface-container-lowest;
+                edited(t) => {
+                    Lib.cue-set(index, "at", t);
+                }
+            }
+            if item.fixed == "": TextField {
+                horizontal-stretch: 1;
+                label: item.kind == 0 ? "Рекламный разрыв (id)" : item.kind == 1 ? "Макрос (id)" : item.kind <= 3 ? "Элемент графики (id)" : item.kind == 4 ? "Имя=значение" : item.kind == 5 ? "Звуковой файл" : "Текст";
+                text: item.value;
+                placeholder: item.kind == 0 ? "mid" : item.kind == 4 ? "ticker=Срочно" : "";
+                container-color: Theme.color.surface-container-lowest;
+                edited(t) => {
+                    Lib.cue-set(index, "value", t);
+                }
+            }
+            if item.fixed != "": TextField {
+                horizontal-stretch: 1;
+                label: "Заметка";
+                text: item.note;
+                container-color: Theme.color.surface-container-lowest;
+                edited(t) => {
+                    Lib.cue-set(index, "note", t);
+                }
+            }
+        }
+        if item.fixed == "": TextField {
+            label: "Заметка";
+            text: item.note;
+            container-color: Theme.color.surface-container-lowest;
+            edited(t) => {
+                Lib.cue-set(index, "note", t);
+            }
+        }
+        if item.error != "": Label {
+            text: item.error;
+            wrap: word-wrap;
+            type-style: Theme.body-small;
+            color: Theme.color.error;
+        }
+    }
+}
+
+export component CueSection inherits VerticalLayout {
+    spacing: Theme.sp2;
+    Label {
+        text: "МЕТКИ ПО ТАЙМКОДУ";
+        type-style: Theme.label-small;
+        color: Theme.color.on-surface-variant;
+    }
+    Label {
+        text: Lib.e-cues.length == 0
+            ? "Событие в момент файла: рекламный разрыв посреди ролика (после него ролик продолжится с той же точки), макрос, графика, переменная, звук. Время — от начала файла."
+            : "Время — от начала файла (обрезка не сдвигает метки).";
+        wrap: word-wrap;
+        type-style: Theme.body-small;
+        color: Theme.color.on-surface-variant;
+    }
+    for r[i] in Lib.e-cues: CueLine {
+        item: r;
+        index: i;
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Добавить метку";
+            has-icon: true;
+            icon: Icons.add;
+            variant: ButtonVariant.text;
+            clicked => {
+                Lib.cue-add();
+            }
+        }
+    }
+}

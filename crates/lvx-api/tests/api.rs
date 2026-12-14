@@ -289,7 +289,11 @@ async fn media_thumbnails() {
     }
     let req = Request::builder().uri("/api/v1/channels/main/media/a/thumb.jpg?w=160").body(Body::empty()).unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.status(), StatusCode::OK);
+    let status = res.status();
+    if status != StatusCode::OK {
+        let b = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
+        panic!("{status}: {}", String::from_utf8_lossy(&b));
+    }
     assert_eq!(res.headers()["content-type"], "image/jpeg");
     let jpg = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
     let img = image::load_from_memory(&jpg).unwrap();
@@ -801,4 +805,110 @@ async fn audio_stream_choice_is_stored() {
     assert_eq!(st, StatusCode::OK, "{b}");
     let (_, body) = call(&app, "GET", "/api/v1/channels/main/config", None, None).await;
     assert!(body.contains("\"preferred_lang\":\"ru\""), "{body}");
+}
+
+#[tokio::test]
+async fn journal_records_changes_and_rolls_them_back() {
+    let dir = project(vec![]);
+    let app = app(&dir).await;
+    // a handover can be the first entry of a channel
+    let (st, body) = call(&app, "POST", "/api/v1/channels/main/journal/note", None, Some(r#"{"text":"","handover":true}"#)).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert!(body.contains("Передача смены") && body.contains("изменений 0"), "{body}");
+    std::fs::remove_dir_all(dir.path().join("channels/main/.journal")).unwrap();
+    let pl = dir.path().join("channels/main/playlists/news.json");
+    let (st, body) = call(&app, "POST", "/api/v1/channels/main/playlists", None, Some(r#"{"id":"news","entries":[{"media":"a"}]}"#)).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert!(pl.exists());
+    // reads and failed requests are not recorded
+    call(&app, "GET", "/api/v1/channels/main/playlists", None, None).await;
+    call(&app, "POST", "/api/v1/channels/main/playlists", None, Some(r#"{"id":"bad","entries":[{"media":"zzz"}]}"#)).await;
+    let (st, _) = call(&app, "POST", "/api/v1/channels/main/journal/note", None, Some(r#"{"text":"Выпуск в 21:00 без титров"}"#)).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, body) = call(&app, "GET", "/api/v1/channels/main/journal", None, None).await;
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let list = v.as_array().unwrap();
+    assert_eq!(list.len(), 2, "{body}");
+    assert_eq!(list[0]["kind"], "note");
+    assert_eq!(list[1]["action"], "Новый плейлист");
+    assert_eq!(list[1]["who"], "local");
+    assert_eq!(list[1]["files"][0], "playlists/news.json");
+    let id = list[1]["id"].as_i64().unwrap();
+    let (st, body) = call(&app, "POST", &format!("/api/v1/channels/main/journal/{id}/undo"), None, None).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert!(!pl.exists());
+    let (_, body) = call(&app, "GET", "/api/v1/channels/main/playlists", None, None).await;
+    assert!(!body.contains("news"), "{body}");
+    // the undo is itself recorded and can be undone
+    let (_, body) = call(&app, "GET", "/api/v1/channels/main/journal?limit=1", None, None).await;
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v[0]["kind"], "undo");
+    let undo = v[0]["id"].as_i64().unwrap();
+    let (st, _) = call(&app, "POST", &format!("/api/v1/channels/main/journal/{undo}/undo"), None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(pl.exists());
+}
+
+#[tokio::test]
+async fn night_check_reports_missing_files_and_keeps_the_report() {
+    let dir = project(vec![]);
+    let app = app(&dir).await;
+    let (st, body) = call(&app, "GET", "/api/v1/channels/main/night", None, None).await;
+    assert_eq!((st, body.as_str()), (StatusCode::OK, "null"));
+    let (st, body) = call(&app, "POST", "/api/v1/channels/main/night", None, None).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["files"], 1, "{body}");
+    assert_eq!(v["missing"][0]["media"], "a", "{body}");
+    let (_, body) = call(&app, "GET", "/api/v1/channels/main/night", None, None).await;
+    let saved: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(saved["missing"], v["missing"]);
+    assert!(std::fs::read_dir(dir.path().join("channels/main/reports")).unwrap().count() == 1);
+}
+
+#[tokio::test]
+async fn approvals_keep_operator_changes_until_a_producer_decides() {
+    let dir = project(vec![
+        ApiToken { name: "editor".into(), token: "e-token".into(), role: Role::Operator },
+        ApiToken { name: "producer".into(), token: "p-token".into(), role: Role::Admin },
+    ]);
+    {
+        let mut p = Project::load(dir.path()).unwrap();
+        p.channel_mut("main").unwrap().config.approvals = true;
+        p.channel_mut("main").unwrap().save().unwrap();
+    }
+    let app = app(&dir).await;
+    let pl = dir.path().join("channels/main/playlists/news.json");
+    let body = r#"{"id":"news","entries":[{"media":"a"}]}"#;
+    let (st, res) = call(&app, "POST", "/api/v1/channels/main/playlists", Some("e-token"), Some(body)).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{res}");
+    assert!(!pl.exists(), "not applied before approval");
+    // live operation is not held back
+    assert_ne!(call(&app, "POST", "/api/v1/channels/main/skip", Some("e-token"), None).await.0, StatusCode::ACCEPTED);
+    let (_, res) = call(&app, "POST", "/api/v1/channels/main/playlists", Some("e-token"), Some(r#"{"id":"other","entries":[]}"#)).await;
+    let other: serde_json::Value = serde_json::from_str(&res).unwrap();
+
+    let (_, res) = call(&app, "GET", "/api/v1/channels/main/proposals", Some("p-token"), None).await;
+    let v: serde_json::Value = serde_json::from_str(&res).unwrap();
+    assert_eq!(v.as_array().unwrap().len(), 2, "{res}");
+    let first = v.as_array().unwrap().iter().find(|p| p["id"] != other["proposal"]).unwrap();
+    assert_eq!((first["who"].as_str(), first["status"].as_str()), (Some("editor"), Some("pending")));
+    let id = first["id"].as_i64().unwrap();
+    // an editor cannot approve
+    assert_eq!(call(&app, "POST", &format!("/api/v1/channels/main/proposals/{id}/approve"), Some("e-token"), None).await.0, StatusCode::FORBIDDEN);
+    let (st, res) = call(&app, "POST", &format!("/api/v1/channels/main/proposals/{id}/approve"), Some("p-token"), Some("{}")).await;
+    assert_eq!(st, StatusCode::OK, "{res}");
+    assert!(pl.exists(), "applied on approval");
+    assert!(res.contains("\"approved\""), "{res}");
+    // decided once
+    assert_eq!(call(&app, "POST", &format!("/api/v1/channels/main/proposals/{id}/approve"), Some("p-token"), None).await.0, StatusCode::NOT_FOUND);
+
+    let oid = other["proposal"].as_i64().unwrap();
+    let (st, _) =
+        call(&app, "POST", &format!("/api/v1/channels/main/proposals/{oid}/reject"), Some("p-token"), Some(r#"{"note":"пустой"}"#)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(!dir.path().join("channels/main/playlists/other.json").exists());
+
+    let (_, res) = call(&app, "GET", "/api/v1/channels/main/journal", Some("p-token"), None).await;
+    assert!(res.contains("одобрено") && res.contains("Отклонено: Новый плейлист") && res.contains("Предложение: Новый плейлист"), "{res}");
 }

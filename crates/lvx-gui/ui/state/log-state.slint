@@ -2,8 +2,44 @@
 
 import { LogRow } from "air-state.slint";
 
+// One entry of the channel journal (who changed what).
+export struct JournalRow {
+    id: string,
+    at: string,
+    who: string,
+    // action / undo / note
+    kind: string,
+    action: string,
+    detail: string,
+    // the files it touched can be put back
+    can-undo: bool,
+}
+
+// A change waiting for approval (or decided).
+export struct ProposalRow {
+    id: string,
+    at: string,
+    who: string,
+    action: string,
+    // pending / approved / rejected / withdrawn
+    status: string,
+    // who decided, when, with what remark
+    decided: string,
+}
+
+// A finding of the nightly check.
+export struct NightRow {
+    // missing / broken / short / warning / config
+    kind: string,
+    title: string,
+    message: string,
+    // when it first airs in the checked plan ("" = not planned)
+    airs: string,
+}
+
 export global Log {
-    // 0 live events (WebSocket), 1 server log file
+    // 0 live events (WebSocket), 1 server log file, 2 operator journal,
+    // 3 proposals waiting for approval, 4 nightly check (morning report)
     in-out property <int> tab;
     in property <[LogRow]> rows;
     in property <int> total;
@@ -15,6 +51,34 @@ export global Log {
     in-out property <bool> paused;
     in property <int> unseen;
     in property <bool> loading;
+
+    in property <[JournalRow]> journal;
+    in-out property <string> note;
+    callback add-note();
+    // close the shift: the note (may be empty) plus what was done
+    callback hand-over();
+    callback undo(JournalRow);
+    in property <[ProposalRow]> proposals;
+    in property <int> pending;
+    callback approve(ProposalRow);
+    callback reject(ProposalRow);
+    callback withdraw(ProposalRow);
+    // the channel's "approvals" switch (shown to admins only)
+    in-out property <bool> approvals;
+    in property <bool> can-set-approvals;
+    callback set-approvals(bool);
+
+    // morning report: when it was made ("" = never), its one-line verdict,
+    // the findings; the channel's schedule of the check (admins set it)
+    in property <string> night-at;
+    in property <string> night-summary;
+    in property <bool> night-ok;
+    in property <[NightRow]> night;
+    in-out property <bool> night-enabled;
+    in-out property <string> night-time;
+    in property <bool> can-set-night;
+    callback night-check();
+    callback set-night();
 
     callback refresh-list();
     callback pause(bool);

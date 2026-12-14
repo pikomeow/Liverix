@@ -38,6 +38,18 @@ export struct FolderRow {
     count: int,
 }
 
+// A timecode event of the edited clip (src/bridge/cues.rs).
+export struct CueRow {
+    at: string,
+    // index in the sheet's list of kinds
+    kind: int,
+    value: string,
+    note: string,
+    // a cue with several actions, kept as it is: its description
+    fixed: string,
+    error: string,
+}
+
 export struct MediaEdit {
     id: string,
     path: string,
@@ -111,6 +123,11 @@ export global Lib {
     in property <[string]> e-subs-options;
     in-out property <int> e-subs;
     // a live stream: its backup addresses, separated by spaces
+    in property <[CueRow]> e-cues;
+    callback cue-add();
+    callback cue-remove(int);
+    // field: at / kind / value / note
+    callback cue-set(int, string, string);
     in property <bool> e-stream;
     in-out property <string> e-backups;
 

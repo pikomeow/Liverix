@@ -46,6 +46,7 @@ impl Engine {
         let backup: crate::backup::Shared = Arc::new(RwLock::new(project.app.backup.clone()));
         crate::backup::spawn(project.root.clone(), backup.clone());
         let channels = Arc::new(RwLock::new(channels));
+        crate::night::spawn(channels.clone());
         let retention: crate::storage::Shared = Arc::new(RwLock::new(project.app.retention.clone()));
         {
             let (root, app, backup, channels) = (project.root.clone(), project.app.clone(), backup.clone(), channels.clone());

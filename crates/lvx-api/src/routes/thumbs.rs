@@ -76,12 +76,16 @@ pub async fn thumb(
     tokio::fs::create_dir_all(&dir).await.map_err(internal)?;
     let tmp = dir.join(format!("{key}-{mtime}-{w}.tmp.jpg"));
     let ffmpeg = &s.engine.app.ffmpeg.ffmpeg;
-    let mut ok = grab(ffmpeg, &src, &tmp, seek_ms(&item), w).await;
-    if !ok && seek_ms(&item) > 0 {
+    let got = async |at| {
+        // FFmpeg 9 exits cleanly after a seek past the end without a frame
+        let ok = grab(ffmpeg, &src, &tmp, at, w).await;
+        if ok { tokio::fs::read(&tmp).await.ok().filter(|b| !b.is_empty()) } else { None }
+    };
+    let mut bytes = got(seek_ms(&item)).await;
+    if bytes.is_none() && seek_ms(&item) > 0 {
         // short or oddly indexed files: fall back to the first frame
-        ok = grab(ffmpeg, &src, &tmp, 0, w).await;
+        bytes = got(0).await;
     }
-    let bytes = if ok { tokio::fs::read(&tmp).await.ok().filter(|b| !b.is_empty()) } else { None };
     let Some(bytes) = bytes else {
         let _ = tokio::fs::remove_file(&tmp).await;
         return Err(ApiError::not_found("could not extract a frame"));

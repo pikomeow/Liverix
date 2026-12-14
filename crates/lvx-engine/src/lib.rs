@@ -29,6 +29,7 @@ pub mod ffmpeg_tool;
 pub mod google_fonts;
 pub mod jobs;
 pub mod library;
+pub mod night;
 pub mod notify;
 pub mod persist;
 pub mod stats;

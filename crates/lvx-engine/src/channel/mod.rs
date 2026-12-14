@@ -114,6 +114,12 @@ impl ChannelHandle {
         self.rundown.borrow().clone()
     }
 
+    /// Announce an event of the channel from outside its actor (reports,
+    /// background checks).
+    pub fn publish(&self, level: events::Level, kind: events::EventKind) {
+        let _ = self.events.send(Event { channel: self.shared.id.clone(), at: chrono::Local::now().naive_local(), level, kind });
+    }
+
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
         self.events.subscribe()
     }

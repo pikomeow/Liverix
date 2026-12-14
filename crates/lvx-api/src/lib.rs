@@ -33,6 +33,11 @@ pub struct AppState {
     /// `GET/PUT /server/settings` are served by the embedding server, which
     /// adds the engine's part through [`routes::server`].
     pub own_server_settings: bool,
+    /// Journal locks, one per channel (see [`routes::journal`]).
+    pub journal: Arc<routes::journal::Locks>,
+    /// The finished router, for requests made on approval (see
+    /// [`routes::proposals`]).
+    pub router: Arc<std::sync::OnceLock<axum::Router>>,
 }
 
 impl AppState {
@@ -40,7 +45,7 @@ impl AppState {
     pub fn new(engine: Arc<Engine>) -> Self {
         let api = Arc::new(engine.app.api.clone());
         let uploads = Arc::new(upload::Uploads::new(&engine.project_root));
-        AppState { engine, api, authority: None, uploads, own_server_settings: false }
+        AppState { engine, api, authority: None, uploads, own_server_settings: false, journal: Default::default(), router: Default::default() }
     }
 
     /// Resolve callers with `authority` instead of the configured tokens.

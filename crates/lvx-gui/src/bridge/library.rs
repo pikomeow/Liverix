@@ -31,6 +31,8 @@ pub struct LibraryState {
     pub folders: Vec<String>,
     /// Display settings section of the edit sheet.
     pub display: super::media_display::DisplayState,
+    /// Timecode events of the edit sheet.
+    pub(super) cues: super::cues::CueState,
 }
 
 pub fn connect(ui: &AppWindow) {
@@ -371,6 +373,7 @@ fn open_edit(c: &mut Ctx, row: i32) {
     g.set_edit_open(true);
     c.lib.edit_id = Some(id);
     super::media_display::load(c, &m);
+    super::cues::load(c, &m);
     super::sponsor::load(c, &m);
 }
 
@@ -423,6 +426,13 @@ fn save_edit(c: &mut Ctx) {
     }
     if let Some(d) = super::media_display::read(c) {
         m.display = d;
+    }
+    match super::cues::read(c) {
+        Ok(cues) => m.cues = cues,
+        Err(e) => {
+            c.toast(e, true);
+            return;
+        }
     }
     g.set_edit_open(false);
     put_media(c, m, "Сохранено");

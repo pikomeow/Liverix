@@ -13,6 +13,7 @@ import { StatusChip, StatusTone } from "../../components/indicators.slint";
 import { Lib } from "../../state/library-state.slint";
 import { DisplaySection } from "display-section.slint";
 import { SponsorList } from "sponsor-list.slint";
+import { CueSection } from "cue-section.slint";
 import { LinearProgress } from "../../components/feedback.slint";
 import { Sb } from "../../state/sponsor-state.slint";
 
@@ -123,6 +124,7 @@ export component MediaEditSheet inherits SideSheet {
         checked <=> Lib.e-enabled;
     }
     DisplaySection { }
+    if !Lib.e-stream: CueSection { }
     if Sb.video-id != "": VerticalLayout {
         spacing: Theme.sp1;
         HorizontalLayout {

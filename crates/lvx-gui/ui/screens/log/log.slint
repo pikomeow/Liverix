@@ -1,5 +1,7 @@
-// Event log: live channel events or the server log file; level filter
-// chips, search, pause of auto-update, clear and export.
+// Event log: live channel events, the server log file or the operators'
+// journal (who changed what, rollback, shift notes), changes waiting for
+// approval or the morning report of the nightly check; level filter chips,
+// search, pause of auto-update, clear and export.
 
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme/tokens.slint";
@@ -14,7 +16,10 @@ import { Badge } from "../../components/indicators.slint";
 import { EmptyState, LinearProgress } from "../../components/feedback.slint";
 import { Page, PageHeader } from "../../shell/page.slint";
 import { Log } from "../../state/log-state.slint";
-import { LogLineView } from "log-row.slint";
+import { LogLineView, JournalLineView, ProposalLineView, NightLineView } from "log-row.slint";
+import { TextField } from "../../components/text-field.slint";
+import { Switch } from "../../components/switch.slint";
+import { Icon } from "../../components/icon.slint";
 
 component LevelChip inherits VerticalLayout {
     in property <string> text;
@@ -40,8 +45,14 @@ export component LogScreen inherits Page {
         PageHeader {
             title: "Журнал событий";
             SegmentedButton {
-                width: 340px;
-                segments: [{ text: "События эфира" }, { text: "Журнал сервера" }];
+                width: 820px;
+                segments: [
+                    { text: "События эфира" },
+                    { text: "Журнал сервера" },
+                    { text: "Действия операторов" },
+                    { text: Log.pending > 0 ? "На одобрении · " + Log.pending : "На одобрении" },
+                    { text: "Ночная проверка" },
+                ];
                 selected <=> Log.tab;
                 changed => {
                     Log.reload();
@@ -49,7 +60,49 @@ export component LogScreen inherits Page {
             }
         }
 
-        HorizontalLayout {
+        if Log.tab == 4: HorizontalLayout {
+            spacing: Theme.sp3;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    size: 24px;
+                    source: Log.night-at == "" ? Icons.schedule : Log.night-ok ? Icons.check-circle : Icons.warning;
+                    tint: Log.night-at == "" ? Theme.color.on-surface-variant : Log.night-ok ? Theme.status.success : Theme.status.warning;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Label {
+                    text: Log.night-at == "" ? "Проверки ещё не было" : Log.night-summary;
+                    type-style: Theme.title-small;
+                    wrap: word-wrap;
+                }
+                Label {
+                    text: Log.night-at == ""
+                        ? "Проверка смотрит все файлы медиатеки и прогоняет план на сутки вперёд: нет ли пропавших и битых файлов, хватает ли длины, где эфир уйдёт на заставку."
+                        : "Отчёт от " + Log.night-at + " · план на 24 часа вперёд";
+                    type-style: Theme.body-small;
+                    color: Theme.color.on-surface-variant;
+                    wrap: word-wrap;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Проверить сейчас";
+                    has-icon: true;
+                    icon: Icons.science;
+                    variant: ButtonVariant.tonal;
+                    enabled: !Log.loading;
+                    clicked => {
+                        Log.night-check();
+                    }
+                }
+            }
+        }
+
+        if Log.tab < 4: HorizontalLayout {
             spacing: Theme.sp2;
             SearchField {
                 horizontal-stretch: 1;
@@ -61,17 +114,17 @@ export component LogScreen inherits Page {
                     Log.refresh-list();
                 }
             }
-            LevelChip {
+            if Log.tab < 2: LevelChip {
                 text: "Информация";
                 icon: Icons.info;
                 selected <=> Log.show-info;
             }
-            LevelChip {
+            if Log.tab < 2: LevelChip {
                 text: "Предупреждения";
                 icon: Icons.warning;
                 selected <=> Log.show-warning;
             }
-            LevelChip {
+            if Log.tab < 2: LevelChip {
                 text: "Критичные";
                 icon: Icons.error;
                 selected <=> Log.show-critical;
@@ -100,11 +153,11 @@ export component LogScreen inherits Page {
                     }
                 }
             }
-            if Log.tab == 1: VerticalLayout {
+            if Log.tab >= 1 && Log.tab < 4: VerticalLayout {
                 alignment: center;
                 IconButton {
                     icon: Icons.refresh;
-                    tooltip: "Перечитать файл журнала";
+                    tooltip: "Перечитать журнал";
                     clicked => {
                         Log.reload();
                     }
@@ -115,7 +168,7 @@ export component LogScreen inherits Page {
                 IconButton {
                     icon: Icons.download;
                     tooltip: "Сохранить показанные строки в файл";
-                    enabled: Log.rows.length > 0;
+                    enabled: Log.tab >= 3 ? false : Log.tab == 2 ? Log.journal.length > 0 : Log.rows.length > 0;
                     clicked => {
                         Log.export();
                     }
@@ -142,14 +195,49 @@ export component LogScreen inherits Page {
             border-color: Theme.color.outline-variant;
             clip: true;
 
-            if Log.rows.length == 0 && !Log.loading: EmptyState {
+            if Log.tab == 4 && Log.night.length == 0 && !Log.loading: EmptyState {
+                icon: Log.night-at == "" ? Icons.schedule : Icons.check-circle;
+                title: Log.night-at == "" ? "Отчёта пока нет" : "Замечаний нет";
+                text: Log.night-at == ""
+                    ? "Включите проверку каждую ночь или запустите её сейчас: к утру здесь будет отчёт."
+                    : "Все файлы на месте и читаются, план на сутки собирается без пропусков.";
+            }
+            if Log.tab == 4 && Log.night.length > 0: ListView {
+                for r[i] in Log.night: NightLineView {
+                    item: r;
+                    odd: mod(i, 2) == 1;
+                }
+            }
+            if Log.tab == 3 && Log.proposals.length == 0 && !Log.loading: EmptyState {
+                icon: Icons.check-circle;
+                title: "Предложений нет";
+                text: "Когда в канале включено одобрение, правки операторов (редакторов) ждут здесь решения продюсера: расписание, правила, графика, плейлисты, медиатека.";
+            }
+            if Log.tab == 3 && Log.proposals.length > 0: ListView {
+                for r[i] in Log.proposals: ProposalLineView {
+                    item: r;
+                    odd: mod(i, 2) == 1;
+                }
+            }
+            if Log.tab < 2 && Log.rows.length == 0 && !Log.loading: EmptyState {
                 icon: Icons.receipt-long;
                 title: Log.total == 0 ? "Событий пока нет" : "Ничего не найдено";
                 text: Log.total == 0
                     ? (Log.tab == 0 ? "События канала появятся здесь в реальном времени." : "Файл журнала сервера пуст или недоступен.")
                     : "Измените поиск или включите другие уровни.";
             }
-            if Log.rows.length > 0: ListView {
+            if Log.tab == 2 && Log.journal.length == 0 && !Log.loading: EmptyState {
+                icon: Icons.history;
+                title: Log.total == 0 ? "Изменений пока нет" : "Ничего не найдено";
+                text: Log.total == 0 ? "Здесь появятся изменения канала: кто, когда и что поменял, с откатом. Заметки смены тоже здесь." : "Измените поиск.";
+            }
+            if Log.tab == 2 && Log.journal.length > 0: ListView {
+                for r[i] in Log.journal: JournalLineView {
+                    item: r;
+                    odd: mod(i, 2) == 1;
+                }
+            }
+            if Log.tab < 2 && Log.rows.length > 0: ListView {
                 for r[i] in Log.rows: LogLineView {
                     item: r;
                     odd: mod(i, 2) == 1;
@@ -162,7 +250,99 @@ export component LogScreen inherits Page {
             }
         }
 
-        Label {
+        if Log.tab == 4 && Log.can-set-night: HorizontalLayout {
+            spacing: Theme.sp3;
+            VerticalLayout {
+                alignment: center;
+                Switch {
+                    text: "Проверять каждую ночь в";
+                    checked <=> Log.night-enabled;
+                    toggled => {
+                        Log.set-night();
+                    }
+                }
+            }
+            TextField {
+                width: 96px;
+                placeholder: "04:30";
+                text <=> Log.night-time;
+                enabled: Log.night-enabled;
+                accepted => {
+                    Log.set-night();
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Label {
+                    text: "отчёт к утру: событие в журнале, отчёты за 30 дней в папке канала reports/";
+                    type-style: Theme.body-small;
+                    color: Theme.color.on-surface-variant;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if Log.tab == 3 && Log.can-set-approvals: Switch {
+            text: "Правки операторов ждут одобрения администратора (продюсера)";
+            checked <=> Log.approvals;
+            toggled(on) => {
+                Log.set-approvals(on);
+            }
+        }
+
+        if Log.tab == 3: TextField {
+            label: "Комментарий к решению";
+            placeholder: "Причина отказа или замечание: попадёт в журнал и автору";
+            text <=> Log.note;
+        }
+
+        if Log.tab == 2: HorizontalLayout {
+            spacing: Theme.sp2;
+            TextField {
+                horizontal-stretch: 1;
+                label: "Заметка для следующей смены";
+                placeholder: "Что важно знать: замены в эфире, проблемы, договорённости";
+                text <=> Log.note;
+                accepted => {
+                    Log.add-note();
+                }
+            }
+            VerticalLayout {
+                alignment: end;
+                Button {
+                    text: "Добавить заметку";
+                    has-icon: true;
+                    icon: Icons.edit;
+                    variant: ButtonVariant.tonal;
+                    enabled: Log.note != "";
+                    clicked => {
+                        Log.add-note();
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: end;
+                Button {
+                    text: "Сдать смену";
+                    has-icon: true;
+                    icon: Icons.group;
+                    variant: ButtonVariant.outlined;
+                    clicked => {
+                        Log.hand-over();
+                    }
+                }
+            }
+        }
+
+        if Log.tab == 2: Label {
+            text: "Показано " + Log.journal.length + " из " + Log.total + " · новые сверху · откат возвращает файлы канала как было до выбранного изменения, сам откат тоже можно отменить · хранится 60 дней";
+            type-style: Theme.body-small;
+            color: Theme.color.on-surface-variant;
+            wrap: word-wrap;
+        }
+
+        if Log.tab < 2: Label {
             text: "Показано " + Log.rows.length + " из " + Log.total + (Log.tab == 0 ? " · новые сверху, хранится 1000 последних событий" : " · последние 1000 строк файла");
             type-style: Theme.body-small;
             color: Theme.color.on-surface-variant;
