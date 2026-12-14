@@ -237,6 +237,10 @@ pub struct MediaItem {
     /// The page the video was downloaded from (site, video id, SponsorBlock).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web: Option<WebSource>,
+    /// Timecode events inside the clip: a title at 12:30, an ad break at
+    /// 40:00 (the clip continues from there after the break).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cues: Vec<crate::automation::Cue>,
 }
 
 fn one() -> f64 {
@@ -273,6 +277,7 @@ impl MediaItem {
             audio_track: None,
             subtitles: vec![],
             subtitle: None,
+            cues: vec![],
             backup_urls: vec![],
             web: None,
         }

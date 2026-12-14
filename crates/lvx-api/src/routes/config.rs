@@ -11,6 +11,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
+use lvx_core::automation::Automation;
 use lvx_core::config::{ChannelConfig, Role};
 use lvx_core::graphics::GraphicsConfig;
 use lvx_core::project::ChannelData;
@@ -106,6 +107,9 @@ fn rules_tag(d: &ChannelData) -> String {
 fn graphics_tag(d: &ChannelData) -> String {
     etag(&d.graphics)
 }
+fn automation_tag(d: &ChannelData) -> String {
+    etag(&d.automation)
+}
 fn config_tag(d: &ChannelData) -> String {
     etag(&d.config)
 }
@@ -163,6 +167,23 @@ pub async fn put_graphics(
     .await
     .map_err(|e| ApiError::bad_request(e.to_string()))?;
     update(&s, &id, &headers, graphics_tag, move |d| d.graphics = v).await
+}
+
+/// Macros, scenarios, action schedule, premieres, sound protection.
+pub async fn get_automation(State(s): State<AppState>, c: Caller, Path(id): Path<String>) -> ApiResult<Response> {
+    c.require(Role::Viewer)?;
+    Ok(tagged::<Automation>(channel(&s, &id)?.read(|d| d.automation.clone())))
+}
+
+pub async fn put_automation(
+    State(s): State<AppState>,
+    c: Caller,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(v): Json<Automation>,
+) -> ApiResult<Response> {
+    c.require(Role::Operator)?;
+    update(&s, &id, &headers, automation_tag, move |d| d.automation = v).await
 }
 
 /// Channel settings may contain stream keys: admin only.

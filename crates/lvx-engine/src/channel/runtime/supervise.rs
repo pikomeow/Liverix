@@ -38,6 +38,7 @@ impl Runtime {
         } else {
             self.idle_replan();
         }
+        self.automation_tick().await;
         self.update_graphics_state();
         self.publish_status();
         self.epg_tick();

@@ -260,7 +260,7 @@ fn filter_graph(j: &EncodeJob) -> String {
         if alabels.is_empty() { "anull[aout]".to_string() } else { format!("asplit={}[aout]{alabels}", alabels.matches('[').count() + 1) };
     if let Some(m) = j.monitor {
         parts.push(format!(
-            "[amon]ebur128=framelog=info,silencedetect=n={:.1}dB:d={},anullsink",
+            "[amon]ebur128=framelog=info:peak=true,silencedetect=n={:.1}dB:d={},anullsink",
             m.silence_db.clamp(-120.0, 0.0),
             secs_arg(m.silence_secs)
         ));
@@ -618,7 +618,7 @@ mod tests {
         assert!(s.contains("split=3[venc][vprev][vmon]"), "{s}");
         assert!(s.contains("[vmon]fps=2,scale=160:-2,blackframe=amount=98:threshold=32,freezedetect=n=-60dB:d=10.0,nullsink"), "{s}");
         assert!(s.contains("asplit=2[aout][amon]"), "{s}");
-        assert!(s.contains("[amon]ebur128=framelog=info,silencedetect=n=-50.0dB:d=5.0,anullsink"), "{s}");
+        assert!(s.contains("[amon]ebur128=framelog=info:peak=true,silencedetect=n=-50.0dB:d=5.0,anullsink"), "{s}");
         assert_eq!(monitor_loglevel("repeat+debug"), "level+debug");
         assert_eq!(monitor_loglevel("error"), "level+info");
     }

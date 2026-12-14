@@ -56,6 +56,11 @@ pub enum Command {
     SwitchSchedule { schedule: Option<String> },
     /// Configuration / data changed: reload and replan.
     Reload,
+    /// Run a macro of `automation.json` (control panel, hotkey, MIDI,
+    /// Stream Deck).
+    RunMacro { id: String },
+    /// Run a chain of actions (a scenario test, a cue preview).
+    RunActions { actions: Vec<lvx_core::automation::Action>, source: String },
     /// Stop broadcasting and end the actor (channel deleted or renamed).
     /// Not accepted from API clients.
     Shutdown,

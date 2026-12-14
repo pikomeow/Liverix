@@ -72,6 +72,8 @@ pub fn router(state: AppState) -> Router {
         .route("/start", post(control::start))
         .route("/stop", post(control::stop))
         .route("/skip", post(control::skip))
+        .route("/automation", get(config::get_automation).put(config::put_automation))
+        .route("/macros/{macro}/run", post(control::run_macro))
         .route("/media", get(library::list).post(library::add))
         .route("/media/import", post(library::import))
         .route("/media/check", post(library::check))

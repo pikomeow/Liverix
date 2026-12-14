@@ -8,6 +8,7 @@
 //!                      schedule.toml
 //!                      rules.toml
 //!                      graphics.toml
+//!                      automation.json
 //!                      state/      (runtime, not edited by hand)
 //!                      asrun/      (as-run logs, JSONL per day)
 //! ```
@@ -22,6 +23,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config::{AppConfig, ChannelConfig};
 use crate::error::{CoreError, Result};
+use crate::automation::Automation;
 use crate::graphics::GraphicsConfig;
 use crate::media::Library;
 use crate::playlist::Playlist;
@@ -51,6 +53,8 @@ pub struct ChannelData {
     pub schedules: ScheduleSet,
     pub rules: RuleSet,
     pub graphics: GraphicsConfig,
+    /// Macros, scenarios, action schedule, premieres (`automation.json`).
+    pub automation: Automation,
 }
 
 impl ChannelData {
@@ -63,6 +67,7 @@ impl ChannelData {
             schedules: ScheduleSet::default(),
             rules: RuleSet::default(),
             graphics: GraphicsConfig::default(),
+            automation: Automation::default(),
         }
     }
 
@@ -112,6 +117,7 @@ impl ChannelData {
             schedules: files::read_toml_or_default(&dir.join("schedule.toml"))?,
             rules: files::read_toml_or_default(&dir.join("rules.toml"))?,
             graphics: files::read_toml_or_default(&dir.join("graphics.toml"))?,
+            automation: files::read_json_or_default(&dir.join("automation.json"))?,
         })
     }
 
@@ -122,7 +128,17 @@ impl ChannelData {
         self.save_playlists()?;
         files::write_toml(&self.dir.join("schedule.toml"), &self.schedules)?;
         files::write_toml(&self.dir.join("rules.toml"), &self.rules)?;
-        files::write_toml(&self.dir.join("graphics.toml"), &self.graphics)
+        files::write_toml(&self.dir.join("graphics.toml"), &self.graphics)?;
+        self.save_automation()
+    }
+
+    pub fn save_automation(&self) -> Result<()> {
+        let path = self.dir.join("automation.json");
+        // no file for a channel without automation
+        if self.automation == Automation::default() && !path.exists() {
+            return Ok(());
+        }
+        files::write_json(&path, &self.automation)
     }
 
     pub fn save_library(&self) -> Result<()> {

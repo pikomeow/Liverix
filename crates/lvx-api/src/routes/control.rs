@@ -45,6 +45,12 @@ pub async fn skip(State(s): State<AppState>, c: Caller, Path(id): Path<String>) 
     run(&s, &c, &id, Command::Skip).await
 }
 
+/// `POST /channels/{id}/macros/{macro}/run`: one button of the control
+/// panel (also for a Stream Deck "web request" key).
+pub async fn run_macro(State(s): State<AppState>, c: Caller, Path((id, m)): Path<(String, String)>) -> ApiResult<Reply> {
+    run(&s, &c, &id, Command::RunMacro { id: m }).await
+}
+
 #[derive(Deserialize)]
 pub struct VarBody {
     pub value: Option<String>,

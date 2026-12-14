@@ -160,7 +160,7 @@ fn due_ahead(seen: &mut Seen, rule: &TelegramRule, st: &ChannelStatus) -> bool {
     seen.announced.insert((rule.id.clone(), p.start.and_utc().timestamp()))
 }
 
-fn message_vars(shared: &ChannelShared, st: &ChannelStatus, ev: Option<&Event>) -> HashMap<String, String> {
+pub(crate) fn message_vars(shared: &ChannelShared, st: &ChannelStatus, ev: Option<&Event>) -> HashMap<String, String> {
     let data = shared.data.read().unwrap_or_else(|e| e.into_inner());
     // the item that just started is on air even if the status lags behind
     let started = ev.and_then(|e| match &e.kind {

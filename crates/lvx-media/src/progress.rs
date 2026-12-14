@@ -42,6 +42,10 @@ pub struct SignalLevels {
     pub frozen: bool,
     /// Seconds of continuous black picture (0 = not black).
     pub black_secs: f64,
+    /// True peak of the last audio frame, dBFS (the loudest channel).
+    pub peak_dbfs: Option<f64>,
+    /// Frames at or above 0 dBTP since the encoder started (overload).
+    pub clipped_frames: u64,
 }
 
 /// Black frames arrive twice a second; a longer gap ends the black.
@@ -136,6 +140,16 @@ impl ProgressParser {
             s.momentary_lufs = value("M:");
             s.short_lufs = value("S:");
             s.integrated_lufs = value("I:");
+            // "FTPK: -8.5 -9.1 dBFS": one value per channel
+            if let Some(rest) = msg.split_once("FTPK:").map(|(_, r)| r) {
+                let peak = rest.split_whitespace().take_while(|t| *t != "dBFS").filter_map(|t| t.parse::<f64>().ok()).fold(None, |m: Option<f64>, v| Some(m.map_or(v, |m| m.max(v))));
+                if let Some(p) = peak {
+                    s.peak_dbfs = Some(p.max(-99.0));
+                    if p >= 0.0 {
+                        s.clipped_frames += 1;
+                    }
+                }
+            }
         } else {
             return false;
         }
@@ -184,6 +198,16 @@ impl ProgressParser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn true_peak_and_clipping() {
+        let mut p = ProgressParser::default();
+        p.feed_signal("[Parsed_ebur128_0 @ 0] t: 0.9   TARGET:-23 LUFS    M: -12.2 S:-120.7     I: -12.2 LUFS       LRA:   0.0 LU  FTPK:  -8.5  -3.0 dBFS  TPK:  -3.0  -3.0 dBFS");
+        assert_eq!(p.cur.signal.peak_dbfs, Some(-3.0));
+        assert_eq!(p.cur.signal.clipped_frames, 0);
+        p.feed_signal("[Parsed_ebur128_0 @ 0] t: 1.0   TARGET:-23 LUFS    M: -1.0 S:-1.0     I: -5.0 LUFS       LRA:   0.0 LU  FTPK:  0.4  -1.0 dBFS  TPK:  0.4  -1.0 dBFS");
+        assert_eq!(p.cur.signal.clipped_frames, 1);
+    }
 
     #[test]
     fn parses_block() {

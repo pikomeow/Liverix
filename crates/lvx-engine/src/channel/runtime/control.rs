@@ -19,7 +19,7 @@ impl Runtime {
         self.publish_status();
     }
 
-    async fn execute(&mut self, cmd: Command) -> Reply {
+    pub(super) async fn execute(&mut self, cmd: Command) -> Reply {
         match cmd {
             Command::Start => self.start(false).await.map(|_| "started".into()),
             Command::RestartEncoder => {
@@ -206,6 +206,12 @@ impl Runtime {
                 Ok("schedule switched".into())
             }
             Command::Reload => self.reload().await,
+            Command::RunMacro { id } => self.run_macro(&id),
+            Command::RunActions { actions, source } => {
+                let n = actions.len();
+                self.push_chain(source, actions);
+                Ok(format!("{n} actions"))
+            }
             Command::Shutdown => {
                 self.stop().await;
                 Ok("shut down".into())

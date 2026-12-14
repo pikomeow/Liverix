@@ -16,6 +16,62 @@ pub(super) fn check(ch: &ChannelData, r: &mut Report) {
     schedules(ch, r);
     rules(ch, r);
     graphics(ch, r);
+    automation(ch, r);
+}
+
+/// Unknown media, elements, ad breaks or macros make an action fail when it
+/// runs: warnings (the action is skipped, the chain goes on).
+fn automation(ch: &ChannelData, r: &mut Report) {
+    use crate::automation::Action;
+    let a = &ch.automation;
+    let element = |id: &str| ch.graphics.elements.iter().any(|e| e.id == id);
+    let mut check = |loc: &str, act: &Action| {
+        let problem = match act {
+            Action::PlayNow { media } | Action::Queue { media } if !ch.library.contains(media) => Some(format!("unknown media '{media}'")),
+            Action::AdBreak { ad_break, .. } if ch.rules.ad_break(ad_break).is_none() => Some(format!("unknown ad break '{ad_break}'")),
+            Action::ShowGraphic { element: e } | Action::HideGraphic { element: e } | Action::AutoGraphic { element: e } | Action::SetImage { element: e, .. }
+                if !element(e) =>
+            {
+                Some(format!("unknown graphics element '{e}'"))
+            }
+            Action::SwitchSchedule { schedule: Some(s) } if ch.schedules.get(s).is_none() => Some(format!("unknown schedule '{s}'")),
+            Action::RunMacro { id } if a.macro_(id).is_none() => Some(format!("unknown macro '{id}'")),
+            _ => None,
+        };
+        if let Some(p) = problem {
+            r.warn(format!("automation/{loc}"), p);
+        }
+    };
+    for (loc, act) in a.references() {
+        check(&loc, act);
+    }
+    for m in &ch.library.items {
+        for c in &m.cues {
+            for act in &c.actions {
+                check(&format!("cues/{}", m.id), act);
+            }
+            if let Some(b) = &c.ad_break {
+                check(&format!("cues/{}", m.id), &Action::AdBreak { ad_break: b.clone(), now: true });
+            }
+        }
+    }
+    let mut ids = HashSet::new();
+    for m in &a.macros {
+        if !ids.insert(m.id.as_str()) {
+            r.error("automation", format!("duplicate macro id '{}'", m.id));
+        }
+    }
+    for p in &a.premieres {
+        if !p.media.is_empty() && !ch.library.contains(&p.media) {
+            r.warn(format!("automation/premiere/{}", p.id), format!("unknown media '{}'", p.media));
+        }
+        if !p.countdown_element.is_empty() && !element(&p.countdown_element) {
+            r.warn(format!("automation/premiere/{}", p.id), format!("unknown graphics element '{}'", p.countdown_element));
+        }
+    }
+    if !a.audio_guard.fallback.is_empty() && !ch.library.contains(&a.audio_guard.fallback) {
+        r.warn("automation/audio", format!("unknown media '{}'", a.audio_guard.fallback));
+    }
 }
 
 fn library(ch: &ChannelData, r: &mut Report) {

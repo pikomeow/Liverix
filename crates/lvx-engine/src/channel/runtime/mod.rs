@@ -6,6 +6,7 @@
 //! * [`publish`] — status snapshots, events, notifications, state file
 //! * [`program`] — the programme on air for countdowns and progress bars
 
+mod automation;
 mod backup;
 mod control;
 mod graphics;
@@ -97,6 +98,8 @@ pub struct Runtime {
     backup: backup::Backup,
     /// Readings for stats elements (see `sample_stats`).
     live: live::Live,
+    /// Macros, scenarios, timers, premieres, cues (`automation.json`).
+    auto: automation::AutoState,
 }
 
 impl Runtime {
@@ -151,6 +154,7 @@ impl Runtime {
             epg_due: None,
             idle_replan_at: None,
             live: Default::default(),
+            auto: Default::default(),
             subs: None,
             signal: signal::SignalWatch::default(),
             backup: Default::default(),
@@ -160,6 +164,7 @@ impl Runtime {
     /// Actor main loop.
     pub async fn run(mut self) {
         self.sync_graphics_config();
+        self.auto.subscribe(&self.events);
         self.boot().await;
         let mut tick = tokio::time::interval(Duration::from_millis(500));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
