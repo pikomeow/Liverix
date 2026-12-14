@@ -52,6 +52,12 @@ slint-build = "1.18.1"
 [features]
 # Headless PNG snapshots of the UI for visual review (`cargo run -p lvx-gui --example snapshot --features snapshot`).
 snapshot = []
+# Fast development builds: the UI is not compiled into ~70 MB of Rust but
+# loaded from ui/*.slint by the Slint interpreter at start (and reloaded when
+# a .slint file is saved). A rebuild after a change in Rust or .slint takes
+# seconds instead of minutes. Never for releases: `cargo dist` leaves it off.
+#   cargo run -p lvx-gui --features dev-ui
+dev-ui = ["slint/live-preview"]
 
 [[example]]
 name = "snapshot"

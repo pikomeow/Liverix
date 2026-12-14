@@ -133,3 +133,12 @@ actionlint
 Сборка установщика: `cargo dist`. Для локальной сборки setup и portable задайте `RELEASE_TARGET` равным Rust host target и выполните `python .github/scripts/release.py build`. Для дополнительной упаковки перенесите полученные файлы из `target/release-assets` в `target/build-input`, задайте `PACKAGE_FORMAT` и выполните `python .github/scripts/package.py`. Каталог `target/release-assets` перед каждым запуском должен отсутствовать или быть пустым; не задавайте `CARGO_BUILD_TARGET` и `CARGO_TARGET_DIR`. Для проверки настоящих Linux-пакетов на небольшом ELF-файле вместо GUI: `LVX_PACKAGE_INTEGRATION=1 python3 .github/scripts/test_package_integration.py -v` (нужны gcc, dpkg-dev, rpm, cpio, patchelf, file, desktop-file-utils и системные библиотеки). GitHub-hosted runners начинают с чистого checkout.
 
 Источники параметров CI: [список runners GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [Rust cache](https://github.com/Swatinem/rust-cache), [Cargo audit](https://github.com/rustsec/rustsec/tree/main/cargo-audit).
+
+## Быстрая сборка при разработке
+
+Интерфейс на Slint превращается примерно в 70 МБ Rust-кода, и компилятор обрабатывает его одним потоком: обычная отладочная сборка `lvx-gui` после любой правки занимает около 9 минут. Для разработки есть функция `dev-ui`: интерфейс не компилируется, а загружается из `crates/lvx-gui/ui/*.slint` интерпретатором Slint при запуске, и запущенное приложение подхватывает сохранённые .slint-файлы на лету. Пересборка после правки занимает 15–20 секунд.
+
+- `cargo dev` — запустить Liverix (`cargo run -p liverix --features dev-ui`);
+- `cargo snap <папка> [раздел] [ШxВ] [масштаб]` — PNG-снимки интерфейса.
+
+Выпуски (`cargo dist`) и CI собирают интерфейс как обычно, без интерпретатора.

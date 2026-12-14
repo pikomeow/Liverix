@@ -39,3 +39,5 @@ tempfile = "3.27.0"
 [features]
 default = ["gui"]
 gui = ["dep:lvx-gui", "dep:dirs", "dep:rfd"]
+# the UI through the Slint interpreter: rebuilds in seconds (see lvx-gui)
+dev-ui = ["gui", "lvx-gui/dev-ui"]
