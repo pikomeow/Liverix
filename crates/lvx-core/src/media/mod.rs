@@ -76,6 +76,20 @@ pub struct ProbeInfo {
     /// When probing failed, the error text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The only picture is embedded cover art (a music file).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cover: bool,
+    /// Tags of the file that graphics can show: `artist`, `title`,
+    /// `album`, `genre`, `date`, lowercased keys.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub tags: std::collections::BTreeMap<String, String>,
+}
+
+impl ProbeInfo {
+    /// Sound without a picture of its own: radio mode draws one.
+    pub fn is_audio_only(&self) -> bool {
+        self.has_audio && (self.video.is_none() || self.cover)
+    }
 }
 
 /// One audio stream of a file. `index` counts audio streams only

@@ -65,6 +65,63 @@ impl Default for VideoFormat {
     }
 }
 
+/// Radio mode: a picture for items that are only sound (music, podcasts):
+/// a background, the file's cover and a moving visualisation. Artist and
+/// title reach graphics as `{artist}` and `{track}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RadioConfig {
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// Background picture (stretched to fill); the video background colour without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    /// Show the cover embedded in the file.
+    #[serde(default = "yes")]
+    pub cover: bool,
+    #[serde(default)]
+    pub visual: RadioVisual,
+    /// Colour of the visualisation, `#RRGGBB`.
+    #[serde(default = "RadioConfig::brand")]
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum RadioVisual {
+    /// Frequency bars.
+    #[default]
+    Spectrum,
+    /// The waveform.
+    Wave,
+    None,
+}
+
+impl RadioVisual {
+    pub const ALL: [RadioVisual; 3] = [RadioVisual::Spectrum, RadioVisual::Wave, RadioVisual::None];
+    pub fn label(self) -> &'static str {
+        match self {
+            RadioVisual::Spectrum => "Спектр",
+            RadioVisual::Wave => "Волна",
+            RadioVisual::None => "Без визуализации",
+        }
+    }
+}
+
+impl RadioConfig {
+    fn brand() -> String {
+        "#1D9EE4".into()
+    }
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+impl Default for RadioConfig {
+    fn default() -> Self {
+        RadioConfig { enabled: true, background: None, cover: true, visual: RadioVisual::Spectrum, color: Self::brand() }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AudioFormat {
     #[serde(default = "AudioFormat::sr")]
@@ -563,6 +620,8 @@ pub struct ChannelConfig {
     pub video: VideoFormat,
     #[serde(default)]
     pub audio: AudioFormat,
+    #[serde(default, skip_serializing_if = "RadioConfig::is_default")]
+    pub radio: RadioConfig,
     #[serde(default)]
     pub encoder: EncoderConfig,
     #[serde(default)]
@@ -710,6 +769,7 @@ impl ChannelConfig {
             autostart: true,
             video: VideoFormat::default(),
             audio: AudioFormat::default(),
+            radio: RadioConfig::default(),
             encoder: EncoderConfig::default(),
             outputs: vec![],
             record: RecordConfig::default(),

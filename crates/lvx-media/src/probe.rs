@@ -56,6 +56,25 @@ impl Stream {
 struct Format {
     duration: Option<String>,
     format_name: Option<String>,
+    #[serde(default)]
+    tags: HashMap<String, String>,
+}
+
+/// Tags graphics can show, from the container (or, for Ogg/Opus, the audio
+/// stream): lowercased keys, empty values dropped.
+fn music_tags(format: Option<&Format>, audio: Option<&Stream>) -> std::collections::BTreeMap<String, String> {
+    const KEYS: [&str; 6] = ["artist", "title", "album", "genre", "date", "album_artist"];
+    let mut out = std::collections::BTreeMap::new();
+    for tags in [format.map(|f| &f.tags), audio.map(|a| &a.tags)].into_iter().flatten() {
+        for (k, v) in tags {
+            let k = k.to_ascii_lowercase();
+            let v = v.trim();
+            if KEYS.contains(&k.as_str()) && !v.is_empty() {
+                out.entry(k).or_insert_with(|| v.to_string());
+            }
+        }
+    }
+    out
 }
 
 fn rate(s: &Option<String>) -> Option<f64> {
@@ -115,6 +134,8 @@ pub fn parse_probe_json(json: &str) -> std::result::Result<ProbeResult, String> 
         audio_streams,
         subtitle_streams,
         error: None,
+        cover: video.is_some_and(|v| v.flag("attached_pic")),
+        tags: music_tags(out.format.as_ref(), audio),
     };
     if info.video.is_none() && !info.has_audio {
         return Err("no audio or video streams".into());
@@ -182,6 +203,19 @@ mod tests {
         assert!(r.info.has_audio);
         assert_eq!(r.info.audio_streams.len(), 1);
         assert!(r.info.subtitle_streams.is_empty());
+    }
+
+    #[test]
+    fn music_file_has_cover_and_tags() {
+        let j = r#"{"streams":[
+            {"index":0,"codec_type":"audio","codec_name":"mp3","channels":2},
+            {"index":1,"codec_type":"video","codec_name":"mjpeg","width":600,"height":600,"disposition":{"attached_pic":1}}],
+            "format":{"duration":"201.5","format_name":"mp3","tags":{"ARTIST":"Кино","title":"Пачка сигарет","album":" ","genre":"Rock"}}}"#;
+        let r = parse_probe_json(j).unwrap();
+        assert!(r.info.cover && r.info.is_audio_only());
+        assert_eq!(r.info.tags.get("artist").map(String::as_str), Some("Кино"));
+        assert_eq!(r.info.tags.get("title").map(String::as_str), Some("Пачка сигарет"));
+        assert!(!r.info.tags.contains_key("album"), "blank tags are dropped");
     }
 
     #[test]

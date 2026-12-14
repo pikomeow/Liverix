@@ -1,7 +1,7 @@
 //! Encoder settings dialog on the Sources screen: fills the fields from the
 //! channel settings, checks them and saves (the encoder restarts).
 
-use lvx_core::config::{ChannelConfig, RateControl};
+use lvx_core::config::{ChannelConfig, RadioVisual, RateControl};
 use slint::{ComponentHandle, SharedString};
 
 use super::{Ctx, vec_model, with};
@@ -134,6 +134,12 @@ fn open(c: &mut Ctx) {
     g.set_k_duck(a.duck.is_some());
     g.set_k_duck_depth(format!("{}", d.depth_db).into());
     g.set_k_duck_release(d.release_ms.to_string().into());
+    let r = &cfg.radio;
+    g.set_k_radio(r.enabled);
+    g.set_k_radio_visual(RadioVisual::ALL.iter().position(|x| *x == r.visual).unwrap_or(0) as i32);
+    g.set_k_radio_color(r.color.clone().into());
+    g.set_k_radio_cover(r.cover);
+    g.set_k_radio_bg(r.background.clone().unwrap_or_default().into());
     g.set_k_hls_variants(format_variants(&cfg.local_hls.variants).into());
     let s = &cfg.subtitles;
     g.set_k_subs_lang(s.lang.clone().unwrap_or_default().into());
@@ -256,6 +262,20 @@ fn apply(ui: &AppWindow, cfg: &mut ChannelConfig) -> Result<(), String> {
     } else {
         None
     };
+    let r = &mut cfg.radio;
+    r.enabled = g.get_k_radio();
+    r.visual = RadioVisual::ALL.get(g.get_k_radio_visual().max(0) as usize).copied().unwrap_or_default();
+    let color = g.get_k_radio_color().trim().to_string();
+    if !color.is_empty() {
+        let hex = color.trim_start_matches('#');
+        if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err("Цвет визуализации: #RRGGBB".into());
+        }
+        r.color = format!("#{}", hex.to_ascii_uppercase());
+    }
+    r.cover = g.get_k_radio_cover();
+    let bg = g.get_k_radio_bg().trim().to_string();
+    r.background = (!bg.is_empty()).then_some(bg);
     cfg.local_hls.variants = parse_variants(&g.get_k_hls_variants())?;
     let s = &mut cfg.subtitles;
     let lang = g.get_k_subs_lang().trim().to_string();

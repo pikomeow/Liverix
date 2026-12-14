@@ -83,8 +83,24 @@ pub fn build(
         fade_out_ms: fade_out,
         display: m.display.clone(),
         subtitles: if kind == InputKind::File { burn_subs(data, root, m) } else { None },
+        radio: radio_job(data, root, m),
     };
     Ok(decoder_args(&job, &cfg.video, &cfg.audio, loglevel))
+}
+
+/// Radio mode's picture for `m`, when it is only sound and the channel draws one.
+fn radio_job(data: &ChannelData, root: &Path, m: &MediaItem) -> Option<lvx_media::args::radio::RadioJob> {
+    let r = &data.config.radio;
+    if !r.enabled || !m.probe.is_audio_only() {
+        return None;
+    }
+    let background = r.background.as_deref().map(|p| paths::resolve_str(root, p)).filter(|p| Path::new(p).exists());
+    Some(lvx_media::args::radio::RadioJob {
+        cover: r.cover && m.probe.cover,
+        background,
+        visual: r.visual,
+        color: r.color.clone(),
+    })
 }
 
 /// Subtitles to burn into `m`, when the channel burns them in.

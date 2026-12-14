@@ -3,6 +3,7 @@
 use lvx_core::config::{AudioFormat, VideoFormat};
 
 use super::filters::{audio_chain, silence_src, video_chain_with};
+use super::radio::{self, RadioJob};
 use super::subs::{BurnSubs, burn_filters};
 use super::{base_args, fps_str, frame_align_ms, intermediate_codec_args, secs, sv};
 
@@ -36,6 +37,8 @@ pub struct DecodeJob {
     pub display: lvx_core::media::MediaDisplay,
     /// Subtitles burned into the picture.
     pub subtitles: Option<BurnSubs>,
+    /// Radio mode: the item is only sound, draw a picture for it.
+    pub radio: Option<RadioJob>,
 }
 
 /// Build decoder arguments (without the program name).
@@ -61,6 +64,10 @@ pub fn decoder_args(job: &DecodeJob, v: &VideoFormat, a: &AudioFormat, loglevel:
         }
     }
     let audio_from_input = job.has_audio && job.kind != InputKind::Image;
+    let radio = job.radio.as_ref().filter(|_| audio_from_input && job.kind == InputKind::File);
+    if let Some(r) = radio {
+        args.extend(radio::inputs(r, &job.input, v));
+    }
     if !audio_from_input {
         args.extend(sv(&["-f", "lavfi", "-i", &silence_src(a)]));
     }
@@ -72,10 +79,18 @@ pub fn decoder_args(job: &DecodeJob, v: &VideoFormat, a: &AudioFormat, loglevel:
         }
         _ => (None, None),
     };
-    let vf = video_chain_with(v, &job.display, job.fade_in_ms, job.fade_out_ms, dur, extra);
     let af = audio_chain(a, job.volume_db, job.fade_in_ms, job.fade_out_ms, dur);
     let a_in = if audio_from_input { format!("0:a:{}", job.audio_track) } else { "1:a:0".into() };
-    let fc = format!("[0:v:0]{vf}[v];[{a_in}]{af}[a]");
+    let fc = match radio {
+        Some(r) => {
+            let vf = video_chain_with(v, &Default::default(), job.fade_in_ms, job.fade_out_ms, dur, (None, None));
+            format!("{};[rpic]{vf}[v];[ra]{af}[a]", radio::graph(r, &a_in, v))
+        }
+        None => {
+            let vf = video_chain_with(v, &job.display, job.fade_in_ms, job.fade_out_ms, dur, extra);
+            format!("[0:v:0]{vf}[v];[{a_in}]{af}[a]")
+        }
+    };
     args.extend(sv(&["-filter_complex", &fc, "-map", "[v]", "-map", "[a]"]));
     if dur > 0 {
         args.extend(sv(&["-t", &secs(dur)]));
@@ -101,6 +116,7 @@ mod tests {
             fade_out_ms: 0,
             display: Default::default(),
             subtitles: None,
+            radio: None,
         }
     }
 
@@ -143,6 +159,21 @@ mod tests {
         let s = joined(&job(InputKind::File, false));
         assert!(s.contains("-f lavfi -i anullsrc=r=48000:cl=stereo"));
         assert!(s.contains("[1:a:0]"));
+    }
+
+    #[test]
+    fn music_gets_a_radio_picture() {
+        let mut j = job(InputKind::File, true);
+        j.input = "music/a.mp3".into();
+        j.radio = Some(RadioJob { cover: true, background: None, visual: Default::default(), color: "#1D9EE4".into() });
+        let s = joined(&j);
+        assert!(s.contains("-ss 1.500 -i music/a.mp3 -f lavfi -i color=c=0x000000:s=1280x720:r=25 -i music/a.mp3 "), "{s}");
+        assert!(s.contains("[0:a:0]asplit=2[ra][rvis]"), "{s}");
+        assert!(s.contains("[rpic]scale=") && s.contains("[ra]aresample=48000"), "{s}");
+        assert!(!s.contains("[0:v:0]") && !s.contains("anullsrc"), "{s}");
+        // a silent file has nothing to draw
+        j.has_audio = false;
+        assert!(!joined(&j).contains("asplit"));
     }
 
     #[test]

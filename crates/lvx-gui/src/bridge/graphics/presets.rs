@@ -52,6 +52,7 @@ pub const PRESETS: &[Preset] = &[
     p("plate/default", "plate", "Имя и подпись", "person"),
     p("plate/lower-third", "plate", "Нижняя треть", "subtitles"),
     p("plate/badge", "plate", "Бейдж", "branding-watermark"),
+    p("plate/now-playing", "plate", "Сейчас играет (радио)", "music-note"),
     p("rect/empty", "shape", "Пустая фигура", "crop-square"),
     p("rect/default", "shape", "Подложка", "crop-square"),
     p("rect/bar", "shape", "Полоса снизу", "vertical-align-top"),
@@ -128,6 +129,20 @@ pub fn apply(e: &mut Element, variant: &str, frame: (f32, f32)) {
             *fields = vec![PlateField::new("Текст", "Текст", 36.0, "#FFFFFF")];
             *shape = ShapeStyle::default();
             *min_width = 0.0;
+        }
+        (ElementKind::Plate { fields, color, shape, min_width, .. }, "now-playing") => {
+            // beside the cover radio mode draws on the left
+            let mut artist = PlateField::new("Исполнитель", "{artist}", 56.0, "#FFFFFF");
+            artist.style.bold = true;
+            let track = PlateField::new("Название", "{track}", 40.0, "#CBD5E1");
+            *fields = vec![artist, track, PlateField::new("Альбом", "{album}", 28.0, "#94A3B8")];
+            *color = "#00000000".into();
+            *shape = ShapeStyle::default();
+            *min_width = 0.0;
+            pl.anchor = Anchor::CenterLeft;
+            pl.x = (fw * 0.44).round();
+            pl.y = -40.0;
+            e.name = "Сейчас играет".into();
         }
         (ElementKind::Plate { fields, shape, width, .. }, "lower-third") => {
             let mut title = PlateField::new("Заголовок", "{title}", 44.0, "#FFFFFF");

@@ -21,6 +21,10 @@ pub fn build(
         v.insert("category".into(), it.category.clone().unwrap_or_default());
         v.insert("block".into(), it.block_title.clone().unwrap_or_default());
         if let Some(m) = data.library.get(&it.media) {
+            // music tags: {artist}, {track} (the tag's title), {album} …
+            for (k, val) in &m.probe.tags {
+                v.insert(if k == "title" { "track".into() } else { k.clone() }, val.clone());
+            }
             for (k, val) in &m.meta {
                 v.insert(k.clone(), val.clone());
             }

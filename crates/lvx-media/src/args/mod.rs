@@ -19,6 +19,7 @@ pub mod encoder;
 pub mod filters;
 pub mod loops;
 pub mod outputs;
+pub mod radio;
 pub mod record;
 pub mod scene;
 pub mod slate;

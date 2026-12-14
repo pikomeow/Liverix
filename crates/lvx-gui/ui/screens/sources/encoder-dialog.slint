@@ -316,6 +316,39 @@ export component EncoderDialog inherits Dialog {
             }
 
             Section {
+                title: "Радиорежим";
+                Switch {
+                    text: "Рисовать картинку для звуковых файлов (музыка, подкасты)";
+                    checked <=> Src.k-radio;
+                }
+                if Src.k-radio: HorizontalLayout {
+                    spacing: Theme.sp3;
+                    Choice {
+                        label: "Визуализация";
+                        options: ["Спектр", "Волна", "Без визуализации"];
+                        current-index <=> Src.k-radio-visual;
+                    }
+                    Field {
+                        label: "Цвет";
+                        placeholder: "#1D9EE4";
+                        mono: true;
+                        text <=> Src.k-radio-color;
+                    }
+                }
+                if Src.k-radio: Switch {
+                    text: "Показывать обложку из файла";
+                    checked <=> Src.k-radio-cover;
+                }
+                if Src.k-radio: Field {
+                    label: "Фоновая картинка";
+                    placeholder: "media/radio-bg.jpg";
+                    mono: true;
+                    text <=> Src.k-radio-bg;
+                    supporting: "Пусто — цвет фона кадра. Исполнитель, название и альбом из тегов файла доступны графике как {artist}, {track}, {album}.";
+                }
+            }
+
+            Section {
                 title: "Локальная сеть (HLS)";
                 Field {
                     label: "Дополнительные качества";
