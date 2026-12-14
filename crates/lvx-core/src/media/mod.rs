@@ -146,7 +146,18 @@ pub fn lang_matches(file: &str, wanted: &str) -> bool {
     if f == w {
         return true;
     }
-    const PAIRS: &[(&str, &[&str])] = &[
+    let code = |s: &str| LANG_PAIRS.iter().find(|(two, three)| *two == s || three.contains(&s)).map(|(two, _)| *two);
+    code(&f).is_some_and(|a| code(&w) == Some(a))
+}
+
+/// Stream language tag (ISO 639-2, `rus`) for the first language of a
+/// setting (`ru, en` → `rus`); unknown codes as written.
+pub fn lang_tag(langs: &str) -> Option<String> {
+    let l = langs.split(',').map(|l| l.trim().to_ascii_lowercase()).find(|l| !l.is_empty())?;
+    Some(LANG_PAIRS.iter().find(|(two, _)| *two == l).map_or(l, |(_, three)| three[0].to_string()))
+}
+
+const LANG_PAIRS: &[(&str, &[&str])] = &[
         ("ru", &["rus"]),
         ("en", &["eng"]),
         ("uk", &["ukr"]),
@@ -164,9 +175,6 @@ pub fn lang_matches(file: &str, wanted: &str) -> bool {
         ("pl", &["pol"]),
         ("ar", &["ara"]),
     ];
-    let code = |s: &str| PAIRS.iter().find(|(two, three)| *two == s || three.contains(&s)).map(|(two, _)| *two);
-    code(&f).is_some_and(|a| code(&w) == Some(a))
-}
 
 /// Link from a promo to the programme it advertises.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -337,12 +345,27 @@ impl MediaItem {
         {
             return n;
         }
-        if let Some(lang) = preferred_lang.filter(|l| !l.trim().is_empty())
-            && let Some(s) = streams.iter().find(|s| lang_matches(&s.lang, lang))
-        {
-            return s.index;
+        if let Some(n) = preferred_lang.and_then(|l| self.audio_in(l)) {
+            return n;
         }
         streams.iter().find(|s| s.default).map_or(0, |s| s.index)
+    }
+
+    /// The audio stream in `langs`, a comma list tried in order ("ru, en").
+    pub fn audio_in(&self, langs: &str) -> Option<u32> {
+        let streams = &self.probe.audio_streams;
+        langs
+            .split(',')
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .find_map(|l| streams.iter().find(|s| lang_matches(&s.lang, l)))
+            .map(|s| s.index)
+    }
+
+    /// The stream for the output's second audio track: one in `langs` that
+    /// is not already the main one.
+    pub fn second_audio(&self, langs: Option<&str>, main: u32) -> Option<u32> {
+        self.audio_in(langs?).filter(|n| *n != main)
     }
 
     /// Subtitles to air: the chosen ones (if still there), else the first
@@ -425,6 +448,17 @@ mod audio_tests {
         let mut m = MediaItem::new("b", "b.mp4", MediaKind::Program, Dur::secs(1));
         m.audio_track = Some(2);
         assert_eq!(m.audio_index(None), 2);
+    }
+
+    #[test]
+    fn language_lists_and_second_track() {
+        let m = with_tracks(&[("eng", true), ("rus", false), ("deu", false)]);
+        assert_eq!(m.audio_index(Some("fr, de, ru")), 2);
+        assert_eq!(m.second_audio(Some("en"), 1), Some(0));
+        // the second track never repeats the main one
+        assert_eq!(m.second_audio(Some("ru"), 1), None);
+        assert_eq!(m.second_audio(Some("fr"), 0), None);
+        assert_eq!(m.second_audio(None, 0), None);
     }
 }
 

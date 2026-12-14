@@ -2,7 +2,7 @@
 
 use lvx_core::config::{AudioFormat, VideoFormat};
 
-use super::filters::{audio_chain, silence_src, video_chain_with};
+use super::filters::{audio_chain, audio_maps, audio_tail, silence_src, video_chain_with};
 use super::radio::{self, RadioJob};
 use super::subs::{BurnSubs, burn_filters};
 use super::{base_args, fps_str, frame_align_ms, intermediate_codec_args, secs, sv};
@@ -37,6 +37,9 @@ pub struct DecodeJob {
     pub display: lvx_core::media::MediaDisplay,
     /// Subtitles burned into the picture.
     pub subtitles: Option<BurnSubs>,
+    /// Audio stream for the output's second track (`0:a:N`); without one
+    /// the second track repeats the main sound.
+    pub second_track: Option<u32>,
     /// Radio mode: the item is only sound, draw a picture for it.
     pub radio: Option<RadioJob>,
 }
@@ -81,17 +84,24 @@ pub fn decoder_args(job: &DecodeJob, v: &VideoFormat, a: &AudioFormat, loglevel:
     };
     let af = audio_chain(a, job.volume_db, job.fade_in_ms, job.fade_out_ms, dur);
     let a_in = if audio_from_input { format!("0:a:{}", job.audio_track) } else { "1:a:0".into() };
-    let fc = match radio {
+    // the second track: the file's own in that language, or the same sound
+    let second = job.second_track.filter(|_| a.second_lang.is_some() && audio_from_input);
+    let tail = if second.is_some() { "[a]" } else { audio_tail(a) };
+    let mut fc = match radio {
         Some(r) => {
             let vf = video_chain_with(v, &Default::default(), job.fade_in_ms, job.fade_out_ms, dur, (None, None));
-            format!("{};[rpic]{vf}[v];[ra]{af}[a]", radio::graph(r, &a_in, v))
+            format!("{};[rpic]{vf}[v];[ra]{af}{tail}", radio::graph(r, &a_in, v))
         }
         None => {
             let vf = video_chain_with(v, &job.display, job.fade_in_ms, job.fade_out_ms, dur, extra);
-            format!("[0:v:0]{vf}[v];[{a_in}]{af}[a]")
+            format!("[0:v:0]{vf}[v];[{a_in}]{af}{tail}")
         }
     };
-    args.extend(sv(&["-filter_complex", &fc, "-map", "[v]", "-map", "[a]"]));
+    if let Some(n) = second {
+        fc.push_str(&format!(";[0:a:{n}]{af}[a2]"));
+    }
+    args.extend(sv(&["-filter_complex", &fc, "-map", "[v]"]));
+    args.extend(audio_maps(a));
     if dur > 0 {
         args.extend(sv(&["-t", &secs(dur)]));
     }
@@ -116,6 +126,7 @@ mod tests {
             fade_out_ms: 0,
             display: Default::default(),
             subtitles: None,
+            second_track: None,
             radio: None,
         }
     }
@@ -174,6 +185,23 @@ mod tests {
         // a silent file has nothing to draw
         j.has_audio = false;
         assert!(!joined(&j).contains("asplit"));
+    }
+
+    #[test]
+    fn second_language_track() {
+        let a = AudioFormat { second_lang: Some("en".into()), ..Default::default() };
+        let run = |j: &DecodeJob| decoder_args(j, &VideoFormat::default(), &a, "warning").join(" ");
+        let mut j = job(InputKind::File, true);
+        // the file has no English: the main sound twice
+        let s = run(&j);
+        assert!(s.contains(",apad,asplit=2[a][a2] -map [v] -map [a] -map [a2]"), "{s}");
+        j.second_track = Some(1);
+        let s = run(&j);
+        assert!(s.contains(",apad[a];[0:a:1]aresample=48000"), "{s}");
+        assert!(s.contains("apad[a2] -map [v] -map [a] -map [a2] -t 60.000"), "{s}");
+        // a silent file: generated silence on both
+        let s = run(&job(InputKind::File, false));
+        assert!(s.contains("[1:a:0]") && s.contains("-map [a2]"), "{s}");
     }
 
     #[test]

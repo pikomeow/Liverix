@@ -169,6 +169,22 @@ pub(crate) fn sync_resample(sample_rate: u32) -> String {
 }
 
 /// `anullsrc` source matching the channel audio format.
+/// End of the audio chain: `[a]`, and with a second audio track in the
+/// output also `[a2]`, a copy of the same sound.
+pub fn audio_tail(a: &AudioFormat) -> &'static str {
+    if a.second_lang.is_some() { ",asplit=2[a][a2]" } else { "[a]" }
+}
+
+/// `-map` arguments for the decoder's sound: every decoder carries as many
+/// audio streams as the encoder expects.
+pub fn audio_maps(a: &AudioFormat) -> Vec<String> {
+    let mut m = vec!["-map".to_string(), "[a]".to_string()];
+    if a.second_lang.is_some() {
+        m.extend(["-map".to_string(), "[a2]".to_string()]);
+    }
+    m
+}
+
 pub fn silence_src(a: &AudioFormat) -> String {
     let layout = if a.channels == 1 { "mono" } else { "stereo" };
     format!("anullsrc=r={}:cl={layout}", a.sample_rate)

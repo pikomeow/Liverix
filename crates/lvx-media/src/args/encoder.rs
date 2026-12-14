@@ -104,6 +104,16 @@ pub fn encoder_args(j: &EncodeJob) -> Vec<String> {
     }
     args.extend(sv(&["-filter_complex", &filter_graph(j)]));
     args.extend(sv(&["-map", "[vout]", "-map", "[aout]"]));
+    if let Some(l) = &j.audio.second_lang {
+        args.extend(sv(&["-map", "[aout2]"]));
+        // language tags tell players which track is which
+        let main = j.audio.preferred_lang.as_deref().and_then(lvx_core::media::lang_tag);
+        for (k, tag) in [(0, main), (1, lvx_core::media::lang_tag(l))] {
+            if let Some(t) = tag {
+                args.extend(sv(&[&format!("-metadata:s:a:{k}"), &format!("language={t}")]));
+            }
+        }
+    }
     args.extend(video_codec_args(j));
     // Main output only: the preview has its own frame rate and must never
     // contribute bytes or synchronization losses to broadcast statistics.
@@ -265,19 +275,29 @@ fn filter_graph(j: &EncodeJob) -> String {
             secs_arg(m.silence_secs)
         ));
     }
+    // the second language track (decoders always carry it then) gets the
+    // same overlay sound; it feeds the main outputs only
+    let dual = j.audio.second_lang.is_some();
+    let tails: Vec<String> = if dual { vec![atail, "anull[aout2]".into()] } else { vec![atail] };
     if j.gfx.is_some() {
-        parts.push(format!("[0:a]{}[amain]", sync_resample(j.audio.sample_rate)));
-        parts.push(format!("[2:a]aresample={}[agfx]", j.audio.sample_rate));
-        if let Some(d) = j.audio.duck {
-            // the inserted sound keys a compressor on the programme
-            parts.push("[agfx]asplit=2[agkey][agmix]".into());
-            parts.push(format!("[amain][agkey]{}[aduck]", d.filter()));
-            parts.push(format!("[aduck][agmix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,{gain}{atail}"));
-        } else {
-            parts.push(format!("[amain][agfx]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,{gain}{atail}"));
+        let fan = if dual { "asplit=2[agfx][agfx2]" } else { "anull[agfx]" };
+        parts.push(format!("[2:a]aresample={},{fan}", j.audio.sample_rate));
+        for (k, tail) in tails.iter().enumerate() {
+            let n = if k == 0 { "" } else { "2" };
+            parts.push(format!("[0:a:{k}]{}[amain{n}]", sync_resample(j.audio.sample_rate)));
+            if let Some(d) = j.audio.duck {
+                // the inserted sound keys a compressor on the programme
+                parts.push(format!("[agfx{n}]asplit=2[agkey{n}][agmix{n}]"));
+                parts.push(format!("[amain{n}][agkey{n}]{}[aduck{n}]", d.filter()));
+                parts.push(format!("[aduck{n}][agmix{n}]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,{gain}{tail}"));
+            } else {
+                parts.push(format!("[amain{n}][agfx{n}]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,{gain}{tail}"));
+            }
         }
     } else {
-        parts.push(format!("[0:a]{},{gain}{atail}", sync_resample(j.audio.sample_rate)));
+        for (k, tail) in tails.iter().enumerate() {
+            parts.push(format!("[0:a:{k}]{},{gain}{tail}", sync_resample(j.audio.sample_rate)));
+        }
     }
     if j.listen.is_some() {
         parts.push("[alis0]aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo[alisten]".into());
@@ -409,7 +429,17 @@ fn double_rate(r: &str) -> String {
 }
 
 fn tee_spec(j: &EncodeJob) -> String {
-    let mut slaves: Vec<String> = j.outputs.iter().filter(|o| o.enabled && o.profile.is_none()).map(tee_slave).collect();
+    let dual = j.audio.second_lang.is_some();
+    let mut slaves: Vec<String> = j
+        .outputs
+        .iter()
+        .filter(|o| o.enabled && o.profile.is_none())
+        .map(|o| {
+            let s = tee_slave(o);
+            // FLV (RTMP) carries a single audio track
+            if dual && s.starts_with("[f=flv") { s.replacen("[f=flv", r"[select=\'v,a\:0\':f=flv", 1) } else { s }
+        })
+        .collect();
     if let Some(port) = j.record_feed {
         slaves.push(record_feed_slave(port));
     }
@@ -567,6 +597,22 @@ mod tests {
     }
 
     #[test]
+    fn second_language_track_goes_to_all_but_rtmp() {
+        let (e, v) = (EncoderConfig::default(), VideoFormat::default());
+        let a = AudioFormat { preferred_lang: Some("ru".into()), second_lang: Some("en, de".into()), ..Default::default() };
+        let outs = [OutputTarget::new("yt", "rtmp://a/live/key"), OutputTarget::new("srt", "srt://1.2.3.4:9000")];
+        let mut j = job(&e, &v, &a, &outs);
+        j.gfx = Some(GfxInput { port: 1, audio_port: 2, fps: 25.0 });
+        let s = encoder_args(&j).join(" ");
+        assert!(s.contains("-map [vout] -map [aout] -map [aout2] -metadata:s:a:0 language=rus -metadata:s:a:1 language=eng"), "{s}");
+        assert!(s.contains(r"[select=\'v,a\:0\':f=flv:onfail=ignore:use_fifo=1"), "{s}");
+        let g = filter_graph(&j);
+        assert!(g.contains("[2:a]aresample=48000,asplit=2[agfx][agfx2]"), "{g}");
+        assert!(g.contains("[0:a:1]aresample=48000:async=1000"), "{g}");
+        assert!(g.contains("[amain2][agfx2]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,anull[aout2]"), "{g}");
+    }
+
+    #[test]
     fn air_monitor_gets_a_pcm_copy_of_the_final_audio() {
         let (e, v, a) = (EncoderConfig::default(), VideoFormat::default(), AudioFormat { volume_db: -3.0, ..Default::default() });
         let mut j = job(&e, &v, &a, &[]);
@@ -596,7 +642,7 @@ mod tests {
         assert!(s.contains("-c:v h264_nvenc -preset p4 -rc cbr"));
         assert!(s.contains("[vin]format=yuv420p[vmix]"));
         assert!(s.contains("[0:v]fps=25:start_time=0[vin]"));
-        assert!(s.contains("[0:a]aresample=48000:async=1000:first_pts=0"));
+        assert!(s.contains("[0:a:0]aresample=48000:async=1000:first_pts=0"));
         assert!(s.contains("-f tee [f=null]-"));
         assert_eq!(double_rate("2.5M"), "5M");
     }

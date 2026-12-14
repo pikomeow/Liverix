@@ -130,6 +130,7 @@ fn open(c: &mut Ctx) {
     g.set_k_volume(if a.volume_db == 0.0 { String::new() } else { num(a.volume_db as f64) }.into());
     g.set_k_normalize(a.normalize);
     g.set_k_audio_lang(a.preferred_lang.clone().unwrap_or_default().into());
+    g.set_k_audio_lang2(a.second_lang.clone().unwrap_or_default().into());
     let d = a.duck.unwrap_or_default();
     g.set_k_duck(a.duck.is_some());
     g.set_k_duck_depth(format!("{}", d.depth_db).into());
@@ -238,6 +239,8 @@ fn apply(ui: &AppWindow, cfg: &mut ChannelConfig) -> Result<(), String> {
         return Err("Громкость: от −30 до +20 дБ".into());
     }
     a.normalize = g.get_k_normalize();
+    let lang2 = g.get_k_audio_lang2().trim().to_string();
+    a.second_lang = (!lang2.is_empty()).then_some(lang2);
     let lang = g.get_k_audio_lang().trim().to_string();
     if !lang.is_empty() && (lang.len() > 8 || !lang.chars().all(|c| c.is_ascii_alphabetic())) {
         return Err("Язык звука: код языка латиницей, например ru или rus".into());

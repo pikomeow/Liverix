@@ -5,7 +5,7 @@ use lvx_core::config::{AudioFormat, VideoFormat};
 use lvx_core::media::MediaDisplay;
 
 use super::color::ffmpeg_color;
-use super::filters::{audio_chain, silence_src, video_chain};
+use super::filters::{audio_chain, audio_maps, audio_tail, silence_src, video_chain};
 use super::{base_args, fps_str, frame_align_ms, intermediate_codec_args, secs, sv};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -98,7 +98,7 @@ pub fn scene_args(job: &SceneJob, v: &VideoFormat, a: &AudioFormat, loglevel: &s
     let af = audio_chain(a, job.volume_db, job.fade_in_ms, job.fade_out_ms, dur);
     let mut fc = format!("[0:v:0]{vf}[v];");
     if job.tracks.is_empty() {
-        fc.push_str(&format!("[1:a:0]{af}[a]"));
+        fc.push_str(&format!("[1:a:0]{af}{}", audio_tail(a)));
     } else {
         // every track in the channel format, then one after another
         let norm = format!("aresample={},aformat=sample_fmts=s16:channel_layouts={}", a.sample_rate, layout(a));
@@ -124,9 +124,10 @@ pub fn scene_args(job: &SceneJob, v: &VideoFormat, a: &AudioFormat, loglevel: &s
         if job.music_fade_out_ms > 0 && end - lead > job.music_fade_out_ms {
             music.push(format!("afade=t=out:st={}:d={}", secs(end - job.music_fade_out_ms), secs(job.music_fade_out_ms)));
         }
-        fc.push_str(&format!("{},{af}[a]", music.join(",")));
+        fc.push_str(&format!("{},{af}{}", music.join(","), audio_tail(a)));
     }
-    args.extend(sv(&["-filter_complex", &fc, "-map", "[v]", "-map", "[a]"]));
+    args.extend(sv(&["-filter_complex", &fc, "-map", "[v]"]));
+    args.extend(audio_maps(a));
     if dur > 0 {
         args.extend(sv(&["-t", &secs(dur)]));
     }

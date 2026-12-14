@@ -78,6 +78,7 @@ pub fn build(
         duration_ms: remaining,
         has_audio: m.probe.has_audio,
         audio_track: m.audio_index(cfg.audio.preferred_lang.as_deref()),
+        second_track: m.second_audio(cfg.audio.second_lang.as_deref(), m.audio_index(cfg.audio.preferred_lang.as_deref())),
         volume_db: m.volume_db,
         fade_in_ms: if offset_ms == 0 { item.fade_in_ms } else { 0 },
         fade_out_ms: fade_out,

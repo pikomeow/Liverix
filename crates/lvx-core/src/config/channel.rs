@@ -142,6 +142,11 @@ pub struct AudioFormat {
     /// web graphics with sound).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duck: Option<Ducking>,
+    /// A second audio track in the output, in this language (`en`, `eng`;
+    /// a comma list tries each in turn): taken from files that have it, a
+    /// copy of the main sound otherwise. RTMP outputs carry only the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second_lang: Option<String>,
 }
 
 /// Auto-ducking of the programme under sounds laid over it.
@@ -188,7 +193,7 @@ impl AudioFormat {
 
 impl Default for AudioFormat {
     fn default() -> Self {
-        AudioFormat { sample_rate: Self::sr(), channels: Self::ch(), volume_db: 0.0, normalize: false, preferred_lang: None, duck: None }
+        AudioFormat { sample_rate: Self::sr(), channels: Self::ch(), volume_db: 0.0, normalize: false, preferred_lang: None, duck: None, second_lang: None }
     }
 }
 

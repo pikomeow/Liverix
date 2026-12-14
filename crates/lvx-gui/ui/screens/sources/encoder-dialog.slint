@@ -306,12 +306,22 @@ export component EncoderDialog inherits Dialog {
                         supporting: "Звук вставок из Пульта и HTML-графики со звуком";
                     }
                 }
-                Field {
-                    label: "Язык звука";
-                    placeholder: "ru";
-                    mono: true;
-                    text <=> Src.k-audio-lang;
-                    supporting: "Для файлов с несколькими звуковыми дорожками: какую брать, если у ролика не выбрана своя (ru, en, rus…). Пусто — основная дорожка файла.";
+                HorizontalLayout {
+                    spacing: Theme.sp3;
+                    Field {
+                        label: "Язык звука";
+                        placeholder: "ru";
+                        mono: true;
+                        text <=> Src.k-audio-lang;
+                        supporting: "Для файлов с несколькими дорожками: какую брать, если у ролика не выбрана своя. Можно списком по порядку: ru, en. Пусто — основная дорожка файла.";
+                    }
+                    Field {
+                        label: "Вторая дорожка в эфире";
+                        placeholder: "en";
+                        mono: true;
+                        text <=> Src.k-audio-lang2;
+                        supporting: "Второй язык для SRT, UDP и HLS (зритель выбирает дорожку в плеере). Если в файле его нет — копия основного звука. В RTMP уходит только первая.";
+                    }
                 }
             }
 
