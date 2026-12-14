@@ -47,7 +47,7 @@ enum Arg {
 }
 
 /// Action kinds of the editor: label, argument, second text field.
-const ACTIONS: [(&str, Arg, &str); 21] = [
+const ACTIONS: [(&str, Arg, &str); 22] = [
     ("Включить ролик сейчас", Arg::Media, ""),
     ("Ролик в очередь", Arg::Media, ""),
     ("Рекламный разрыв сейчас", Arg::AdBreak, ""),
@@ -69,6 +69,7 @@ const ACTIONS: [(&str, Arg, &str); 21] = [
     ("Подождать", Arg::Secs, ""),
     ("Нажать другую кнопку", Arg::Macro, ""),
     ("Запись в журнал", Arg::Text("Текст"), ""),
+    ("Звуковая вставка (поверх эфира)", Arg::Text("Файл звука"), "Громкость, дБ (пусто — как есть)"),
 ];
 
 /// An action of the editor as typed: the kind, its argument (an id or
@@ -105,6 +106,11 @@ impl Step {
             Action::Wait { secs } => s(18, &fmt_secs(*secs)),
             Action::RunMacro { id } => s(19, id),
             Action::Log { text } => s(20, text),
+            Action::PlaySound { path, volume_db } => Step {
+                kind: 21,
+                arg: path.clone(),
+                text2: if *volume_db == 0.0 { String::new() } else { fmt_secs(*volume_db as f64) },
+            },
         }
     }
 
@@ -144,9 +150,18 @@ impl Step {
                 Action::Wait { secs }
             }
             19 => Action::RunMacro { id: need("кнопку")? },
+            21 => {
+                let v = self.text2.trim();
+                let volume_db = if v.is_empty() { 0.0 } else { parse_db(v).ok_or("Громкость: число дБ, например -6")? };
+                Action::PlaySound { path: need("файл звука")?, volume_db }
+            }
             _ => Action::Log { text: need("текст")? },
         })
     }
+}
+
+fn parse_db(s: &str) -> Option<f32> {
+    s.replace(',', ".").replace('−', "-").trim().parse::<f32>().ok().filter(|v| v.is_finite() && (-60.0..=12.0).contains(v))
 }
 
 fn fmt_secs(s: f64) -> String {

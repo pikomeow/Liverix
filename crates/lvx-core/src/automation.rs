@@ -68,6 +68,13 @@ pub enum Action {
     },
     /// A line in the event log.
     Log { text: String },
+    /// A sound over the programme (a jingle, a voice-over): mixed in, the
+    /// programme ducked under it when the channel ducks (`audio.duck`).
+    PlaySound {
+        path: String,
+        #[serde(default)]
+        volume_db: f32,
+    },
 }
 
 impl Action {
@@ -97,6 +104,7 @@ impl Action {
             Action::Wait { secs } => format!("Пауза {secs} с"),
             Action::RunMacro { id } => format!("Макрос «{id}»"),
             Action::Log { text } => format!("В журнал: {text}"),
+            Action::PlaySound { path, .. } => format!("Звук «{}»", path.rsplit(['/', '\\']).next().unwrap_or(path)),
         }
     }
 }

@@ -116,6 +116,10 @@ export global Src {
     in-out property <int> k-channels;
     in-out property <string> k-volume;
     in-out property <bool> k-normalize;
+    // auto-ducking under sound inserts: on, depth dB, release ms
+    in-out property <bool> k-duck;
+    in-out property <string> k-duck-depth;
+    in-out property <string> k-duck-release;
     // preferred audio language for files with several audio streams ("" = the file's default)
     in-out property <string> k-audio-lang;
     // extra qualities of the local HLS output: "720p 2500k, 480p 1000k"

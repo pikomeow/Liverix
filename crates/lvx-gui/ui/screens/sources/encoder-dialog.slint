@@ -286,6 +286,26 @@ export component EncoderDialog inherits Dialog {
                     text: "Выравнивать громкость роликов (EBU R128)";
                     checked <=> Src.k-normalize;
                 }
+                Switch {
+                    text: "Приглушать эфир под звуковыми вставками";
+                    checked <=> Src.k-duck;
+                }
+                if Src.k-duck: HorizontalLayout {
+                    spacing: Theme.sp3;
+                    Field {
+                        label: "Насколько тише, дБ";
+                        placeholder: "12";
+                        mono: true;
+                        text <=> Src.k-duck-depth;
+                    }
+                    Field {
+                        label: "Возврат, мс";
+                        placeholder: "700";
+                        mono: true;
+                        text <=> Src.k-duck-release;
+                        supporting: "Звук вставок из Пульта и HTML-графики со звуком";
+                    }
+                }
                 Field {
                     label: "Язык звука";
                     placeholder: "ru";

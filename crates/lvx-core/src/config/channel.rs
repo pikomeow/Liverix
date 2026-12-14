@@ -81,6 +81,43 @@ pub struct AudioFormat {
     /// (`ru`, `rus`) when the item does not name a stream.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferred_lang: Option<String>,
+    /// Lower the programme while a sound plays over it (sound inserts,
+    /// web graphics with sound).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duck: Option<Ducking>,
+}
+
+/// Auto-ducking of the programme under sounds laid over it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ducking {
+    /// How far the programme goes down, dB (about; a compressor keyed by
+    /// the inserted sound does it).
+    pub depth_db: f32,
+    /// Going down, ms.
+    pub attack_ms: u32,
+    /// Coming back after the sound, ms.
+    pub release_ms: u32,
+}
+
+impl Default for Ducking {
+    fn default() -> Self {
+        Ducking { depth_db: 12.0, attack_ms: 60, release_ms: 700 }
+    }
+}
+
+impl Ducking {
+    /// `sidechaincompress` options: a key above -40 dBFS (a sound at about
+    /// -12 dBFS is 28 dB over) lowers the programme by about `depth_db`.
+    pub fn filter(&self) -> String {
+        let depth = self.depth_db.clamp(1.0, 26.0);
+        let ratio = (1.0 / (1.0 - depth / 28.0)).clamp(1.0, 20.0);
+        format!(
+            "sidechaincompress=threshold=0.01:ratio={ratio:.2}:attack={}:release={}:makeup=1",
+            self.attack_ms.clamp(1, 2000),
+            self.release_ms.clamp(10, 9000)
+        )
+    }
 }
 
 impl AudioFormat {
@@ -94,7 +131,7 @@ impl AudioFormat {
 
 impl Default for AudioFormat {
     fn default() -> Self {
-        AudioFormat { sample_rate: Self::sr(), channels: Self::ch(), volume_db: 0.0, normalize: false, preferred_lang: None }
+        AudioFormat { sample_rate: Self::sr(), channels: Self::ch(), volume_db: 0.0, normalize: false, preferred_lang: None, duck: None }
     }
 }
 

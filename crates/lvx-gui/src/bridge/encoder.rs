@@ -130,6 +130,10 @@ fn open(c: &mut Ctx) {
     g.set_k_volume(if a.volume_db == 0.0 { String::new() } else { num(a.volume_db as f64) }.into());
     g.set_k_normalize(a.normalize);
     g.set_k_audio_lang(a.preferred_lang.clone().unwrap_or_default().into());
+    let d = a.duck.unwrap_or_default();
+    g.set_k_duck(a.duck.is_some());
+    g.set_k_duck_depth(format!("{}", d.depth_db).into());
+    g.set_k_duck_release(d.release_ms.to_string().into());
     g.set_k_hls_variants(format_variants(&cfg.local_hls.variants).into());
     let s = &cfg.subtitles;
     g.set_k_subs_lang(s.lang.clone().unwrap_or_default().into());
@@ -233,6 +237,25 @@ fn apply(ui: &AppWindow, cfg: &mut ChannelConfig) -> Result<(), String> {
         return Err("Язык звука: код языка латиницей, например ru или rus".into());
     }
     a.preferred_lang = (!lang.is_empty()).then_some(lang);
+    a.duck = if g.get_k_duck() {
+        let mut d = a.duck.unwrap_or_default();
+        if !g.get_k_duck_depth().trim().is_empty() {
+            d.depth_db = parse(&g.get_k_duck_depth(), "Приглушение")?;
+        }
+        if !(1.0..=26.0).contains(&d.depth_db) {
+            return Err("Приглушение: от 1 до 26 дБ".into());
+        }
+        if !g.get_k_duck_release().trim().is_empty() {
+            let r: f64 = parse(&g.get_k_duck_release(), "Возврат")?;
+            if !(10.0..=9000.0).contains(&r) {
+                return Err("Возврат: от 10 до 9000 мс".into());
+            }
+            d.release_ms = r as u32;
+        }
+        Some(d)
+    } else {
+        None
+    };
     cfg.local_hls.variants = parse_variants(&g.get_k_hls_variants())?;
     let s = &mut cfg.subtitles;
     let lang = g.get_k_subs_lang().trim().to_string();

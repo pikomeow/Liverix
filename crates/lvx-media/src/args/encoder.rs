@@ -268,7 +268,14 @@ fn filter_graph(j: &EncodeJob) -> String {
     if j.gfx.is_some() {
         parts.push(format!("[0:a]{}[amain]", sync_resample(j.audio.sample_rate)));
         parts.push(format!("[2:a]aresample={}[agfx]", j.audio.sample_rate));
-        parts.push(format!("[amain][agfx]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,{gain}{atail}"));
+        if let Some(d) = j.audio.duck {
+            // the inserted sound keys a compressor on the programme
+            parts.push("[agfx]asplit=2[agkey][agmix]".into());
+            parts.push(format!("[amain][agkey]{}[aduck]", d.filter()));
+            parts.push(format!("[aduck][agmix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,{gain}{atail}"));
+        } else {
+            parts.push(format!("[amain][agfx]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,{gain}{atail}"));
+        }
     } else {
         parts.push(format!("[0:a]{},{gain}{atail}", sync_resample(j.audio.sample_rate)));
     }
@@ -545,6 +552,18 @@ mod tests {
         assert!(s.contains("-f tee [f=flv:onfail=ignore:use_fifo=1:") && s.contains("]rtmp://x/live/key"));
         assert!(s.ends_with("-f image2pipe pipe:1"));
         assert!(!s.contains("-nostdin"));
+    }
+
+    #[test]
+    fn ducking_keys_the_programme_by_the_overlay_sound() {
+        let (e, v) = (EncoderConfig::default(), VideoFormat::default());
+        let a = AudioFormat { duck: Some(lvx_core::config::Ducking::default()), ..Default::default() };
+        let mut j = job(&e, &v, &a, &[]);
+        j.gfx = Some(GfxInput { port: 1, audio_port: 2, fps: 25.0 });
+        let g = filter_graph(&j);
+        assert!(g.contains("[agfx]asplit=2[agkey][agmix]"), "{g}");
+        assert!(g.contains("[amain][agkey]sidechaincompress=threshold=0.01:ratio=1.75:attack=60:release=700:makeup=1[aduck]"), "{g}");
+        assert!(g.contains("[aduck][agmix]amix=inputs=2"), "{g}");
     }
 
     #[test]

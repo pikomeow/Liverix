@@ -41,9 +41,36 @@ pub struct GfxState {
 
 pub type SharedGfx = Arc<Mutex<GfxState>>;
 
+/// A sound laid over the programme: 48 kHz stereo f32 samples.
+pub struct Insert {
+    pcm: Arc<[f32]>,
+    pos: usize,
+    gain: f32,
+}
+
+impl Insert {
+    pub fn new(pcm: Arc<[f32]>, volume_db: f32) -> Self {
+        Insert { pcm, pos: 0, gain: 10f32.powf(volume_db.clamp(-60.0, 12.0) / 20.0) }
+    }
+}
+
+/// Add the playing inserts into `out` and move them on; finished ones go.
+fn mix_inserts(inserts: &mut Vec<Insert>, out: &mut [f32]) {
+    for i in inserts.iter_mut() {
+        let n = out.len().min(i.pcm.len() - i.pos);
+        for (o, s) in out[..n].iter_mut().zip(&i.pcm[i.pos..i.pos + n]) {
+            *o += s * i.gain;
+        }
+        i.pos += n;
+    }
+    inserts.retain(|i| i.pos < i.pcm.len());
+}
+
 pub struct GfxThread {
     pub port: u16,
     pub audio_port: u16,
+    /// Sounds over the programme, mixed into the overlay audio.
+    pub inserts: Arc<Mutex<Vec<Insert>>>,
     /// Frames the connected encoder has processed (from its progress
     /// reports); reset when an encoder starts.
     pub consumed: Arc<AtomicU64>,
@@ -102,6 +129,8 @@ impl GfxThread {
         let consumed = Arc::new(AtomicU64::new(0));
         let consumed2 = consumed.clone();
         let (audio_latest, audio_stop, audio_consumed) = (latest.clone(), stop.clone(), consumed.clone());
+        let inserts = Arc::new(Mutex::new(Vec::<Insert>::new()));
+        let audio_inserts = inserts.clone();
         std::thread::Builder::new().name(format!("gfx-audio-{channel}")).spawn(move || {
             while !audio_stop.load(Ordering::Relaxed) {
                 let Ok((mut stream, _)) = audio_listener.accept() else {
@@ -133,6 +162,7 @@ impl GfxThread {
                     for source in &sources {
                         source.mix_audio(cursors.entry(Arc::as_ptr(source) as usize).or_default(), &mut mixed);
                     }
+                    mix_inserts(&mut audio_inserts.lock().unwrap_or_else(|e| e.into_inner()), &mut mixed);
                     let mut bytes = Vec::with_capacity(3840);
                     for sample in mixed {
                         bytes.extend(sample.clamp(-1.0, 1.0).to_le_bytes());
@@ -173,7 +203,7 @@ impl GfxThread {
                 frame.sources.clear();
             }
         })?;
-        Ok(GfxThread { port, audio_port, consumed, stop, handle: Some(handle) })
+        Ok(GfxThread { port, audio_port, inserts, consumed, stop, handle: Some(handle) })
     }
 
     /// The thread ended unexpectedly (it must be respawned).
@@ -350,6 +380,19 @@ fn render_frame(shared: &SharedGfx, comp: &mut Compositor, version: &mut u64, at
 mod tests {
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn inserts_mix_with_gain_and_end() {
+        let mut v = vec![Insert::new(vec![0.5f32; 6].into(), 0.0), Insert::new(vec![1.0f32; 2].into(), -6.0206)];
+        let mut out = [0.1f32; 4];
+        mix_inserts(&mut v, &mut out);
+        assert!((out[0] - 1.1).abs() < 1e-3 && (out[2] - 0.6).abs() < 1e-6, "{out:?}");
+        assert_eq!(v.len(), 1);
+        let mut out = [0.0f32; 4];
+        mix_inserts(&mut v, &mut out);
+        assert_eq!(out, [0.5, 0.5, 0.0, 0.0]);
+        assert!(v.is_empty());
+    }
 
     #[test]
     fn a_slow_reader_gets_the_whole_frame() {

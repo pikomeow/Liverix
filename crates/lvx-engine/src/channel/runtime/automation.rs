@@ -456,6 +456,7 @@ impl Runtime {
                 self.emit(Level::Info, EventKind::Message { text });
                 return Ok("logged".into());
             }
+            Action::PlaySound { path, volume_db } => return self.play_sound(&path, volume_db),
             // expanded / handled by the chain
             Action::Wait { .. } | Action::RunMacro { .. } => return Ok(String::new()),
         };
@@ -473,6 +474,36 @@ impl Runtime {
             data.save().map_err(|e| e.to_string())?;
         }
         Box::pin(self.execute(Command::Reload)).await
+    }
+
+    /// Decode `path` (up to 10 minutes) and lay it over the programme.
+    pub(super) fn play_sound(&self, path: &str, volume_db: f32) -> Result<String, String> {
+        let Some(t) = self.gfx_thread.as_ref() else {
+            return Err("звуковые вставки идут через слой графики: включите графику канала".into());
+        };
+        let file = lvx_core::project::paths::resolve(&self.shared.root, path);
+        if !file.is_file() {
+            return Err(format!("нет файла {}", file.display()));
+        }
+        let (inserts, ffmpeg, id) = (t.inserts.clone(), self.shared.app.ffmpeg.ffmpeg.clone(), self.shared.id.clone());
+        tokio::spawn(async move {
+            let out = lvx_media::process::command(&ffmpeg)
+                .args(["-hide_banner", "-loglevel", "error", "-t", "600", "-i"])
+                .arg(&file)
+                .args(["-vn", "-f", "f32le", "-ar", "48000", "-ac", "2", "-"])
+                .stdin(std::process::Stdio::null())
+                .output()
+                .await;
+            match out {
+                Ok(o) if o.status.success() && !o.stdout.is_empty() => {
+                    let pcm: Vec<f32> = o.stdout.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+                    let mut v = inserts.lock().unwrap_or_else(|e| e.into_inner());
+                    v.push(super::super::gfx::Insert::new(pcm.into(), volume_db));
+                }
+                other => tracing::warn!(channel = %id, file = %file.display(), "sound insert not decoded: {other:?}"),
+            }
+        });
+        Ok("playing".into())
     }
 
     /// A message to the channel's Telegram chats (in the background).
