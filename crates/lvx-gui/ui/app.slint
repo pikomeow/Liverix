@@ -54,6 +54,8 @@ import { StatsScreen } from "screens/stats/stats.slint";
 import { SourcesScreen } from "screens/sources/sources.slint";
 import { SettingsScreen } from "screens/settings/settings.slint";
 import { ScenesScreen } from "screens/scenes/scenes.slint";
+import { PanelScreen } from "screens/panel/panel.slint";
+import { PanelEditor } from "screens/panel/editor-dialog.slint";
 import { WelcomeScreen } from "screens/welcome/welcome.slint";
 
 export { FormChoices } from "components/name-id-fields.slint";
@@ -84,6 +86,7 @@ export { CrashWindow } from "shell/crash-window.slint";
 export { ConnectWindow, SavedServer } from "shell/connect-window.slint";
 export { WindowChrome } from "components/window-chrome.slint";
 export { Tg, TgChat, TgRuleRow, TgLayerRow } from "state/telegram-state.slint";
+export { Panel, MacroTile, AutoRow, ActionRow } from "state/panel-state.slint";
 
 export component AppWindow inherits Window {
     // eases the interface density between comfortable and compact
@@ -195,6 +198,7 @@ export component AppWindow inherits Window {
                     }
                     if App.section == "home": HomeScreen { }
                     if App.section == "air": AirScreen { }
+                    if App.section == "panel": PanelScreen { }
                     if App.section == "playlists": PlaylistsScreen { }
                     if App.section == "library": LibraryScreen { }
                     if App.section == "scenes": ScenesScreen { }
@@ -247,6 +251,7 @@ export component AppWindow inherits Window {
     RuleWizard { }
 
     ExceptionsDialog { }
+    PanelEditor { }
 
     ChannelsDialog { }
 

@@ -1,0 +1,553 @@
+// Editor of a control panel button, a scenario, a scheduled action or a
+// premiere: its own fields on top, the chain of actions below.
+
+import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Dialog, DialogActions } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { IconButton } from "../../components/icon-button.slint";
+import { TextField } from "../../components/text-field.slint";
+import { Select } from "../../components/select.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { Switch } from "../../components/switch.slint";
+import { Label } from "../../components/label.slint";
+import { Interactive } from "../../components/interactive.slint";
+import { Panel, ActionRow } from "../../state/panel-state.slint";
+
+component ActionLine inherits Rectangle {
+    in property <int> list;
+    in property <int> index;
+    in property <int> count;
+    in property <ActionRow> data;
+    border-radius: Theme.radius-m;
+    background: Theme.color.surface-container;
+    VerticalLayout {
+        padding: Theme.sp2;
+        spacing: Theme.sp1;
+        HorizontalLayout {
+            spacing: Theme.sp2;
+            VerticalLayout {
+                alignment: center;
+                Label {
+                    width: 22px;
+                    text: (root.index + 1) + ".";
+                    color: Theme.color.on-surface-variant;
+                    horizontal-alignment: right;
+                }
+            }
+            Select {
+                width: 250px;
+                label: "Действие";
+                options: Panel.action-kinds;
+                current-index: root.data.kind;
+                selected(i, _) => {
+                    Panel.action-edited(root.list, root.index, "kind", i);
+                }
+            }
+            if root.data.arg-kind == "select": Select {
+                horizontal-stretch: 1;
+                label: root.data.arg-label;
+                options: root.data.options;
+                current-index: root.data.arg-index;
+                selected(i, _) => {
+                    Panel.action-edited(root.list, root.index, "arg", i);
+                }
+            }
+            if root.data.arg-kind == "text" || root.data.arg-kind == "secs": TextField {
+                horizontal-stretch: 1;
+                label: root.data.arg-label;
+                mono: root.data.arg-kind == "secs";
+                text: root.data.text;
+                edited(t) => {
+                    Panel.action-edited(root.list, root.index, "text", t);
+                }
+            }
+            if root.data.text2-label != "": TextField {
+                horizontal-stretch: 1;
+                label: root.data.text2-label;
+                text: root.data.text2;
+                edited(t) => {
+                    Panel.action-edited(root.list, root.index, "text2", t);
+                }
+            }
+            if root.data.arg-kind == "": Rectangle {
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    IconButton {
+                        icon: Icons.arrow-upward;
+                        tooltip: "Выше";
+                        enabled: root.index > 0;
+                        clicked => {
+                            Panel.action-move(root.list, root.index, -1);
+                        }
+                    }
+                    IconButton {
+                        icon: Icons.arrow-downward;
+                        tooltip: "Ниже";
+                        enabled: root.index < root.count - 1;
+                        clicked => {
+                            Panel.action-move(root.list, root.index, 1);
+                        }
+                    }
+                    IconButton {
+                        icon: Icons.delete;
+                        tooltip: "Удалить";
+                        clicked => {
+                            Panel.action-remove(root.list, root.index);
+                        }
+                    }
+                }
+            }
+        }
+        if root.data.error != "": Label {
+            text: root.data.error;
+            color: Theme.color.error;
+            type-style: Theme.body-small;
+        }
+    }
+}
+
+component Chain inherits VerticalLayout {
+    in property <int> list;
+    in property <string> title;
+    in property <[ActionRow]> rows;
+    spacing: Theme.sp2;
+    HorizontalLayout {
+        Label {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: root.title;
+            type-style: Theme.title-small;
+        }
+        Button {
+            text: "Действие";
+            icon: Icons.add;
+            has-icon: true;
+            variant: ButtonVariant.text;
+            clicked => {
+                Panel.action-add(root.list);
+            }
+        }
+    }
+    if root.rows.length == 0: Label {
+        text: "Действий нет.";
+        color: Theme.color.on-surface-variant;
+    }
+    for a[i] in root.rows: ActionLine {
+        list: root.list;
+        index: i;
+        count: root.rows.length;
+        data: a;
+    }
+}
+
+export component PanelEditor inherits Dialog {
+    open: Panel.editor-open;
+    title: Panel.editor-title;
+    dialog-width: 920px;
+    dismissed => {
+        Panel.editor-open = false;
+        Panel.capturing = false;
+    }
+
+    // ---------------------------------------------------------- button
+    if Panel.editor-kind == "macro": HorizontalLayout {
+        spacing: Theme.sp3;
+        TextField {
+            horizontal-stretch: 1;
+            label: "Название";
+            text: Panel.name;
+            edited(t) => {
+                Panel.field-edited("name", t);
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp1;
+            alignment: center;
+            horizontal-stretch: 0;
+            for c[i] in Panel.palette: Interactive {
+                width: 28px;
+                height: 28px;
+                radius: 14px;
+                background: c;
+                border-width: i == Panel.color-index ? 3px : 0;
+                border-color: Theme.color.on-surface;
+                accessible-role: button;
+                accessible-label: "Цвет " + (i + 1);
+                clicked => {
+                    Panel.field-edited("color", i);
+                }
+            }
+        }
+    }
+    if Panel.editor-kind == "macro": HorizontalLayout {
+        spacing: Theme.sp3;
+        capture := FocusScope {
+            width: 260px;
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    Panel.capturing = false;
+                    return accept;
+                }
+                if e.text == Key.Shift || e.text == Key.Control || e.text == Key.Alt || e.text == Key.AltGr || e.text == Key.Meta || e.text == Key.ShiftR || e.text == Key.ControlR || e.text == Key.MetaR {
+                    return accept;
+                }
+                if Panel.capturing {
+                    Panel.key-captured(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt);
+                    Panel.capturing = false;
+                    return accept;
+                }
+                reject
+            }
+            focus-changed-event => {
+                if !self.has-focus {
+                    Panel.capturing = false;
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.sp1;
+                TextField {
+                    horizontal-stretch: 1;
+                    label: "Клавиши";
+                    read-only: true;
+                    text: Panel.capturing ? "Нажмите сочетание…" : Panel.hotkey == "" ? "нет" : Panel.hotkey;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.keyboard;
+                        tooltip: "Назначить сочетание";
+                        clicked => {
+                            Panel.capturing = true;
+                            capture.focus();
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.close;
+                        tooltip: "Без клавиш";
+                        enabled: Panel.hotkey != "";
+                        clicked => {
+                            Panel.field-edited("hotkey", "");
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp1;
+            width: 300px;
+            TextField {
+                horizontal-stretch: 1;
+                label: "MIDI";
+                read-only: true;
+                text: Panel.learning ? "Нажмите клавишу или поверните ручку…" : Panel.midi == "" ? "нет" : Panel.midi;
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.music-note;
+                    tooltip: "Запомнить с MIDI-пульта";
+                    clicked => {
+                        Panel.learn-midi();
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.close;
+                    tooltip: "Без MIDI";
+                    enabled: Panel.midi != "";
+                    clicked => {
+                        Panel.field-edited("midi", "");
+                    }
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    // -------------------------------------------------------- scenario
+    if Panel.editor-kind == "scenario": HorizontalLayout {
+        spacing: Theme.sp3;
+        TextField {
+            horizontal-stretch: 1;
+            label: "Название";
+            text: Panel.name;
+            edited(t) => {
+                Panel.field-edited("name", t);
+            }
+        }
+        Select {
+            width: 300px;
+            label: "Если";
+            options: Panel.triggers;
+            current-index: Panel.trigger-index;
+            selected(i, _) => {
+                Panel.field-edited("trigger", i);
+            }
+        }
+        TextField {
+            width: 150px;
+            label: "Не чаще, с";
+            mono: true;
+            placeholder: "0";
+            text: Panel.cooldown;
+            edited(t) => {
+                Panel.field-edited("cooldown", t);
+            }
+        }
+    }
+    if Panel.editor-kind == "scenario" && Panel.trigger-index == 0: HorizontalLayout {
+        spacing: Theme.sp3;
+        TextField {
+            horizontal-stretch: 1;
+            label: "Название ролика содержит";
+            placeholder: "любое";
+            text: Panel.filter-title;
+            edited(t) => {
+                Panel.field-edited("filter-title", t);
+            }
+        }
+        TextField {
+            width: 220px;
+            label: "Категория";
+            placeholder: "любая";
+            text: Panel.filter-category;
+            edited(t) => {
+                Panel.field-edited("filter-category", t);
+            }
+        }
+        Select {
+            width: 200px;
+            label: "Тип";
+            options: Panel.kind-options;
+            current-index: Panel.filter-kind;
+            selected(i, _) => {
+                Panel.field-edited("filter-kind", i);
+            }
+        }
+    }
+    if Panel.editor-kind == "scenario" && Panel.trigger-index == 3: Select {
+        width: 300px;
+        label: "Проблема";
+        options: Panel.signal-options;
+        current-index: Panel.signal-index;
+        selected(i, _) => {
+            Panel.field-edited("signal", i);
+        }
+    }
+
+    // ----------------------------------------------------------- timer
+    if Panel.editor-kind == "timer": HorizontalLayout {
+        spacing: Theme.sp3;
+        TextField {
+            horizontal-stretch: 1;
+            label: "Название";
+            text: Panel.name;
+            edited(t) => {
+                Panel.field-edited("name", t);
+            }
+        }
+        TextField {
+            width: 120px;
+            label: "Время";
+            placeholder: "ЧЧ:ММ";
+            mono: true;
+            text: Panel.at;
+            edited(t) => {
+                Panel.field-edited("at", t);
+            }
+        }
+        TextField {
+            width: 160px;
+            label: "Только в дату";
+            placeholder: "ДД.ММ.ГГГГ";
+            mono: true;
+            text: Panel.date;
+            edited(t) => {
+                Panel.field-edited("date", t);
+            }
+        }
+    }
+    if Panel.editor-kind == "timer" && Panel.date == "": HorizontalLayout {
+        spacing: Theme.sp3;
+        for d[i] in ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]: Checkbox {
+            text: d;
+            checked: Panel.days[i];
+            toggled(on) => {
+                Panel.field-edited("day" + i, on ? "1" : "");
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    // -------------------------------------------------------- premiere
+    if Panel.editor-kind == "premiere": HorizontalLayout {
+        spacing: Theme.sp3;
+        TextField {
+            horizontal-stretch: 1;
+            label: "Название";
+            text: Panel.name;
+            edited(t) => {
+                Panel.field-edited("name", t);
+            }
+        }
+        TextField {
+            width: 150px;
+            label: "Дата";
+            placeholder: "ДД.ММ.ГГГГ";
+            mono: true;
+            text: Panel.premiere-date;
+            edited(t) => {
+                Panel.field-edited("premiere-date", t);
+            }
+        }
+        TextField {
+            width: 110px;
+            label: "Время";
+            placeholder: "ЧЧ:ММ";
+            mono: true;
+            text: Panel.at;
+            edited(t) => {
+                Panel.field-edited("at", t);
+            }
+        }
+    }
+    if Panel.editor-kind == "premiere": HorizontalLayout {
+        spacing: Theme.sp3;
+        Select {
+            horizontal-stretch: 1;
+            label: "Ролик";
+            options: Panel.media-options;
+            current-index: Panel.premiere-media;
+            selected(i, _) => {
+                Panel.field-edited("media", i);
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch {
+                text: "Прервать текущий ролик";
+                checked: Panel.interrupt;
+                toggled(on) => {
+                    Panel.field-edited("interrupt", on ? "1" : "");
+                }
+            }
+        }
+    }
+    if Panel.editor-kind == "premiere": HorizontalLayout {
+        spacing: Theme.sp3;
+        Select {
+            width: 280px;
+            label: "Элемент обратного отсчёта";
+            placeholder: "Не показывать";
+            options: Panel.element-options;
+            current-index: Panel.countdown-element;
+            selected(i, _) => {
+                Panel.field-edited("countdown-element", i);
+            }
+        }
+        TextField {
+            width: 150px;
+            label: "Отсчёт за, мин";
+            mono: true;
+            text: Panel.countdown-min;
+            edited(t) => {
+                Panel.field-edited("countdown-min", t);
+            }
+        }
+        TextField {
+            horizontal-stretch: 1;
+            label: "Также на каналах";
+            placeholder: "id через запятую";
+            text: Panel.channels;
+            edited(t) => {
+                Panel.field-edited("channels", t);
+            }
+        }
+    }
+    if Panel.editor-kind == "premiere": HorizontalLayout {
+        spacing: Theme.sp3;
+        TextField {
+            width: 150px;
+            label: "Telegram за, мин";
+            mono: true;
+            placeholder: "не отправлять";
+            text: Panel.telegram-min;
+            edited(t) => {
+                Panel.field-edited("telegram-min", t);
+            }
+        }
+        TextField {
+            horizontal-stretch: 1;
+            label: "Текст анонса";
+            placeholder: "Через {minutes} мин — премьера «{title}»";
+            text: Panel.telegram-text;
+            edited(t) => {
+                Panel.field-edited("telegram-text", t);
+            }
+        }
+    }
+
+    if Panel.editor-kind != "premiere": Chain {
+        list: 0;
+        title: Panel.editor-kind == "scenario" ? "То" : "Действия по порядку";
+        rows: Panel.actions;
+    }
+    if Panel.editor-kind == "scenario" && (Panel.trigger-index == 0 || mod(Panel.trigger-index, 2) == 1): Chain {
+        list: 1;
+        title: "Когда условие закончится";
+        rows: Panel.after;
+    }
+    if Panel.editor-hint != "": Label {
+        text: Panel.editor-hint;
+        type-style: Theme.body-small;
+        color: Theme.color.on-surface-variant;
+        wrap: word-wrap;
+    }
+
+    DialogActions {
+        if Panel.editor-kind != "premiere": Button {
+            text: "Проверить";
+            icon: Icons.play-arrow;
+            has-icon: true;
+            variant: ButtonVariant.text;
+            tooltip: "Выполнить действия сейчас, не сохраняя";
+            clicked => {
+                Panel.editor-test();
+            }
+        }
+        Label {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: Panel.editor-error;
+            color: Theme.color.error;
+            wrap: word-wrap;
+        }
+        Button {
+            text: "Отмена";
+            variant: ButtonVariant.text;
+            clicked => {
+                Panel.editor-open = false;
+            }
+        }
+        Button {
+            text: "Сохранить";
+            enabled: Panel.editor-error == "";
+            clicked => {
+                Panel.editor-save();
+            }
+        }
+    }
+}

@@ -241,6 +241,7 @@ pub struct Model {
     pub schedules: ScheduleSet,
     pub rules: RuleSet,
     pub graphics: GraphicsConfig,
+    pub automation: lvx_core::automation::Automation,
     pub log: VecDeque<LogLine>,
 }
 

@@ -14,8 +14,8 @@ use crate::prefs::ThemeMode as PrefTheme;
 use crate::shell::{App, AppWindow, StatusInfo, Theme, ThemeMode};
 
 /// Section ids in navigation order (Ctrl+1…0 follow it as well).
-pub const SECTIONS: [&str; 13] =
-    ["home", "air", "playlists", "library", "scenes", "schedule", "jingles", "ads", "graphics", "sources", "stats", "log", "settings"];
+pub const SECTIONS: [&str; 14] =
+    ["home", "air", "panel", "playlists", "library", "scenes", "schedule", "jingles", "ads", "graphics", "sources", "stats", "log", "settings"];
 
 thread_local! {
     static CLOCK: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
@@ -239,6 +239,9 @@ pub fn navigate(c: &mut Ctx, id: &str) {
     }
     if id == "sources" {
         super::sources::refresh(c);
+    }
+    if id == "panel" {
+        super::panel::refresh(c);
     }
     if id == "scenes" {
         super::scenes::refresh(c);

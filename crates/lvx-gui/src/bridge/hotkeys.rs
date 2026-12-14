@@ -15,13 +15,39 @@ use crate::shell::{App, KeyBind, Settings};
 thread_local! {
     /// Keys in effect; read on every key press without the context.
     static MAP: RefCell<Keymap> = RefCell::new(Keymap::default());
+    /// Keys of the control panel buttons: (key, macro id, button name).
+    static MACRO_KEYS: RefCell<Vec<(Chord, String, String)>> = const { RefCell::new(Vec::new()) };
 }
+
+/// The control panel's buttons and their keys changed.
+pub fn set_macro_keys(c: &mut Ctx, keys: Vec<(Chord, String, String)>) {
+    if MACRO_KEYS.with(|m| *m.borrow() == keys) {
+        return;
+    }
+    MACRO_KEYS.with(|m| *m.borrow_mut() = keys);
+    apply(c);
+}
+
+/// Who already has `chord`: an application action or another panel
+/// button (`except` is the button being edited).
+pub fn taken_by(c: &Ctx, chord: &Chord, except: &str) -> Option<String> {
+    let map = Keymap::new(&c.prefs.keys);
+    if let Some(id) = map.lookup(chord) {
+        return Some(keymap::action(id).map_or(id.to_string(), |a| a.label.to_string()));
+    }
+    MACRO_KEYS.with(|m| m.borrow().iter().find(|(k, id, _)| k == chord && id != except).map(|(_, _, name)| format!("кнопка пульта «{name}»")))
+}
+
 
 pub fn connect(ui: &crate::shell::AppWindow) {
     ui.global::<App>().on_key_pressed(|text, ctrl, shift, alt| {
         let Some(chord) = Chord::from_event(&text, ctrl, shift, alt) else { return false };
-        let Some(id) = MAP.with(|m| m.borrow().lookup(&chord)) else { return false };
-        super::with(move |c| run(c, id));
+        if let Some(id) = MAP.with(|m| m.borrow().lookup(&chord)) {
+            super::with(move |c| run(c, id));
+            return true;
+        }
+        let Some(id) = MACRO_KEYS.with(|m| m.borrow().iter().find(|(k, _, _)| *k == chord).map(|(_, id, _)| id.clone())) else { return false };
+        super::with(move |c| super::panel::run_macro(c, &id));
         true
     });
     let g = ui.global::<Settings>();
@@ -97,7 +123,15 @@ fn store(c: &mut Ctx, id: &str, chord: Option<&Chord>) {
 /// Keys from the preferences into effect (window, system, settings list).
 pub fn apply(c: &mut Ctx) {
     let map = Keymap::new(&c.prefs.keys);
-    let failed = global::register(if c.prefs.global_keys { map.air().map(|(a, k)| (a, k.clone())).collect() } else { vec![] });
+    let want = if c.prefs.global_keys {
+        map.air()
+            .map(|(a, k)| (a.to_string(), k.clone()))
+            .chain(MACRO_KEYS.with(|m| m.borrow().iter().map(|(k, id, _)| (format!("macro:{id}"), k.clone())).collect::<Vec<_>>()))
+            .collect()
+    } else {
+        vec![]
+    };
+    let failed = global::register(want);
     if !failed.is_empty() {
         c.toast(format!("Не удалось занять системные сочетания: {} — их уже использует другая программа", failed.join(", ")), true);
     }
@@ -138,6 +172,10 @@ pub fn show(c: &Ctx) {
 pub fn run(c: &mut Ctx, id: &str) {
     let Some(ui) = c.window() else { return };
     let app = ui.global::<App>();
+    if let Some(m) = id.strip_prefix("macro:") {
+        super::panel::run_macro(c, m);
+        return;
+    }
     if let Some(section) = id.strip_prefix("nav:") {
         if !app.get_no_channels() {
             app.invoke_navigate(SharedString::from(section));
@@ -182,7 +220,7 @@ mod global {
 
     struct Registered {
         manager: GlobalHotKeyManager,
-        keys: Vec<(HotKey, &'static str)>,
+        keys: Vec<(HotKey, String)>,
         _poll: slint::Timer,
     }
 
@@ -192,7 +230,7 @@ mod global {
 
     /// Replace the registered shortcuts; returns the keys that could not
     /// be taken.
-    pub fn register(want: Vec<(&'static str, Chord)>) -> Vec<String> {
+    pub fn register(want: Vec<(String, Chord)>) -> Vec<String> {
         STATE.with(|s| {
             let mut s = s.borrow_mut();
             if let Some(r) = s.as_ref() {
@@ -230,9 +268,9 @@ mod global {
             if e.state != HotKeyState::Pressed {
                 continue;
             }
-            let id = STATE.with(|s| s.borrow().as_ref().and_then(|r| r.keys.iter().find(|(k, _)| k.id() == e.id).map(|(_, a)| *a)));
+            let id = STATE.with(|s| s.borrow().as_ref().and_then(|r| r.keys.iter().find(|(k, _)| k.id() == e.id).map(|(_, a)| a.clone())));
             if let Some(id) = id {
-                super::super::with(move |c| super::run(c, id));
+                super::super::with(move |c| super::run(c, &id));
             }
         }
     }

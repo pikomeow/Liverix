@@ -30,6 +30,7 @@ pub mod listen;
 pub mod log;
 pub mod media_display;
 pub mod notifications;
+pub mod panel;
 pub mod picker;
 pub mod playlists;
 pub mod record;
@@ -221,6 +222,7 @@ pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
     jobs::connect(ui);
     server_files::connect(ui);
     air::connect(ui);
+    panel::connect(ui);
     playlists::connect(ui);
     library::connect(ui);
     watch::connect(ui);
@@ -649,6 +651,12 @@ impl Ctx {
         self.worker.spawn(move |api| {
             let g: lvx_core::graphics::GraphicsConfig = api.get(&format!("/channels/{c}/graphics"))?;
             Ok(if quiet { Msg::Apply(Box::new(move |c: &mut Ctx| if c.model.graphics != g { c.apply(Msg::Graphics(g)) })) } else { Msg::Graphics(g) })
+        });
+        let c = ch.clone();
+        self.worker.spawn(move |api| {
+            // an older server has no automation: the panel stays empty
+            let a: Option<lvx_core::automation::Automation> = api.get(&format!("/channels/{c}/automation")).ok();
+            Ok(Msg::Apply(Box::new(move |c: &mut Ctx| panel::loaded(c, a.unwrap_or_default()))))
         });
         // needs the admin role; without it the GUI falls back to defaults
         let c = ch;

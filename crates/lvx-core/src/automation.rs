@@ -211,7 +211,7 @@ impl ItemFilter {
     }
 }
 
-fn kind_label(k: MediaKind) -> &'static str {
+pub fn kind_label(k: MediaKind) -> &'static str {
     match k {
         MediaKind::Program => "передача",
         MediaKind::Jingle => "заставка",

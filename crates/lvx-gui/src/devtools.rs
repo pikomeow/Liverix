@@ -695,6 +695,22 @@ fn prepare_live(section: &str) {
             crate::bridge::system::opened(c);
         });
     }
+    if section == "panel" {
+        crate::bridge::with(|c| {
+            crate::bridge::panel::demo(c);
+            if let Some(ui) = c.window() {
+                let g = ui.global::<crate::shell::Panel>();
+                if let Ok(tab) = std::env::var("LVX_SNAPSHOT_TAB") {
+                    g.set_tab(tab.parse().unwrap_or(0));
+                }
+                if let Ok(edit) = std::env::var("LVX_SNAPSHOT_EDIT")
+                    && let Some((kind, i)) = edit.split_once(':')
+                {
+                    g.invoke_edit(kind.into(), i.parse().unwrap_or(0));
+                }
+            }
+        });
+    }
     if section == "schedule" && std::env::var("LVX_SNAPSHOT_EXCEPTIONS").is_ok() {
         crate::bridge::with(crate::bridge::schedule::demo_exceptions);
     }
