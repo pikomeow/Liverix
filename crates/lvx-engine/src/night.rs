@@ -207,6 +207,18 @@ fn save(channel_dir: &Path, r: &Report) {
 }
 
 /// Check the channel now; the report is saved and announced.
+/// Automations of the other channels of the project, from their folders.
+fn other_automations(dir: &std::path::Path, me: &str) -> Vec<(String, lvx_core::automation::Automation)> {
+    let Some(rd) = dir.parent().and_then(|p| std::fs::read_dir(p).ok()) else { return Vec::new() };
+    rd.flatten()
+        .filter_map(|e| {
+            let id = e.file_name().to_string_lossy().to_string();
+            let text = std::fs::read_to_string(e.path().join("automation.json")).ok()?;
+            (id != me).then(|| serde_json::from_str(&text).ok().map(|a| (id, a))).flatten()
+        })
+        .collect()
+}
+
 pub async fn run(h: &ChannelHandle) -> Report {
     let now = chrono::Local::now().naive_local();
     let to = lvx_core::add_ms(now, HOURS * 3_600_000);
@@ -244,6 +256,20 @@ pub async fn run(h: &ChannelHandle) -> Report {
 
     let mut r = Report { at: now, from: now, to, items: plan.items.len(), slate_ms, config, ..Default::default() };
     r.warnings = plan.warnings.iter().filter(|w| w.kind != WarningKind::MissingMedia).map(|w| w.message.clone()).collect();
+    // premieres in the window, the channel's own and simulcast to it
+    let others = other_automations(&data.dir, h.id());
+    for s in data.automation.premieres_for(h.id(), &others) {
+        let p = s.premiere;
+        if p.enabled && p.at >= now && p.at <= to && data.library.get(&p.media).is_none() {
+            let from = s.origin.map(|o| format!(" с канала {o}")).unwrap_or_default();
+            r.missing.push(Problem {
+                media: p.media.clone(),
+                title: p.title.clone(),
+                message: format!("премьера{from} в {}: ролика «{}» нет в медиатеке канала", p.at.format("%d.%m %H:%M"), p.media),
+                airs: Some(p.at),
+            });
+        }
+    }
     let mut probed = Vec::new();
     let (fw, fh) = (data.config.video.width, data.config.video.height);
     for m in &data.library.items {

@@ -105,6 +105,8 @@ component AutoList inherits Card {
     in property <string> kind;
     in property <[AutoRow]> rows;
     in property <string> empty;
+    // premieres of other channels: shown, changed on their channel
+    in property <bool> read-only;
     card-style: CardStyle.low;
     gap: 0;
     if root.rows.length == 0: Label {
@@ -120,7 +122,12 @@ component AutoList inherits Card {
             padding-bottom: Theme.sp2;
             VerticalLayout {
                 alignment: center;
-                Switch {
+                if root.read-only: Icon {
+                    source: Icons.live-tv;
+                    size: 24px;
+                    tint: r.enabled ? Theme.color.primary : Theme.color.on-surface-variant;
+                }
+                if !root.read-only: Switch {
                     checked: r.enabled;
                     enabled: Panel.can-edit;
                     toggled(on) => {
@@ -159,7 +166,7 @@ component AutoList inherits Card {
                     color: Theme.color.primary;
                 }
             }
-            if Panel.can-edit: VerticalLayout {
+            if Panel.can-edit && !root.read-only: VerticalLayout {
                 alignment: center;
                 IconButton {
                     icon: Icons.edit;
@@ -169,7 +176,7 @@ component AutoList inherits Card {
                     }
                 }
             }
-            if Panel.can-edit: VerticalLayout {
+            if Panel.can-edit && !root.read-only: VerticalLayout {
                 alignment: center;
                 IconButton {
                     icon: Icons.delete;
@@ -277,6 +284,16 @@ export component PanelScreen inherits Page {
                     kind: "premiere";
                     rows: Panel.premieres;
                     empty: "Премьера: за N минут на экране обратный отсчёт ({premiere_countdown}), анонс в Telegram, в назначенное время ролик выходит в эфир сам — на этом канале и на выбранных других.";
+                }
+                if Panel.tab == 3 && Panel.incoming.length > 0: Label {
+                    text: "С других каналов — выйдут здесь одновременно с ними, с графикой этого канала";
+                    type-style: Theme.title-small;
+                    color: Theme.color.on-surface-variant;
+                }
+                if Panel.tab == 3 && Panel.incoming.length > 0: AutoList {
+                    kind: "incoming";
+                    rows: Panel.incoming;
+                    read-only: true;
                 }
                 if Panel.tab == 4: Card {
                     card-style: CardStyle.low;

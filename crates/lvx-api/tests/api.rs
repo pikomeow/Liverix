@@ -972,3 +972,43 @@ async fn shared_library_with_access_and_rights() {
     assert_eq!(by["second"], "use");
     assert_eq!(by["third"], "none");
 }
+
+#[tokio::test]
+async fn simulcast_premiere_shows_on_each_target() {
+    let dir = project(vec![]);
+    let app = app(&dir).await;
+    for id in ["second", "third"] {
+        let body = format!(r#"{{"id":"{id}","copy_from":"main"}}"#);
+        assert_eq!(call(&app, "POST", "/api/v1/channels", None, Some(&body)).await.0, StatusCode::OK);
+    }
+    // the concert is in main and second, not in third
+    let clip = r#"{"id":"concert","path":"media/concert.mp4","kind":"program","duration":60000,"title":"Концерт"}"#;
+    for ch in ["main", "second"] {
+        let (st, body) = call(&app, "POST", &format!("/api/v1/channels/{ch}/media"), None, Some(clip)).await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+    }
+    let auto = r#"{"premieres":[{"id":"premiere-1","title":"Концерт","at":"2099-12-31T20:00:00","media":"concert",
+        "countdown_element":"count","channels":["second","third","ghost"],"countdown_on":{"second":"second-count"}}]}"#;
+    let (st, body) = call(&app, "PUT", "/api/v1/channels/main/automation", None, Some(auto)).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+
+    let (st, body) = call(&app, "GET", "/api/v1/channels/second/simulcast", None, None).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let inc = &v["incoming"][0];
+    assert_eq!((inc["origin"].as_str(), inc["id"].as_str(), inc["media_found"].as_bool()), (Some("main"), Some("premiere-1"), Some(true)), "{body}");
+    assert_eq!(inc["countdown_element"], "second-count");
+    let names: Vec<&str> = v["channels"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(names, vec!["main", "third"]);
+
+    let (_, body) = call(&app, "GET", "/api/v1/channels/third/simulcast", None, None).await;
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["incoming"][0]["media_found"], false, "{body}");
+
+    let (_, body) = call(&app, "GET", "/api/v1/channels/main/simulcast", None, None).await;
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["incoming"].as_array().unwrap().len(), 0);
+    let t = v["outgoing"][0]["targets"].as_array().unwrap();
+    let row = |i: usize| (t[i]["channel"].as_str().unwrap(), t[i]["found"].as_bool().unwrap(), t[i]["media_found"].as_bool().unwrap());
+    assert_eq!((row(0), row(1), row(2)), (("second", true, true), ("third", true, false), ("ghost", false, false)), "{body}");
+}

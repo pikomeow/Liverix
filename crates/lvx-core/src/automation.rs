@@ -4,6 +4,8 @@
 //! Everything is built from one list of [`Action`]s, which the engine runs in
 //! order (`wait` pauses the chain without blocking the channel).
 
+use std::collections::BTreeMap;
+
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, Weekday};
 use serde::{Deserialize, Serialize};
 
@@ -402,6 +404,44 @@ pub struct Premiere {
     /// its own graphics (simulcast).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub channels: Vec<String>,
+    /// Countdown element of each simulcast channel, from that channel's own
+    /// graphics (an empty value: none there). A channel not listed uses an
+    /// element with the id of `countdown_element` if it has one.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub countdown_on: BTreeMap<String, String>,
+}
+
+/// A premiere as one channel sees it: its own, or simulcast from another.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Showing<'a> {
+    /// The channel the premiere belongs to; `None`: this channel.
+    pub origin: Option<&'a str>,
+    pub premiere: &'a Premiere,
+}
+
+impl Showing<'_> {
+    /// Key unique among the premieres a channel sees.
+    pub fn key(&self) -> String {
+        match self.origin {
+            Some(o) => format!("{o}/{}", self.premiere.id),
+            None => self.premiere.id.clone(),
+        }
+    }
+
+    /// The countdown element on `channel`, whose graphics have the elements
+    /// for which `has` is true.
+    pub fn countdown_element(&self, channel: &str, has: impl Fn(&str) -> bool) -> Option<String> {
+        let p = self.premiere;
+        let id = match self.origin {
+            None => &p.countdown_element,
+            Some(_) => match p.countdown_on.get(channel) {
+                Some(e) => e,
+                None if has(&p.countdown_element) => &p.countdown_element,
+                None => return None,
+            },
+        };
+        (!id.is_empty()).then(|| id.clone())
+    }
 }
 
 fn default_countdown() -> u32 {
@@ -495,10 +535,15 @@ impl Automation {
     }
 
     /// Premieres of the channel and those simulcast to it from `others`.
-    pub fn premieres_for<'a>(&'a self, channel: &'a str, others: &'a [(String, Automation)]) -> impl Iterator<Item = &'a Premiere> + 'a {
-        self.premieres.iter().chain(
-            others.iter().filter(move |(id, _)| id != channel).flat_map(move |(_, a)| a.premieres.iter().filter(move |p| p.channels.iter().any(|c| c == channel))),
-        )
+    pub fn premieres_for<'a>(&'a self, channel: &'a str, others: &'a [(String, Automation)]) -> impl Iterator<Item = Showing<'a>> + 'a {
+        self.premieres.iter().map(|p| Showing { origin: None, premiere: p }).chain(Self::incoming(channel, others))
+    }
+
+    /// Premieres of `others` simulcast to `channel`.
+    pub fn incoming<'a>(channel: &'a str, others: &'a [(String, Automation)]) -> impl Iterator<Item = Showing<'a>> + 'a {
+        others.iter().filter(move |(id, _)| id != channel).flat_map(move |(id, a)| {
+            a.premieres.iter().filter(move |p| p.channels.iter().any(|c| c == channel)).map(move |p| Showing { origin: Some(id.as_str()), premiere: p })
+        })
     }
 
     /// New unique id with a prefix (`macro-3`).
@@ -603,5 +648,48 @@ mod tests {
         assert_eq!(countdown_text(65_000), "01:05");
         assert_eq!(countdown_text(3_600_500), "1:00:01");
         assert_eq!(countdown_text(-5), "00:00");
+    }
+
+    #[test]
+    fn simulcast_premieres_reach_other_channels_with_their_own_countdown() {
+        let at = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap().and_hms_opt(20, 0, 0).unwrap();
+        let p = |id: &str, channels: &[&str]| Premiere {
+            id: id.into(),
+            title: "Концерт".into(),
+            at,
+            media: "concert".into(),
+            enabled: true,
+            countdown_element: "count".into(),
+            countdown_min: 10,
+            telegram_min: 0,
+            telegram_text: String::new(),
+            interrupt: true,
+            channels: channels.iter().map(|c| c.to_string()).collect(),
+            countdown_on: BTreeMap::new(),
+        };
+        let mut main = Automation::default();
+        main.premieres.push(p("premiere-1", &["kids", "region"]));
+        main.premieres[0].countdown_on.insert("kids".into(), "kids-count".into());
+        main.premieres[0].countdown_on.insert("region".into(), String::new());
+        let mut kids = Automation::default();
+        kids.premieres.push(p("premiere-1", &[]));
+        let others = vec![("main".to_string(), main.clone()), ("kids".to_string(), kids.clone())];
+
+        let seen: Vec<_> = kids.premieres_for("kids", &others).collect();
+        assert_eq!(seen.len(), 2);
+        // the same id on two channels stays two premieres
+        assert_eq!(seen.iter().map(|s| s.key()).collect::<Vec<_>>(), vec!["premiere-1", "main/premiere-1"]);
+        assert_eq!(seen[0].countdown_element("kids", |_| true).as_deref(), Some("count"));
+        assert_eq!(seen[1].countdown_element("kids", |_| true).as_deref(), Some("kids-count"));
+        // region: none chosen; a third channel uses the same id when it has it
+        let region: Vec<_> = Automation::incoming("region", &others).collect();
+        assert_eq!(region[0].countdown_element("region", |_| true), None);
+        main.premieres[0].channels.push("news".into());
+        let others = vec![("main".to_string(), main)];
+        let news: Vec<_> = Automation::incoming("news", &others).collect();
+        assert_eq!(news[0].countdown_element("news", |e| e == "count").as_deref(), Some("count"));
+        assert_eq!(news[0].countdown_element("news", |_| false), None);
+        // the main channel does not see its own premiere twice
+        assert_eq!(Automation::incoming("main", &others).count(), 0);
     }
 }

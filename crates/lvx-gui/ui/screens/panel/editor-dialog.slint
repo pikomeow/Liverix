@@ -467,13 +467,41 @@ export component PanelEditor inherits Dialog {
                 Panel.field-edited("countdown-min", t);
             }
         }
-        TextField {
+        Rectangle {
             horizontal-stretch: 1;
-            label: "Также на каналах";
-            placeholder: "id через запятую";
-            text: Panel.channels;
-            edited(t) => {
-                Panel.field-edited("channels", t);
+        }
+    }
+    if Panel.editor-kind == "premiere" && Panel.sim-rows.length > 0: VerticalLayout {
+        spacing: Theme.sp1;
+        Label {
+            text: "Также на каналах — одновременно, со своим элементом отсчёта";
+            type-style: Theme.title-small;
+        }
+        for r[i] in Panel.sim-rows: HorizontalLayout {
+            spacing: Theme.sp3;
+            height: 60px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Switch {
+                    text: r.name;
+                    checked: r.on;
+                    toggled(on) => {
+                        Panel.field-edited("sim-on:" + i, on ? "1" : "");
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Select {
+                    width: 280px;
+                    enabled: r.on;
+                    options: r.options;
+                    current-index: r.on ? r.element : 0;
+                    selected(k, _) => {
+                        Panel.field-edited("sim-el:" + i, k);
+                    }
+                }
             }
         }
     }

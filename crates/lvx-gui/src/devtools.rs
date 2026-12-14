@@ -723,7 +723,10 @@ fn prepare_live(section: &str) {
     }
     if section == "panel" {
         crate::bridge::with(|c| {
-            crate::bridge::panel::demo(c);
+            // a live channel with its own automation shows it as it is
+            if c.model.automation == lvx_core::automation::Automation::default() {
+                crate::bridge::panel::demo(c);
+            }
             if let Some(ui) = c.window() {
                 let g = ui.global::<crate::shell::Panel>();
                 if let Ok(tab) = std::env::var("LVX_SNAPSHOT_TAB") {

@@ -3,6 +3,7 @@
 //! premieres and the sound protection — `automation.json` of the channel.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime, Weekday};
@@ -15,7 +16,7 @@ use lvx_core::media::MediaKind;
 
 use super::{Ctx, same_rows, vec_model, with};
 use crate::keymap::Chord;
-use crate::shell::{ActionRow, AppWindow, AutoRow, MacroTile, Panel};
+use crate::shell::{ActionRow, AppWindow, AutoRow, MacroTile, Panel, SimRow};
 
 const PALETTE: [&str; 8] = ["#d32f2f", "#f57c00", "#fbc02d", "#388e3c", "#0097a7", "#1976d2", "#7b1fa2", "#5d4037"];
 
@@ -218,7 +219,9 @@ struct Draft {
     telegram_min: String,
     telegram_text: String,
     interrupt: bool,
-    channels: String,
+    /// Simulcast channels and their own countdown elements.
+    channels: Vec<String>,
+    countdown_on: BTreeMap<String, String>,
     actions: Vec<Step>,
     after: Vec<Step>,
 }
@@ -250,7 +253,8 @@ impl Draft {
             telegram_min: String::new(),
             telegram_text: String::new(),
             interrupt: true,
-            channels: String::new(),
+            channels: Vec::new(),
+            countdown_on: BTreeMap::new(),
             actions: vec![],
             after: vec![],
         }
@@ -340,7 +344,8 @@ impl Draft {
             telegram_min: if p.telegram_min > 0 { p.telegram_min.to_string() } else { String::new() },
             telegram_text: p.telegram_text.clone(),
             interrupt: p.interrupt,
-            channels: p.channels.join(", "),
+            channels: p.channels.clone(),
+            countdown_on: p.countdown_on.clone(),
             ..Draft::blank(Kind::Premiere)
         }
     }
@@ -469,7 +474,8 @@ impl Draft {
                     telegram_min: num(&self.telegram_min, "Telegram")?,
                     telegram_text: self.telegram_text.trim().to_string(),
                     interrupt: self.interrupt,
-                    channels: self.channels.split([',', ' ', ';']).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect(),
+                    channels: self.channels.clone(),
+                    countdown_on: self.countdown_on.iter().filter(|(k, _)| self.channels.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect(),
                 };
                 match put(auto.premieres.len()) {
                     Some(i) => auto.premieres[i] = p,
@@ -505,6 +511,145 @@ fn color(hex: &str) -> Color {
 
 thread_local! {
     static DRAFT: RefCell<Option<Draft>> = const { RefCell::new(None) };
+}
+
+// ------------------------------------------------------------ simulcast
+
+/// `GET /channels/{id}/simulcast`: the other channels, premieres they send
+/// here, where this channel's premieres go.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
+struct Simulcast {
+    channels: Vec<Other>,
+    incoming: Vec<Incoming>,
+    outgoing: Vec<Outgoing>,
+}
+
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
+struct Other {
+    id: String,
+    name: String,
+    #[serde(deserialize_with = "elements")]
+    elements: Vec<(String, String)>,
+}
+
+fn elements<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<(String, String)>, D::Error> {
+    #[derive(serde::Deserialize)]
+    struct E {
+        id: String,
+        #[serde(default)]
+        name: String,
+    }
+    let v: Vec<E> = serde::Deserialize::deserialize(d)?;
+    Ok(v.into_iter().map(|e| (e.id.clone(), named(&e.id, &e.name))).collect())
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+struct Incoming {
+    origin: String,
+    #[serde(default)]
+    origin_name: String,
+    title: String,
+    at: NaiveDateTime,
+    media: String,
+    enabled: bool,
+    interrupt: bool,
+    media_found: bool,
+    countdown_element: Option<String>,
+    countdown_min: u32,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+struct Outgoing {
+    id: String,
+    targets: Vec<Target>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+struct Target {
+    channel: String,
+    found: bool,
+    media_found: bool,
+}
+
+thread_local! {
+    static SIM: RefCell<Simulcast> = RefCell::new(Simulcast::default());
+}
+
+/// Ask the server about simulcast premieres (an older server has none).
+pub fn load_simulcast(c: &Ctx) {
+    let ch = c.model.ch().to_string();
+    if ch.is_empty() {
+        return;
+    }
+    c.worker.spawn(move |api| {
+        let v: Simulcast = api.get(&format!("/channels/{ch}/simulcast")).unwrap_or_default();
+        Ok(crate::net::Msg::Apply(Box::new(move |c: &mut Ctx| {
+            SIM.with(|s| *s.borrow_mut() = v);
+            refresh(c);
+            if DRAFT.with(|d| d.borrow().is_some()) {
+                show_editor(c);
+            }
+        })))
+    });
+}
+
+fn channel_name(id: &str) -> String {
+    SIM.with(|s| s.borrow().channels.iter().find(|o| o.id == id && !o.name.is_empty()).map(|o| o.name.clone())).unwrap_or_else(|| id.to_string())
+}
+
+/// The channels a premiere may go to: the other channels of the project,
+/// then those it names that the project no longer has.
+fn sim_channels(chosen: &[String]) -> Vec<Other> {
+    let mut v = SIM.with(|s| s.borrow().channels.clone());
+    for c in chosen {
+        if !v.iter().any(|o| o.id == *c) {
+            v.push(Other { id: c.clone(), name: format!("{c} — нет такого канала"), elements: Vec::new() });
+        }
+    }
+    v
+}
+
+fn sim_rows(d: &Draft) -> Vec<SimRow> {
+    sim_channels(&d.channels)
+        .into_iter()
+        .map(|o| {
+            let on = d.channels.contains(&o.id);
+            let element = match d.countdown_on.get(&o.id) {
+                Some(e) => e.clone(),
+                None => d.countdown_element.clone(),
+            };
+            let options = std::iter::once("Не показывать".to_string()).chain(o.elements.iter().map(|(_, l)| l.clone()));
+            SimRow {
+                id: o.id.as_str().into(),
+                name: if o.name.is_empty() { o.id.as_str().into() } else { o.name.as_str().into() },
+                on,
+                options: vec_model(options.map(SharedString::from).collect()),
+                element: o.elements.iter().position(|(id, _)| *id == element).map_or(0, |p| p as i32 + 1),
+            }
+        })
+        .collect()
+}
+
+/// Targets of an own premiere that will not show it.
+fn target_problems(id: &str) -> Vec<String> {
+    SIM.with(|s| {
+        let s = s.borrow();
+        let Some(o) = s.outgoing.iter().find(|o| o.id == id) else { return Vec::new() };
+        o.targets
+            .iter()
+            .filter_map(|t| {
+                if !t.found {
+                    Some(format!("канала «{}» нет", t.channel))
+                } else if !t.media_found {
+                    Some(format!("на канале «{}» нет ролика", channel_name(&t.channel)))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    })
 }
 
 fn draft<R>(f: impl FnOnce(&mut Draft) -> R) -> Option<R> {
@@ -709,12 +854,15 @@ pub fn connect(ui: &AppWindow) {
 fn save(c: &mut Ctx, a: Automation) {
     c.model.automation = a.clone();
     refresh(c);
+    load_simulcast(c);
     hotkeys_changed(c);
     c.save_doc("/automation", a, "Пульт");
 }
 
 /// The automation document arrived (or changed).
 pub fn loaded(c: &mut Ctx, a: Automation) {
+    // premieres of other channels change without this channel's document
+    load_simulcast(c);
     if c.model.automation == a {
         return;
     }
@@ -887,7 +1035,30 @@ fn field_edited(c: &mut Ctx, f: &str, v: &str) {
             "telegram-min" => d.telegram_min = v.to_string(),
             "telegram-text" => d.telegram_text = v.to_string(),
             "interrupt" => d.interrupt = !v.is_empty(),
-            "channels" => d.channels = v.to_string(),
+            _ if f.starts_with("sim-") => {
+                let Some((what, i)) = f[4..].split_once(':') else { return false };
+                let Some(o) = i.parse::<usize>().ok().and_then(|i| sim_channels(&d.channels).into_iter().nth(i)) else { return false };
+                match what {
+                    "on" if !v.is_empty() => {
+                        if !d.channels.contains(&o.id) {
+                            d.channels.push(o.id.clone());
+                        }
+                        // its own element with the same id, if it has one
+                        let same = o.elements.iter().any(|(id, _)| *id == d.countdown_element);
+                        d.countdown_on.insert(o.id, if same { d.countdown_element.clone() } else { String::new() });
+                    }
+                    "on" => {
+                        d.channels.retain(|c| *c != o.id);
+                        d.countdown_on.remove(&o.id);
+                    }
+                    _ => {
+                        let k = v.parse::<usize>().unwrap_or(0);
+                        let e = k.checked_sub(1).and_then(|k| o.elements.get(k)).map(|(id, _)| id.clone()).unwrap_or_default();
+                        d.countdown_on.insert(o.id, e);
+                    }
+                }
+                return true;
+            }
             _ if f.starts_with("day") => {
                 if let Some(i) = f[3..].parse::<usize>().ok().filter(|i| *i < 7) {
                     d.days[i] = !v.is_empty();
@@ -978,7 +1149,7 @@ fn show_editor(c: &mut Ctx) {
         g.set_telegram_min(d.telegram_min.as_str().into());
         g.set_telegram_text(d.telegram_text.as_str().into());
         g.set_interrupt(d.interrupt);
-        g.set_channels(d.channels.as_str().into());
+        g.set_sim_rows(same_rows(g.get_sim_rows(), sim_rows(d)));
         g.set_action_kinds(vec_model(ACTIONS.iter().map(|(l, _, _)| SharedString::from(*l)).collect()));
         g.set_actions(same_rows(g.get_actions(), d.actions.iter().map(|s| row(&ch, s)).collect()));
         g.set_after(same_rows(g.get_after(), d.after.iter().map(|s| row(&ch, s)).collect()));
@@ -989,7 +1160,7 @@ fn show_editor(c: &mut Ctx) {
                 format!("Stream Deck: POST {base}/api/v1/channels/{ch_id}/macros/{}/run (заголовок Authorization: Bearer <токен>)", d.id)
             }
             Kind::Macro => "Адрес для Stream Deck появится после сохранения.".into(),
-            Kind::Premiere => "Элемент отсчёта — текст или плашка с {premiere_countdown} (ММ:СС до начала) и {premiere_title}. За минуты отсчёта элемент показывается, в начале премьеры убирается и ролик выходит в эфир. «Также на каналах» — одновременный показ на других каналах проекта, у каждого своя графика.".into(),
+            Kind::Premiere => "Элемент отсчёта — текст или плашка с {premiere_countdown} (ММ:СС до начала) и {premiere_title}. За минуты отсчёта элемент показывается, в начале премьеры убирается и ролик выходит в эфир. «Также на каналах» — одновременный показ на других каналах проекта: там остаётся своя графика канала, а элемент отсчёта выбирается из графики того канала. Анонс в Telegram отправляет только этот канал.".into(),
             Kind::Timer => "Без отмеченных дней — каждый день. Дата — один раз.".into(),
             Kind::Scenario => "«Не чаще» не даёт сценарию срабатывать подряд (секунды). «Когда условие закончится» — например, убрать плашку LIVE после прямого эфира.".into(),
         };
@@ -1160,7 +1331,7 @@ pub fn refresh(c: &mut Ctx) {
                 detail.push(format!("Telegram за {} мин", p.telegram_min));
             }
             if !p.channels.is_empty() {
-                detail.push(format!("также: {}", p.channels.join(", ")));
+                detail.push(format!("также: {}", p.channels.iter().map(|c| channel_name(c)).collect::<Vec<_>>().join(", ")));
             }
             if !p.interrupt {
                 detail.push("после текущего ролика".into());
@@ -1172,11 +1343,49 @@ pub fn refresh(c: &mut Ctx) {
                 detail: detail.join(" · ").into(),
                 next: if left > 0 { in_words(left) } else { "прошла".into() }.into(),
                 enabled: p.enabled,
-                problem: if media.is_none() && !ch.media.is_empty() { format!("ролик «{}» не найден", p.media) } else { String::new() }.into(),
+                problem: {
+                    let mut v = Vec::new();
+                    if media.is_none() && !ch.media.is_empty() {
+                        v.push(format!("ролик «{}» не найден", p.media));
+                    }
+                    v.extend(target_problems(&p.id));
+                    v.join(" · ")
+                }
+                .into(),
             }
         })
         .collect();
     g.set_premieres(same_rows(g.get_premieres(), premieres));
+    let incoming: Vec<AutoRow> = SIM.with(|s| {
+        s.borrow()
+            .incoming
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let origin = if p.origin_name.is_empty() { p.origin.clone() } else { p.origin_name.clone() };
+                let mut detail = vec![format!("с канала «{origin}»"), p.at.format("%d.%m.%Y %H:%M").to_string()];
+                let media = ch.media.iter().find(|(id, _)| *id == p.media).map(|(_, l)| l.clone());
+                detail.push(format!("ролик «{}»", media.unwrap_or_else(|| p.media.clone())));
+                detail.push(match &p.countdown_element {
+                    Some(e) => format!("отсчёт «{}» за {} мин", ch.elements.iter().find(|(id, _)| id == e).map_or(e.as_str(), |(_, l)| l.as_str()), p.countdown_min),
+                    None => "без отсчёта".into(),
+                });
+                if !p.interrupt {
+                    detail.push("после текущего ролика".into());
+                }
+                let left = (p.at - now).num_milliseconds();
+                AutoRow {
+                    index: i as i32,
+                    name: p.title.as_str().into(),
+                    detail: detail.join(" · ").into(),
+                    next: if !p.enabled { String::new() } else if left > 0 { in_words(left) } else { "прошла".into() }.into(),
+                    enabled: p.enabled,
+                    problem: if p.media_found { String::new() } else { format!("ролика «{}» нет в медиатеке этого канала — премьера здесь не выйдет", p.media) }.into(),
+                }
+            })
+            .collect()
+    });
+    g.set_incoming(same_rows(g.get_incoming(), incoming));
     g.set_paused(a.paused);
     g.set_can_edit(true);
     g.set_silence_switch(a.audio_guard.switch_on_silence);
@@ -1302,6 +1511,7 @@ pub fn demo(c: &mut Ctx) {
             telegram_text: String::new(),
             interrupt: true,
             channels: vec!["second".into()],
+            countdown_on: BTreeMap::new(),
         }],
         ..Default::default()
     };
@@ -1476,9 +1686,12 @@ mod tests {
         assert!(p.apply(&mut a).is_err(), "no media");
         p.media = "film".into();
         p.telegram_min = "30".into();
-        p.channels = "second, third".into();
+        p.channels = vec!["second".into(), "third".into()];
+        p.countdown_on.insert("second".into(), "count".into());
+        p.countdown_on.insert("gone".into(), "x".into());
         p.apply(&mut a).unwrap();
         assert_eq!(a.premieres[0].channels, vec!["second", "third"]);
+        assert_eq!(a.premieres[0].countdown_on.len(), 1, "only the channels chosen");
         assert_eq!(a.premieres[0].telegram_min, 30);
     }
 }

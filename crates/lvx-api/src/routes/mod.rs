@@ -18,6 +18,7 @@
 //! | channel export / import | [`transfer`] |
 //! | server settings, backups, storage | [`server`] |
 //! | the project's shared media library | [`shared`] |
+//! | simulcast premieres of a channel | [`simulcast`] |
 
 pub mod avatar;
 pub mod backgrounds;
@@ -37,6 +38,7 @@ pub mod render;
 pub mod reports;
 pub mod server;
 pub mod shared;
+pub mod simulcast;
 pub mod status;
 pub mod telegram;
 pub mod thumbs;
@@ -85,6 +87,7 @@ pub fn router(state: AppState) -> Router {
         .route("/stop", post(control::stop))
         .route("/skip", post(control::skip))
         .route("/automation", get(config::get_automation).put(config::put_automation))
+        .route("/simulcast", get(simulcast::get))
         .route("/macros/{macro}/run", post(control::run_macro))
         .route("/media", get(library::list).post(library::add))
         .route("/media/import", post(library::import))

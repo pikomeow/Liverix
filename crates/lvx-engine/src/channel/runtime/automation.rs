@@ -217,36 +217,62 @@ impl Runtime {
 
     async fn premieres(&mut self, auto: &Automation, t: WallTime) {
         let others = self.other_automations();
-        let list: Vec<Premiere> = auto.premieres_for(&self.shared.id, &others).filter(|p| p.enabled).cloned().collect();
+        let channel = self.shared.id.clone();
+        // (key, premiere, countdown element on this channel, origin)
+        let list: Vec<(String, Premiere, Option<String>, Option<String>)> = {
+            let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
+            let has = |e: &str| data.graphics.elements.iter().any(|x| x.id == e);
+            auto.premieres_for(&channel, &others)
+                .filter(|s| s.premiere.enabled)
+                .map(|s| (s.key(), s.premiere.clone(), s.countdown_element(&channel, has), s.origin.map(String::from)))
+                .collect()
+        };
         let mut countdown: Option<(i64, String)> = None;
-        for p in &list {
+        for (key, p, element, origin) in &list {
             let left = diff_ms(p.at, t);
+            let from = origin.as_ref().map(|o| format!(" с канала {o}")).unwrap_or_default();
             // countdown before the start
             if left > 0 && left <= p.countdown_min as i64 * 60_000 {
                 if countdown.as_ref().is_none_or(|(l, _)| left < *l) {
                     countdown = Some((left, p.title.clone()));
                 }
-                if !p.countdown_element.is_empty() && self.auto.premiere_done.insert((p.id.clone(), "countdown")) {
-                    self.push_chain(format!("премьера «{}»", p.title), vec![Action::ShowGraphic { element: p.countdown_element.clone() }]);
+                if self.auto.premiere_done.insert((key.clone(), "countdown")) {
+                    if let Some(e) = element {
+                        self.push_chain(format!("премьера «{}»", p.title), vec![Action::ShowGraphic { element: e.clone() }]);
+                    }
+                    if !self.has_media(&p.media) {
+                        self.emit(
+                            Level::Warning,
+                            EventKind::Message { text: format!("Премьера «{}»{from}: ролика «{}» нет в медиатеке канала", p.title, p.media) },
+                        );
+                    }
                 }
             }
-            // announcement
-            if p.telegram_min > 0
+            // announcement: by the channel the premiere belongs to only
+            if origin.is_none()
+                && p.telegram_min > 0
                 && left > 0
                 && left <= p.telegram_min as i64 * 60_000
                 && left > p.telegram_min as i64 * 60_000 - LATE
-                && self.auto.premiere_done.insert((p.id.clone(), "telegram"))
+                && self.auto.premiere_done.insert((key.clone(), "telegram"))
             {
                 self.telegram(&p.announcement());
             }
             // the start
-            if left <= 0 && -left < LATE && self.auto.premiere_done.insert((p.id.clone(), "start")) {
+            if left <= 0 && -left < LATE && self.auto.premiere_done.insert((key.clone(), "start")) {
+                if !self.has_media(&p.media) {
+                    self.emit(
+                        Level::Critical,
+                        EventKind::Message { text: format!("Премьера «{}»{from} не вышла: ролика «{}» нет в медиатеке канала", p.title, p.media) },
+                    );
+                    continue;
+                }
                 let mut actions = Vec::new();
-                if !p.countdown_element.is_empty() {
-                    actions.push(Action::AutoGraphic { element: p.countdown_element.clone() });
+                if let Some(e) = element {
+                    actions.push(Action::AutoGraphic { element: e.clone() });
                 }
                 actions.push(if p.interrupt { Action::PlayNow { media: p.media.clone() } } else { Action::Queue { media: p.media.clone() } });
-                self.emit(Level::Info, EventKind::Message { text: format!("Премьера «{}»", p.title) });
+                self.emit(Level::Info, EventKind::Message { text: format!("Премьера «{}»{from}", p.title) });
                 self.push_chain(format!("премьера «{}»", p.title), actions);
             }
         }
@@ -264,6 +290,10 @@ impl Runtime {
         if changed {
             self.update_graphics_state();
         }
+    }
+
+    fn has_media(&self, id: &str) -> bool {
+        self.shared.data.read().unwrap_or_else(|e| e.into_inner()).library.get(id).is_some()
     }
 
     /// Automations of the other channels of the project (simulcast

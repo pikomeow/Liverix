@@ -40,6 +40,16 @@ export struct ActionRow {
     error: string,
 }
 
+// A channel a premiere may also go to (simulcast), with its own countdown.
+export struct SimRow {
+    id: string,
+    name: string,
+    on: bool,
+    // "Не показывать", then that channel's graphic elements
+    options: [string],
+    element: int,
+}
+
 export global Panel {
     // 0 buttons, 1 scenarios, 2 schedule, 3 premieres, 4 sound
     in-out property <int> tab;
@@ -48,6 +58,8 @@ export global Panel {
     in property <[AutoRow]> scenarios;
     in property <[AutoRow]> timers;
     in property <[AutoRow]> premieres;
+    // premieres of other channels shown here too (read-only)
+    in property <[AutoRow]> incoming;
     in property <bool> paused;
     in property <string> midi-status;
     // sound protection
@@ -102,7 +114,7 @@ export global Panel {
     in property <string> telegram-min;
     in property <string> telegram-text;
     in property <bool> interrupt;
-    in property <string> channels;
+    in property <[SimRow]> sim-rows;
     // the chains
     in property <[string]> action-kinds;
     in property <[ActionRow]> actions;
