@@ -3,7 +3,7 @@
 use chrono::NaiveTime;
 use serde::{Deserialize, Serialize};
 
-use super::model::{Element, ElementKind};
+use super::model::{Element, ElementKind, Placement};
 use crate::Dur;
 use crate::rules::Conditions;
 
@@ -168,11 +168,128 @@ pub struct GraphicsConfig {
     /// CLI/API override them.
     #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
     pub vars: std::collections::HashMap<String, String>,
+    /// Layouts for other frame shapes (9:16 for vertical video, 1:1 …):
+    /// the output whose frame has the format's proportions uses them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formats: Vec<FrameFormat>,
+}
+
+/// A layout of the same graphics for another frame shape: own placements
+/// of some elements, others hidden; the rest as in the main layout.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct FrameFormat {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    /// The frame the layout is drawn for (its proportions pick it).
+    pub width: u32,
+    pub height: u32,
+    /// Element id → its placement in this format.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub placements: std::collections::BTreeMap<String, Placement>,
+    /// Elements not shown in this format.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
+}
+
+impl FrameFormat {
+    /// Ready-made formats offered in the editor: (id, name, width, height).
+    pub const PRESETS: [(&'static str, &'static str, u32, u32); 4] = [
+        ("vertical", "Вертикальный 9:16", 1080, 1920),
+        ("square", "Квадрат 1:1", 1080, 1080),
+        ("portrait", "Портрет 4:5", 1080, 1350),
+        ("classic", "Классический 4:3", 1440, 1080),
+    ];
+
+    /// The frame has this format's proportions (within 1 %).
+    pub fn fits(&self, w: u32, h: u32) -> bool {
+        if self.width == 0 || self.height == 0 || w == 0 || h == 0 {
+            return false;
+        }
+        let a = self.width as f64 / self.height as f64;
+        let b = w as f64 / h as f64;
+        (a / b - 1.0).abs() < 0.01
+    }
+
+    pub fn label(&self) -> String {
+        let name = if self.name.trim().is_empty() { self.id.as_str() } else { self.name.trim() };
+        format!("{name} · {}×{}", self.width, self.height)
+    }
 }
 
 impl GraphicsConfig {
     pub fn element(&self, id: &str) -> Option<&Element> {
         self.elements.iter().find(|e| e.id == id)
+    }
+
+    pub fn format(&self, id: &str) -> Option<&FrameFormat> {
+        self.formats.iter().find(|f| f.id == id)
+    }
+
+    /// The format a `w`×`h` frame uses: `None` when its proportions are
+    /// those of no format (the main layout).
+    pub fn format_for(&self, w: u32, h: u32) -> Option<&FrameFormat> {
+        self.formats.iter().find(|f| f.fits(w, h))
+    }
+
+    /// The elements placed as in format `id` (hidden ones stay: the editor
+    /// shows them dimmed). The copy's format keeps no placements of its own
+    /// (they are in the elements now; [`Self::fold_format`] puts them
+    /// back), so drawing it in that format does not move them again.
+    /// Unknown id: unchanged.
+    pub fn with_format_placements(&self, id: &str) -> GraphicsConfig {
+        let mut cfg = self.clone();
+        if let Some(f) = cfg.formats.iter_mut().find(|f| f.id == id) {
+            let own = std::mem::take(&mut f.placements);
+            for e in &mut cfg.elements {
+                if let Some(p) = own.get(&e.id) {
+                    e.placement = p.clone();
+                }
+            }
+        }
+        cfg
+    }
+
+    /// What a `w`×`h` output draws: the matching format's placements, its
+    /// hidden elements left out (also from groups and rules).
+    pub fn for_frame(&self, w: u32, h: u32) -> std::borrow::Cow<'_, GraphicsConfig> {
+        let Some(f) = self.format_for(w, h) else { return std::borrow::Cow::Borrowed(self) };
+        let mut cfg = self.with_format_placements(&f.id);
+        if !f.hidden.is_empty() {
+            cfg.elements.retain(|e| !f.hidden.contains(&e.id));
+            for e in &mut cfg.elements {
+                if let ElementKind::Group { children } = &mut e.kind {
+                    children.retain(|c| !f.hidden.contains(c));
+                }
+            }
+        }
+        std::borrow::Cow::Owned(cfg)
+    }
+
+    /// Fold an edited copy laid out as format `id` back: placements that
+    /// differ from the main ones become the format's own, everything else
+    /// (texts, styles, new elements) is taken as edited.
+    pub fn fold_format(&self, edited: &GraphicsConfig, id: &str) -> GraphicsConfig {
+        let mut out = edited.clone();
+        let mut own = std::collections::BTreeMap::new();
+        for e in &mut out.elements {
+            let main = self.element(&e.id).map(|m| m.placement.clone());
+            match main {
+                Some(m) => {
+                    if e.placement != m {
+                        own.insert(e.id.clone(), std::mem::replace(&mut e.placement, m));
+                    }
+                }
+                // added while editing the format: the same place in both
+                None => {}
+            }
+        }
+        if let Some(f) = out.formats.iter_mut().find(|f| f.id == id) {
+            f.placements = own;
+            f.placements.retain(|k, _| edited.elements.iter().any(|e| &e.id == k));
+            f.hidden.retain(|h| edited.elements.iter().any(|e| &e.id == h));
+        }
+        out
     }
     pub(crate) fn layer_exclusive(&self, id: i32) -> bool {
         self.layers.iter().any(|l| l.id == id && l.exclusive)

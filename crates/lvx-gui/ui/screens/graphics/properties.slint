@@ -166,6 +166,22 @@ export component PropertiesPanel inherits Rectangle {
                         }
                     }
                 }
+                Select {
+                    label: "Отступы считаются от";
+                    options: ["края кадра", "безопасной зоны действия (3,5 %)", "безопасной зоны титров (5 %)"];
+                    current-index <=> Gfx.p-safe;
+                    container-color: Theme.color.surface-container-low;
+                    selected(i, _) => {
+                        Gfx.safe-changed(i);
+                    }
+                }
+                if Gfx.format-active: Checkbox {
+                    text: "Не показывать в этом формате";
+                    checked: Gfx.p-format-hidden;
+                    toggled => {
+                        Gfx.format-hidden-toggled();
+                    }
+                }
             }
 
             if root.tab == 0: FormSection {

@@ -43,6 +43,8 @@ struct Live {
 struct Job {
     cfg: GraphicsConfig,
     live: Live,
+    /// A frame format's size instead of the channel's.
+    frame: Option<(u32, u32)>,
     serial: u64,
 }
 
@@ -67,7 +69,7 @@ impl LocalRender {
 }
 
 /// Draw `cfg` here if possible; `false`: the caller renders on the server.
-pub fn render(c: &mut Ctx, cfg: &GraphicsConfig) -> bool {
+pub fn render(c: &mut Ctx, cfg: &GraphicsConfig, frame: Option<(u32, u32)>) -> bool {
     let l = &mut c.gfx.local;
     if l.unsupported || lvx_gfx::preview::has_web(cfg) {
         return false;
@@ -87,7 +89,7 @@ pub fn render(c: &mut Ctx, cfg: &GraphicsConfig) -> bool {
     // without the project: nothing is read from disk (see self_contained)
     let tx = l.tx.get_or_insert_with(|| spawn(l.root.clone().unwrap_or_else(std::env::temp_dir)));
     l.serial += 1;
-    let job = Job { cfg: cfg.clone(), live, serial: l.serial };
+    let job = Job { cfg: cfg.clone(), live, frame, serial: l.serial };
     if tx.send(job).is_err() {
         l.tx = None;
         return false;
@@ -192,7 +194,7 @@ fn spawn(root: PathBuf) -> mpsc::Sender<Job> {
                 while let Ok(newer) = rx.try_recv() {
                     job = newer;
                 }
-                let (w, h) = (job.live.width, job.live.height);
+                let (w, h) = job.frame.unwrap_or((job.live.width, job.live.height));
                 let comp = match &mut comp {
                     Some(c) if c.width() == w && c.height() == h => c,
                     slot => slot.insert(Compositor::new(w, h, job.cfg.clone(), &root)),
@@ -268,7 +270,7 @@ mod tests {
             id: "box".into(),
             name: "box".into(),
             kind: ElementKind::Rect { color: "#FF0000".into(), width: 10.0, height: 10.0, radius: 0.0, shape: Default::default() },
-            placement: Placement { anchor: Anchor::TopLeft, x: 0.0, y: 0.0, width: None, height: None },
+            placement: Placement { anchor: Anchor::TopLeft, x: 0.0, y: 0.0, width: None, height: None, safe: None },
             opacity: 1.0,
             layer: 0,
             animation: Animation::default(),
@@ -283,7 +285,7 @@ mod tests {
             program: ProgramClock::default(),
         };
         let mut comp = Compositor::new(64, 36, cfg.clone(), &std::env::temp_dir());
-        let rgba = draw(&mut comp, &Job { cfg, live, serial: 1 });
+        let rgba = draw(&mut comp, &Job { cfg, live, frame: None, serial: 1 });
         assert_eq!(rgba.len(), 64 * 36 * 4);
         assert_eq!(&rgba[..4], &[255, 0, 0, 255]);
         // outside the box: transparent

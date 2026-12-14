@@ -103,9 +103,33 @@ component ToolRow inherits HorizontalLayout {
         icon: Icons.crop-square;
         toggle: true;
         selected <=> Gfx.safe-area;
-        tooltip: "Показать безопасную зону (5 %)";
+        tooltip: "Безопасные зоны: действия (3,5 %) и титров (5 %)";
         clicked => {
             Gfx.safe-area = !Gfx.safe-area;
+        }
+    }
+    IconButton {
+        icon: Icons.select-all;
+        toggle: true;
+        selected <=> Gfx.grid;
+        tooltip: "Сетка (элементы прилипают к её линиям)";
+        clicked => {
+            Gfx.grid = !Gfx.grid;
+        }
+    }
+    Select {
+        width: 220px;
+        options: Gfx.formats;
+        current-index <=> Gfx.format;
+        selected(i, _) => {
+            Gfx.format-changed(i);
+        }
+    }
+    if Gfx.format-active: IconButton {
+        icon: Icons.delete;
+        tooltip: "Удалить этот формат";
+        clicked => {
+            Gfx.format-remove();
         }
     }
     Select {

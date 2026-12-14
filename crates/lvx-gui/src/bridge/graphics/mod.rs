@@ -12,6 +12,7 @@
 
 mod design;
 mod fonts;
+pub mod formats;
 mod layers;
 mod local;
 pub(crate) mod plate_editor;
@@ -87,6 +88,10 @@ pub struct GraphicsState {
     pub(crate) scope: Option<String>,
     /// Drafts drawn in this process when the project is on this computer.
     local: local::LocalRender,
+    /// Frame format being laid out (`None`: the main frame). The draft then
+    /// holds its placements; `base` is the main layout they fold back into.
+    pub(crate) format: Option<String>,
+    base: Option<GraphicsConfig>,
 }
 
 impl GraphicsState {
@@ -96,7 +101,15 @@ impl GraphicsState {
     }
 
     pub fn dirty(&self) -> bool {
-        self.draft.is_some() && self.draft != self.saved
+        self.draft.is_some() && self.main_draft() != self.saved
+    }
+
+    /// The draft as saved: a format's placements folded back.
+    pub fn main_draft(&self) -> Option<GraphicsConfig> {
+        match (&self.format, &self.base, &self.draft) {
+            (Some(id), Some(base), Some(d)) => Some(base.fold_format(d, id)),
+            _ => self.draft.clone(),
+        }
     }
 }
 
@@ -106,8 +119,12 @@ fn s(v: impl Into<SharedString>) -> SharedString {
     v.into()
 }
 
-/// Output frame size (channel video format; 1920×1080 when unknown).
+/// Frame being laid out: the format's, else the channel video format
+/// (1920×1080 when unknown).
 fn frame(c: &Ctx) -> (f32, f32) {
+    if let Some((w, h)) = formats::size(c) {
+        return (w as f32, h as f32);
+    }
     let v = c.channel_config.as_ref().map(|c| &c["video"]);
     match v.and_then(|v| Some((v["width"].as_f64()?, v["height"].as_f64()?))) {
         Some((w, h)) if w > 0.0 && h > 0.0 => (w as f32, h as f32),
@@ -267,7 +284,7 @@ pub fn connect(ui: &AppWindow) {
     g.on_save(|| with(save));
     g.on_revert(|| {
         with(|c| {
-            let saved = c.gfx.saved.clone();
+            let saved = c.gfx.saved.clone().map(|s| formats::project(c, s));
             mutate(c, None, move |cfg| {
                 if let Some(s) = saved {
                     *cfg = s;
@@ -277,6 +294,7 @@ pub fn connect(ui: &AppWindow) {
         })
     });
     g.on_undo(|| with(undo));
+    formats::connect(&g);
     g.on_redo(|| with(redo));
 }
 
@@ -284,9 +302,9 @@ pub fn reloaded(c: &mut Ctx) {
     let was_dirty = c.gfx.dirty();
     let source = scope::source(c);
     let changed = c.gfx.saved.as_ref() != Some(&source);
-    c.gfx.saved = Some(source);
+    c.gfx.saved = Some(source.clone());
     if !was_dirty {
-        c.gfx.draft = c.gfx.saved.clone();
+        formats::adopt(c, source);
     }
     if c.section() == "graphics" {
         refresh(c);
@@ -363,7 +381,7 @@ fn canvas_item(c: &Ctx, i: usize, e: &Element, on: &[String]) -> CanvasItem {
         y: r.y,
         w: r.w,
         h: r.h,
-        hidden: c.gfx.hidden.contains(&e.id),
+        hidden: c.gfx.hidden.contains(&e.id) || formats::hides(c, &e.id),
         locked: c.gfx.locked.contains(&e.id),
         on_air: on.contains(&e.id),
     }
@@ -453,6 +471,7 @@ fn zone_label(id: &str) -> String {
 
 /// Property fields of the selected element.
 fn props(c: &mut Ctx) {
+    formats::show(c);
     let Some(ui) = c.window() else { return };
     let g = ui.global::<Gfx>();
     let Some(e) = c.gfx.selected.and_then(|i| c.gfx.draft.as_ref().and_then(|d| d.elements.get(i))).cloned() else {
@@ -876,7 +895,7 @@ fn drag_move(c: &mut Ctx, i: usize, handle: i32, dx: f32, dy: f32, shift: bool, 
     if handle >= 0 {
         r = placement::resize_with(d.start, handle, dx, dy, 8.0, shift, ctrl);
     } else if snap && !ctrl {
-        let s = placement::snap(r, fw, fh, 8.0);
+        let s = placement::snap(r, fw, fh, 8.0, g.get_grid().then(|| formats::grid_step(fw, fh)));
         r = s.rect;
         vg = s.vguides;
         hg = s.hguides;
@@ -1116,6 +1135,7 @@ fn add(c: &mut Ctx, id: &str) {
                 "avatar" => Some(96.0),
                 _ => None,
             },
+            safe: None,
         },
         opacity: 1.0,
         layer: 0,
@@ -1322,7 +1342,8 @@ pub fn render(c: &mut Ctx) {
         // files may have changed under the same names: fresh caches
         local::reset(c);
     }
-    if local::render(c, &cfg) {
+    let sized = formats::size(c);
+    if local::render(c, &cfg, sized) {
         c.gfx.force_render = false;
         return;
     }
@@ -1360,6 +1381,11 @@ pub fn render(c: &mut Ctx) {
     let vars = cfg.vars.clone();
     let refresh = std::mem::take(&mut c.gfx.force_render);
     let width = if c.gfx.drag.is_some() { 640 } else { 1280 };
+    // a tall format: as high as a wide frame would be wide
+    let width = match sized {
+        Some((w, h)) if h > w => (width * w / h).max(1),
+        _ => width,
+    };
     let scope = c.gfx.scope.clone();
     let atlas_height = if selected.is_some() { (fh * (width as f32).min(fw) / fw).round().max(1.0) as u32 * 3 } else { 0 };
     let layered = selected.is_some().then(|| cfg.clone());
@@ -1367,7 +1393,7 @@ pub fn render(c: &mut Ctx) {
         let r = api.post_bytes_header(
             &format!("/channels/{ch}/graphics/render"),
             &json!({ "config": cfg, "vars": vars, "width": width,
-            "interactive": true, "refresh": refresh, "edit_layer": selected.as_ref().map(|(id, _)| id) }),
+            "interactive": true, "refresh": refresh, "frame": sized, "edit_layer": selected.as_ref().map(|(id, _)| id) }),
             "x-lvx-preview-pending",
         );
         let pending = r.as_ref().ok().is_some_and(|(_, header)| header.as_deref() == Some("1"));
@@ -1972,7 +1998,7 @@ fn save(c: &mut Ctx) {
     if !c.gfx.dirty() {
         return;
     }
-    if let Some(cfg) = c.gfx.draft.clone() {
+    if let Some(cfg) = c.gfx.main_draft() {
         scope::save(c, cfg);
     }
 }

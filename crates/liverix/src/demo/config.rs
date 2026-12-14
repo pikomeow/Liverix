@@ -208,14 +208,14 @@ fn graphics(ch: &mut ChannelData) {
     let mut logo = el(
         "logo",
         ElementKind::Image { path: "media/logo.png".into() },
-        Placement { anchor: Anchor::TopRight, x: 30.0, y: 30.0, width: Some(160.0), height: None },
+        Placement { anchor: Anchor::TopRight, x: 30.0, y: 30.0, width: Some(160.0), height: None, safe: None },
         10,
     );
     logo.opacity = 0.85;
     let clock = el(
         "clock",
         ElementKind::Clock { format: "%H:%M".into(), style: style(30.0), tz: None },
-        Placement { anchor: Anchor::TopLeft, x: 30.0, y: 30.0, width: None, height: None },
+        Placement { anchor: Anchor::TopLeft, x: 30.0, y: 30.0, width: None, height: None, safe: None },
         10,
     );
     // lower third: one plate whose lines follow the programme
@@ -246,7 +246,7 @@ fn graphics(ch: &mut ChannelData) {
             fit: false,
             icon: None,
         },
-        Placement { anchor: Anchor::BottomLeft, x: 60.0, y: 110.0, width: None, height: None },
+        Placement { anchor: Anchor::BottomLeft, x: 60.0, y: 110.0, width: None, height: None, safe: None },
         20,
     );
     lower.animation = Animation { anim_in: AnimKind::SlideRight, anim_out: AnimKind::Fade, duration: Dur(600) };
@@ -256,7 +256,7 @@ fn graphics(ch: &mut ChannelData) {
             text: "Далее: {next_title} в {next_start}".into(),
             style: TextStyle { size: 28.0, background: Some("#C0182BE0".into()), corner_radius: 6.0, ..style(28.0) },
         },
-        Placement { anchor: Anchor::BottomRight, x: 60.0, y: 110.0, width: None, height: None },
+        Placement { anchor: Anchor::BottomRight, x: 60.0, y: 110.0, width: None, height: None, safe: None },
         20,
     );
     next.animation = Animation { anim_in: AnimKind::SlideLeft, anim_out: AnimKind::Fade, duration: Dur(500) };
@@ -268,7 +268,7 @@ fn graphics(ch: &mut ChannelData) {
             speed: 110.0,
             width: None,
         },
-        Placement { anchor: Anchor::BottomLeft, x: 0.0, y: 20.0, width: None, height: None },
+        Placement { anchor: Anchor::BottomLeft, x: 0.0, y: 20.0, width: None, height: None, safe: None },
         30,
     );
     let lt_timing = GfxTiming { after_start: Some(Dur::secs(5)), duration: Some(Dur::secs(10)), ..Default::default() };
@@ -290,6 +290,25 @@ fn graphics(ch: &mut ChannelData) {
             ticker_rule,
         ],
         vars: [("ticker".to_string(), "Смотрите вечерний кинозал в 20:05".to_string())].into_iter().collect(),
+        // a vertical output (Shorts, Reels) gets its own layout: the logo in
+        // the title-safe corner, the next-up plate left out
+        formats: vec![lvx_core::graphics::FrameFormat {
+            id: "vertical".into(),
+            name: "Вертикальный 9:16".into(),
+            width: 1080,
+            height: 1920,
+            placements: [(
+                "logo".to_string(),
+                lvx_core::graphics::Placement {
+                    anchor: lvx_core::graphics::Anchor::TopRight,
+                    width: Some(160.0),
+                    safe: Some(lvx_core::graphics::SafeZone::Title),
+                    ..Default::default()
+                },
+            )]
+            .into(),
+            hidden: vec!["next-up".into()],
+        }],
     };
 }
 

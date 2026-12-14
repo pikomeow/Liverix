@@ -74,6 +74,10 @@ pub struct RenderBody {
     /// Output width (scaled down, aspect kept); default: channel frame width.
     #[serde(default)]
     pub width: Option<u32>,
+    /// Frame to lay the graphics out in (a frame format such as 1080×1920);
+    /// default: the channel frame.
+    #[serde(default)]
+    pub frame: Option<(u32, u32)>,
     /// Elements to draw; default: every top-level element (not a group child).
     #[serde(default)]
     pub elements: Option<Vec<String>>,
@@ -130,6 +134,7 @@ pub async fn render(State(s): State<AppState>, c: Caller, Path(id): Path<String>
     let h = channel(&s, &id)?;
     let root = h.shared.root.clone();
     let Live { width: w, height: hgt, vars, remaining_ms: remaining, next_program_ms: next_ms, program } = live(&h, &b.vars);
+    let (w, hgt) = b.frame.unwrap_or((w, hgt));
     if w == 0 || hgt == 0 || w > MAX_SIDE || hgt > MAX_SIDE {
         return Err(ApiError::bad_request(format!("unsupported frame size {w}x{hgt}")));
     }

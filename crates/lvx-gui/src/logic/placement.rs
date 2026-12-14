@@ -2,7 +2,7 @@
 //! `lvx_gfx::layout::place` / `fit_size`), inverse mapping for drag and
 //! resize, snapping to frame edges, centre and the safe area.
 
-use lvx_core::graphics::{Anchor, Element, ElementKind, GraphicsConfig, Placement, TextStyle};
+use lvx_core::graphics::{Anchor, Element, ElementKind, GraphicsConfig, Placement, SafeZone, TextStyle};
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Rect {
@@ -114,9 +114,10 @@ pub fn fit_image_size(natural: (u32, u32), bounds: Rect) -> (f32, f32) {
 }
 
 /// Region an element is placed in: the box of the group listing it as a
-/// child (groups nest, at most 8 deep like the compositor), else the frame.
+/// child (groups nest, at most 8 deep like the compositor), else the frame
+/// or the safe area the outermost one counts its margins from.
 pub fn region_of(cfg: &GraphicsConfig, id: &str, frame_w: f32, frame_h: f32) -> Rect {
-    let frame = Rect { x: 0.0, y: 0.0, w: frame_w, h: frame_h };
+    let mut frame = Rect { x: 0.0, y: 0.0, w: frame_w, h: frame_h };
     let mut chain = Vec::new();
     let mut cur = id;
     while chain.len() < 8 {
@@ -128,6 +129,11 @@ pub fn region_of(cfg: &GraphicsConfig, id: &str, frame_w: f32, frame_h: f32) -> 
             }
             _ => break,
         }
+    }
+    let top = chain.last().copied().or_else(|| cfg.element(id));
+    if let Some(z) = top.and_then(|e| e.placement.safe) {
+        let (x, y, w, h) = z.area(frame_w, frame_h);
+        frame = Rect { x, y, w, h };
     }
     chain.iter().rev().fold(frame, |region, g| rect_in(g, region))
 }
@@ -150,14 +156,33 @@ pub fn placement_in(mut p: Placement, r: Rect, region: Rect) -> Placement {
     p
 }
 
-/// Snap a box to frame edges, centre and the 5 % safe area.
-pub fn snap(r: Rect, frame_w: f32, frame_h: f32, threshold: f32) -> Snapped {
+/// Lines (frame px) along one axis of `len` a box of size `size` snaps to:
+/// (guide, resulting start).
+fn snap_lines(len: f32, size: f32, grid: Option<f32>) -> Vec<(f32, f32)> {
+    let mut v = vec![(0.0, 0.0), (len / 2.0, (len - size) / 2.0), (len, len - size)];
+    for z in SafeZone::ALL {
+        let m = len * z.margin();
+        v.push((m, m));
+        v.push((len - m, len - m - size));
+    }
+    if let Some(step) = grid.filter(|s| *s >= 4.0) {
+        let mut g = step;
+        while g < len {
+            v.push((g, g));
+            v.push((g, g - size));
+            g += step;
+        }
+    }
+    v
+}
+
+/// Snap a box to frame edges, centre, the safe areas (action 3.5 %, titles
+/// 5 %) and, when on, the lines of a grid of `grid` px.
+pub fn snap(r: Rect, frame_w: f32, frame_h: f32, threshold: f32, grid: Option<f32>) -> Snapped {
     let mut out = Snapped { rect: r, ..Default::default() };
-    let sx = frame_w * 0.05;
-    let sy = frame_h * 0.05;
     // candidate (guide, resulting x)
-    let xs = [(0.0, 0.0), (sx, sx), (frame_w / 2.0, (frame_w - r.w) / 2.0), (frame_w - sx, frame_w - sx - r.w), (frame_w, frame_w - r.w)];
-    let ys = [(0.0, 0.0), (sy, sy), (frame_h / 2.0, (frame_h - r.h) / 2.0), (frame_h - sy, frame_h - sy - r.h), (frame_h, frame_h - r.h)];
+    let xs = snap_lines(frame_w, r.w, grid);
+    let ys = snap_lines(frame_h, r.h, grid);
     if let Some((g, x)) = xs.iter().copied().min_by(|a, b| (a.1 - r.x).abs().total_cmp(&(b.1 - r.x).abs()))
         && (x - r.x).abs() <= threshold
     {
@@ -327,10 +352,22 @@ mod tests {
 
     #[test]
     fn snapping_and_resizing() {
-        let s = snap(Rect { x: 5.0, y: 537.0, w: 100.0, h: 10.0 }, 1920.0, 1080.0, 8.0);
+        let s = snap(Rect { x: 5.0, y: 537.0, w: 100.0, h: 10.0 }, 1920.0, 1080.0, 8.0, None);
         assert_eq!(s.rect.x, 0.0);
         assert_eq!(s.rect.y, 535.0);
         assert_eq!(s.hguides, vec![540.0]);
+        // action safe (3.5 %) and the grid
+        let a = snap(Rect { x: 70.0, y: 300.0, w: 100.0, h: 10.0 }, 1920.0, 1080.0, 8.0, None);
+        assert_eq!(a.rect.x, 67.2);
+        let g = snap(Rect { x: 236.0, y: 300.0, w: 100.0, h: 10.0 }, 1920.0, 1080.0, 8.0, Some(60.0));
+        assert_eq!((g.rect.x, g.vguides.clone()), (240.0, vec![240.0]));
+        assert_eq!(g.rect.y, 300.0);
+        // a safe-zone placement counts from the safe area
+        let mut e = rect_el(Anchor::TopLeft, 0.0, 0.0);
+        e.placement.safe = Some(SafeZone::Title);
+        let cfg = GraphicsConfig { elements: vec![e], ..Default::default() };
+        let reg = region_of(&cfg, "r", 1920.0, 1080.0);
+        assert_eq!((reg.x, reg.y, reg.w, reg.h), (96.0, 54.0, 1728.0, 972.0));
         let r = resize(Rect { x: 10.0, y: 10.0, w: 100.0, h: 100.0 }, 0, 200.0, 0.0, 20.0);
         assert_eq!((r.x, r.w), (90.0, 20.0));
         // Shift keeps the ratio, Ctrl grows around the centre

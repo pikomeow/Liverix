@@ -1176,6 +1176,7 @@ pub fn refresh(c: &mut Ctx) {
 
 /// Snapshots: sample buttons, scenarios, timers and premieres built from
 /// the channel's own media and graphics (nothing is saved).
+#[cfg_attr(not(feature = "snapshot"), allow(dead_code))]
 pub fn demo(c: &mut Ctx) {
     let media: Vec<String> = c.model.library.iter().map(|m| m.id.clone()).collect();
     let el: Vec<String> = c.model.graphics.elements.iter().map(|e| e.id.clone()).collect();

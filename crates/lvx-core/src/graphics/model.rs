@@ -39,6 +39,45 @@ pub struct Placement {
     pub width: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<f32>,
+    /// Margins count from this safe area instead of the frame edge (only
+    /// for elements placed in the frame, not in a group).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safe: Option<SafeZone>,
+}
+
+/// Safe areas of the frame (EBU R 95): what a viewer's screen may crop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SafeZone {
+    /// Action safe: 3.5 % from each edge; nothing important outside it.
+    Action,
+    /// Title (graphics) safe: 5 % from each edge; text and logos inside it.
+    Title,
+}
+
+impl SafeZone {
+    pub const ALL: [SafeZone; 2] = [SafeZone::Action, SafeZone::Title];
+
+    /// Share of the frame size left out at each edge.
+    pub fn margin(self) -> f32 {
+        match self {
+            SafeZone::Action => 0.035,
+            SafeZone::Title => 0.05,
+        }
+    }
+
+    /// The area inside a `w`×`h` frame: (x, y, width, height).
+    pub fn area(self, w: f32, h: f32) -> (f32, f32, f32, f32) {
+        let (mx, my) = (w * self.margin(), h * self.margin());
+        (mx, my, w - 2.0 * mx, h - 2.0 * my)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SafeZone::Action => "Безопасная зона действия (3,5 %)",
+            SafeZone::Title => "Безопасная зона титров (5 %)",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

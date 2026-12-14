@@ -205,6 +205,32 @@ export component GfxCanvas inherits Rectangle {
             Image { x: 0px; y: 0px; width: frame.width; height: frame.height; source: Gfx.edit-planes[2]; image-fit: fill; }
         }
 
+        if Gfx.grid: Rectangle {
+            for i in floor(Gfx.frame-w / Gfx.grid-step): Rectangle {
+                x: (i + 1) * Gfx.grid-step * root.scale * 1px;
+                y: 0;
+                width: 1px;
+                height: parent.height;
+                background: #ffffff22;
+            }
+            for i in floor(Gfx.frame-h / Gfx.grid-step): Rectangle {
+                x: 0;
+                y: (i + 1) * Gfx.grid-step * root.scale * 1px;
+                width: parent.width;
+                height: 1px;
+                background: #ffffff22;
+            }
+        }
+
+        // action safe (3.5 %) dashed-looking thin, title safe (5 %) brighter
+        if Gfx.safe-area: Rectangle {
+            x: parent.width * 0.035;
+            y: parent.height * 0.035;
+            width: parent.width * 0.93;
+            height: parent.height * 0.93;
+            border-width: 1px;
+            border-color: #4fc3f770;
+        }
         if Gfx.safe-area: Rectangle {
             x: parent.width * 0.05;
             y: parent.height * 0.05;

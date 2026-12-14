@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn anchors() {
         let r = Bx::new(0.0, 0.0, 1000.0, 500.0);
-        let p = |a, x, y| Placement { anchor: a, x, y, width: None, height: None };
+        let p = |a, x, y| Placement { anchor: a, x, y, width: None, height: None, safe: None };
         assert_eq!(place(&p(Anchor::TopLeft, 10.0, 20.0), r, 100.0, 50.0), (10.0, 20.0));
         assert_eq!(place(&p(Anchor::TopRight, 10.0, 20.0), r, 100.0, 50.0), (890.0, 20.0));
         assert_eq!(place(&p(Anchor::BottomRight, 10.0, 20.0), r, 100.0, 50.0), (890.0, 430.0));

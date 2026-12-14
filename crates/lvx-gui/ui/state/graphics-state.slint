@@ -182,6 +182,21 @@ export global Gfx {
     in property <bool> rendering;
     in-out property <bool> snap: true;
     in-out property <bool> safe-area: true;
+    // grid lines every `grid-step` frame px; snapping follows them
+    in-out property <bool> grid;
+    in property <float> grid-step: 60;
+    // frame formats: the main frame, `format-count` formats, then presets to add
+    in property <[string]> formats;
+    in property <int> format-count;
+    in-out property <int> format;
+    in property <bool> format-active;
+    callback format-changed(int);
+    callback format-remove();
+    // 0 frame edge, 1 action safe, 2 title safe
+    in-out property <int> p-safe;
+    in property <bool> p-format-hidden;
+    callback safe-changed(int);
+    callback format-hidden-toggled();
     in property <[LayerRow]> layers;
 
     // properties of the selected element (flat for two-way binding)

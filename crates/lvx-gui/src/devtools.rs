@@ -660,6 +660,15 @@ fn prepare_live(section: &str) {
             {
                 ui.global::<crate::shell::Gfx>().set_tab(tab.parse().unwrap_or(0));
             }
+            // `LVX_SNAPSHOT_FORMAT=i`: the i-th entry of the format picker
+            // (an offered preset is added), `LVX_SNAPSHOT_GRID`: the grid on
+            if let Ok(f) = std::env::var("LVX_SNAPSHOT_FORMAT")
+                && let Some(ui) = c.window()
+            {
+                let g = ui.global::<crate::shell::Gfx>();
+                g.set_grid(std::env::var("LVX_SNAPSHOT_GRID").is_ok());
+                crate::bridge::graphics::formats::picked(c, f.parse().unwrap_or(0));
+            }
             let pick = std::env::var("LVX_SNAPSHOT_SELECT").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
             crate::bridge::graphics::select(c, pick);
             if std::env::var("LVX_SNAPSHOT_PLATE_EDITOR").is_ok() {

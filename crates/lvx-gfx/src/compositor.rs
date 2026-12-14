@@ -34,6 +34,9 @@ pub struct FrameContext<'a> {
 
 pub struct Compositor {
     canvas: Pixmap,
+    /// As given (`set_config` compares with it).
+    given: Arc<GraphicsConfig>,
+    /// What is drawn: the layout of the frame format of the canvas.
     cfg: Arc<GraphicsConfig>,
     sprites: SpriteFactory,
     /// Whether the last frame was empty (lets callers skip work).
@@ -63,7 +66,8 @@ impl Compositor {
     pub fn new(width: u32, height: u32, cfg: GraphicsConfig, root: &Path) -> Self {
         Compositor {
             canvas: Pixmap::new(width.max(1), height.max(1)).expect("canvas size"),
-            cfg: Arc::new(cfg),
+            cfg: Arc::new(cfg.for_frame(width.max(1), height.max(1)).into_owned()),
+            given: Arc::new(cfg),
             sprites: SpriteFactory::new(FontStore::new(root), ImageCache::new(root)),
             empty: true,
             out: vec![0; (width.max(1) * height.max(1) * 4) as usize],
@@ -76,13 +80,15 @@ impl Compositor {
 
     /// Replace the graphics configuration, retaining sprites for placement-only edits.
     pub fn set_config(&mut self, cfg: GraphicsConfig) {
-        if *self.cfg == cfg {
+        if *self.given == cfg {
             return;
         }
+        let drawn = cfg.for_frame(self.canvas.width(), self.canvas.height()).into_owned();
         // Position, layer, opacity and animation are applied when drawing,
         // not baked into sprites. Dragging must not reload images/fonts.
-        self.sprites.update_elements(&self.cfg.elements, &cfg.elements);
-        self.cfg = Arc::new(cfg);
+        self.sprites.update_elements(&self.cfg.elements, &drawn.elements);
+        self.cfg = Arc::new(drawn);
+        self.given = Arc::new(cfg);
     }
 
     /// The last rendered frame (straight-alpha RGBA).
@@ -306,6 +312,14 @@ impl Compositor {
         if depth > 8 {
             return; // protect against cyclic groups
         }
+        // in the frame, margins may count from a safe area
+        let region = match el.placement.safe {
+            Some(z) if depth == 0 => {
+                let (x, y, w, h) = z.area(region.w, region.h);
+                Bx::new(region.x + x, region.y + y, w, h)
+            }
+            _ => region,
+        };
         match &el.kind {
             ElementKind::Group { children } => {
                 let w = el.placement.width.unwrap_or(region.w);
@@ -423,7 +437,7 @@ mod tests {
             id: id.into(),
             name: id.into(),
             kind: ElementKind::Rect { color: color.into(), width: 10.0, height: 10.0, radius: 0.0, shape: Default::default() },
-            placement: Placement { anchor, x: 0.0, y: 0.0, width: None, height: None },
+            placement: Placement { anchor, x: 0.0, y: 0.0, width: None, height: None, safe: None },
             opacity: 1.0,
             layer: 0,
             animation: Animation::default(),
@@ -449,7 +463,7 @@ mod tests {
     fn output_is_straight_alpha() {
         let mut r = rect("a", "#C0182B80", Anchor::TopLeft);
         r.opacity = 1.0;
-        let cfg = GraphicsConfig { layers: vec![], elements: vec![r], rules: vec![], vars: Default::default() };
+        let cfg = GraphicsConfig { layers: vec![], elements: vec![r], rules: vec![], vars: Default::default(), formats: vec![] };
         let mut c = Compositor::new(20, 20, cfg, Path::new("."));
         let vars = HashMap::new();
         c.render(&FrameContext {
@@ -541,6 +555,7 @@ mod tests {
             elements: vec![rect("a", "#FF0000", Anchor::TopLeft), rect("b", "#0000FF", Anchor::BottomRight)],
             rules: vec![],
             vars: Default::default(),
+            formats: vec![],
         };
         let mut c = Compositor::new(100, 50, cfg, Path::new("."));
         let vars = HashMap::new();
@@ -577,13 +592,13 @@ mod tests {
             id: "g".into(),
             name: "g".into(),
             kind: ElementKind::Group { children: vec!["c".into()] },
-            placement: Placement { anchor: Anchor::TopLeft, x: 20.0, y: 10.0, width: Some(40.0), height: Some(20.0) },
+            placement: Placement { anchor: Anchor::TopLeft, x: 20.0, y: 10.0, width: Some(40.0), height: Some(20.0), safe: None },
             opacity: 1.0,
             layer: 0,
             animation: Animation::default(),
             profiles: vec![],
         };
-        let cfg = GraphicsConfig { layers: vec![], elements: vec![group, child], rules: vec![], vars: Default::default() };
+        let cfg = GraphicsConfig { layers: vec![], elements: vec![group, child], rules: vec![], vars: Default::default(), formats: vec![] };
         let mut c = Compositor::new(100, 50, cfg, Path::new("."));
         let vars = HashMap::new();
         c.render(&FrameContext {
@@ -647,7 +662,7 @@ mod tests {
             animation: Animation::default(),
             profiles: vec![],
         };
-        let cfg = GraphicsConfig { layers: vec![], elements: vec![el], rules: vec![], vars: Default::default() };
+        let cfg = GraphicsConfig { layers: vec![], elements: vec![el], rules: vec![], vars: Default::default(), formats: vec![] };
         let mut c = Compositor::new(400, 100, cfg, Path::new("."));
         if c.sprites.fonts.get(None).is_none() {
             return;
@@ -693,7 +708,7 @@ mod tests {
             animation: Animation::default(),
             profiles: vec![],
         };
-        let cfg = GraphicsConfig { layers: vec![], elements: vec![el], rules: vec![], vars: Default::default() };
+        let cfg = GraphicsConfig { layers: vec![], elements: vec![el], rules: vec![], vars: Default::default(), formats: vec![] };
         let mut c = Compositor::new(300, 100, cfg, Path::new("."));
         let vars = HashMap::new();
         c.render(&FrameContext {

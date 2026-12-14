@@ -72,7 +72,7 @@ fn rule(id: &str, el: &str, prio: i32) -> GraphicRule {
 fn logo_hidden_on_ads() {
     let mut r = rule("logo", "logo", 0);
     r.conditions.kinds = vec![MediaKind::Program];
-    let cfg = GraphicsConfig { layers: vec![], elements: vec![el("logo", 0)], rules: vec![r], vars: Default::default() };
+    let cfg = GraphicsConfig { layers: vec![], elements: vec![el("logo", 0)], rules: vec![r], vars: Default::default(), formats: vec![] };
     let manual = HashMap::new();
     let prog = item(MediaKind::Program, "news");
     let ad = item(MediaKind::Ad, "ads");
@@ -87,7 +87,7 @@ fn timing_after_start_and_before_end() {
     let mut r = rule("lt", "lt", 0);
     r.timing.after_start = Some(Dur::secs(10));
     r.timing.before_end = Some(Dur::secs(30));
-    let cfg = GraphicsConfig { layers: vec![], elements: vec![el("lt", 1)], rules: vec![r], vars: Default::default() };
+    let cfg = GraphicsConfig { layers: vec![], elements: vec![el("lt", 1)], rules: vec![r], vars: Default::default(), formats: vec![] };
     let manual = HashMap::new();
     let it = item(MediaKind::Program, "x");
     let at = |e, rem| {
@@ -110,6 +110,7 @@ fn exclusive_layer_and_manual() {
         elements: vec![el("a", 5), el("b", 5), el("c", 2)],
         rules: vec![rule("ra", "a", 1), rule("rb", "b", 9)],
         vars: Default::default(),
+        formats: vec![],
     };
     let mut manual = HashMap::new();
     let it = item(MediaKind::Program, "x");
@@ -132,7 +133,7 @@ fn absolute_time_rule() {
     let mut r = rule("t", "a", 0);
     r.timing.at = vec![NaiveTime::from_hms_opt(11, 59, 0).unwrap()];
     r.timing.duration = Some(Dur::mins(2));
-    let cfg = GraphicsConfig { layers: vec![], elements: vec![el("a", 0)], rules: vec![r], vars: Default::default() };
+    let cfg = GraphicsConfig { layers: vec![], elements: vec![el("a", 0)], rules: vec![r], vars: Default::default(), formats: vec![] };
     let manual = HashMap::new();
     let r =
         evaluate(&cfg, &GfxContext { now: now(), item: None, elapsed_ms: 0, remaining_ms: 0, profile: None, manual: &manual, vars: None });
@@ -153,7 +154,7 @@ fn last_window_for_next_up_plate() {
     let mut r = rule("next", "n", 0);
     r.timing.last = Some(Dur::secs(30));
     r.timing.before_end = Some(Dur::secs(2));
-    let cfg = GraphicsConfig { layers: vec![], elements: vec![el("n", 0)], rules: vec![r], vars: Default::default() };
+    let cfg = GraphicsConfig { layers: vec![], elements: vec![el("n", 0)], rules: vec![r], vars: Default::default(), formats: vec![] };
     let manual = HashMap::new();
     let it = item(MediaKind::Program, "x");
     let at = |rem| {
@@ -207,7 +208,7 @@ fn empty_text_hides_the_plate() {
     let mut r = rule("r", "p", 0);
     r.hide_if_empty = true;
     r.texts = vec!["{presenter}".into(), "{role}".into()];
-    let cfg = GraphicsConfig { layers: vec![], elements: vec![plate("p")], rules: vec![r], vars: Default::default() };
+    let cfg = GraphicsConfig { layers: vec![], elements: vec![plate("p")], rules: vec![r], vars: Default::default(), formats: vec![] };
     let manual = HashMap::new();
     let it = item(MediaKind::Program, "news");
     let shown = |vars: &HashMap<String, String>| {
@@ -234,6 +235,7 @@ fn switched_off_layer_shows_nothing_by_rules() {
         elements: vec![el("a", 7), el("b", 1)],
         rules: vec![rule("ra", "a", 1), rule("rb", "b", 1)],
         vars: Default::default(),
+        formats: vec![],
     };
     let mut manual = HashMap::new();
     let it = item(MediaKind::Program, "x");
@@ -273,4 +275,47 @@ fn scene_graphics_merge_apart() {
     // without the channel graphics only rules limited to the scene stay
     let m = channel.with_scene("sc", &own, false);
     assert_eq!(m.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["old", "sc/r"]);
+}
+
+#[test]
+fn frame_formats_place_hide_and_fold_back() {
+    let el = |id: &str, x: f32| Element {
+        id: id.into(),
+        name: String::new(),
+        kind: ElementKind::Rect { color: "#fff".into(), width: 10.0, height: 10.0, radius: 0.0, shape: Default::default() },
+        placement: Placement { x, ..Default::default() },
+        opacity: 1.0,
+        layer: 0,
+        animation: Default::default(),
+        profiles: vec![],
+    };
+    let mut cfg = GraphicsConfig { elements: vec![el("logo", 30.0), el("ticker", 0.0)], ..Default::default() };
+    cfg.formats.push(FrameFormat {
+        id: "vertical".into(),
+        name: "9:16".into(),
+        width: 1080,
+        height: 1920,
+        placements: [("logo".to_string(), Placement { x: 60.0, safe: Some(SafeZone::Title), ..Default::default() })].into(),
+        hidden: vec!["ticker".into()],
+    });
+    // the main frame draws the main layout
+    assert!(matches!(cfg.for_frame(1920, 1080), std::borrow::Cow::Borrowed(_)));
+    // a vertical output (any size with 9:16 proportions)
+    let v = cfg.for_frame(720, 1280);
+    assert_eq!(v.elements.len(), 1);
+    assert_eq!(v.elements[0].placement.x, 60.0);
+    // editing in the format and folding back
+    let mut edited = cfg.with_format_placements("vertical");
+    edited.elements[1].placement.x = 99.0;
+    if let ElementKind::Rect { color, .. } = &mut edited.elements[0].kind {
+        *color = "#000".into();
+    }
+    let folded = cfg.fold_format(&edited, "vertical");
+    assert_eq!(folded.elements[0].placement.x, 30.0, "the main placement stays");
+    assert_eq!(folded.elements[1].placement.x, 0.0);
+    let f = folded.format("vertical").unwrap();
+    assert_eq!(f.placements["ticker"].x, 99.0);
+    assert_eq!(f.placements["logo"].x, 60.0);
+    assert!(matches!(&folded.elements[0].kind, ElementKind::Rect { color, .. } if color == "#000"));
+    assert_eq!(SafeZone::Title.area(1920.0, 1080.0), (96.0, 54.0, 1728.0, 972.0));
 }
