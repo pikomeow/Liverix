@@ -10,7 +10,7 @@ use crate::prefs::UiPrefs;
 use crate::single;
 use crate::tray::{self, TrayAction};
 
-slint::include_modules!();
+pub use lvx_ui::*;
 
 /// Open the main window; returns when the user quits (tray menu, or the
 /// close button when there is no tray or hiding is switched off).

@@ -12,6 +12,7 @@ dirs = "7.0.0"
 image = { version = "0.25.10", default-features = false, features = ["ico", "jpeg", "png", "webp"] }
 lvx-core = { workspace = true }
 lvx-gfx = { workspace = true }
+lvx-ui = { workspace = true }
 rfd = "0.17.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
@@ -47,9 +48,6 @@ tray-icon = "0.26.1"
 # Slint also uses ksni with async-io; keep a single runtime across the GUI.
 ksni = { version = "0.3.7", default-features = false, features = ["blocking", "async-io"] }
 
-[build-dependencies]
-slint-build = "1.18.1"
-
 [features]
 # Headless PNG snapshots of the UI for visual review (`cargo run -p lvx-gui --example snapshot --features snapshot`).
 snapshot = []
@@ -58,7 +56,7 @@ snapshot = []
 # a .slint file is saved). A rebuild after a change in Rust or .slint takes
 # seconds instead of minutes. Never for releases: `cargo dist` leaves it off.
 #   cargo run -p lvx-gui --features dev-ui
-dev-ui = ["slint/live-preview"]
+dev-ui = ["lvx-ui/dev-ui"]
 
 [[example]]
 name = "snapshot"

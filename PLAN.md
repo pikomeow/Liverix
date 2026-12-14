@@ -2,7 +2,7 @@
 
 ## Статус
 - [x] 0. Подготовка: ветка `v0.4ref`, этот файл, базовые снимки 1024×640 (32 PNG), замер сборки
-- [ ] 1. Ускорение сборки
+- [x] 1. Ускорение сборки (крейт `lvx-ui`)
 - [ ] 2. Удаление «Пульта»
 - [ ] 3. Удаление защиты звука и MIDI / Stream Deck
 - [ ] 4. Drawer «Свойства ролика»
@@ -17,8 +17,8 @@
 ### Замеры
 | Что | До | После |
 |---|---|---|
-| `cargo build --profile dist-fast -p liverix`, полная (после правок UI) | 17 мин 10 с | — |
-| то же, после правки одного файла в `bridge/` | 1 мин 46 с | — |
+| `cargo build --profile dist-fast -p liverix`, полная (после правок UI) | 17 мин 10 с | 15 мин 1 с |
+| то же, после правки одного файла в `bridge/` | 1 мин 46 с | 10 с |
 | `cargo snap` (сборка инструмента, dev-ui) | 47 с | — |
 
 ## Context
@@ -152,3 +152,8 @@
 - Скриншот-матрица (п. 8) без обрезанных кнопок, сломанных модалок и drawer-ов; сравнение с базовыми снимками.
 - `liverix-server`: `cargo build && cargo test` с patch на локальные крейты; `pnpm test` в `web/`.
 - Замер сборки до/после (п. 1): полная `cargo dist` и пересборка после правки одного файла в `bridge/`.
+
+## Журнал работы (продолжить отсюда)
+- П. 1: крейт `crates/lvx-ui` создан (сгенерированный UI отдельно, `codegen-units = 256` для dist-fast), `lvx-gui` использует `pub use lvx_ui::*`; снимок «Эфира» совпадает с базовым. Галерея принимается как раздел только с фичами `dev-ui`/`snapshot`. Закоммичено.
+- П. 2–3, черновики в scratchpad (`draft/`): `state/automation-state.slint` (глобал `Auto`), `screens/automation/{auto-list,editor-dialog}.slint`, `bridge/automation/{mod,editor,simulcast}.rs` (без MIDI/Stream Deck/защиты звука); `core_edit.py` — удаление `MidiBinding`/`AudioGuard` в ядре и `clipping()` в движке. Не перенесены и не собраны.
+- Готовы, не подключены: `components/{tab-strip,expander}.slint`, `screens/air/health-strip.slint`.

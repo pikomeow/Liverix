@@ -1,0 +1,19 @@
+[package]
+name = "lvx-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Liverix interface compiled from crates/lvx-gui/ui/*.slint: the generated code lives in its own crate, so a change in the GUI logic does not recompile it"
+
+[dependencies]
+slint = { version = "1.18.1", features = ["unstable-winit-030", "renderer-femtovg-wgpu", "renderer-femtovg", "unstable-fontique-011"] }
+
+[build-dependencies]
+slint-build = "1.18.1"
+
+[features]
+# The UI is loaded from ui/*.slint by the Slint interpreter at start and
+# reloaded when a file is saved (see lvx-gui's `dev-ui`).
+dev-ui = ["slint/live-preview"]

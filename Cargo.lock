@@ -3949,6 +3949,7 @@ dependencies = [
  "ksni",
  "lvx-core",
  "lvx-gfx",
+ "lvx-ui",
  "midir",
  "pollster",
  "rfd",
@@ -3957,7 +3958,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "slint",
- "slint-build",
  "tray-icon",
  "tungstenite 0.30.0",
  "ureq",
@@ -3994,6 +3994,14 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "lvx-ui"
+version = "0.4.0"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

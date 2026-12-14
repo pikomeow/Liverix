@@ -210,7 +210,9 @@ fn create_channel(c: &mut Ctx) {
 
 pub fn navigate(c: &mut Ctx, id: &str) {
     let Some(ui) = c.window() else { return };
-    let id = if SECTIONS.contains(&id) || id == "gallery" { id } else { "home" };
+    // the component gallery is for development only
+    let dev = cfg!(any(feature = "dev-ui", feature = "snapshot")) && id == "gallery";
+    let id = if SECTIONS.contains(&id) || dev { id } else { "home" };
     ui.global::<App>().set_section(id.into());
     c.prefs.section = id.to_string();
     c.prefs.save();

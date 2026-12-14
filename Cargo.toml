@@ -15,9 +15,8 @@ lvx-core = { path = "crates/lvx-core" }
 lvx-engine = { path = "crates/lvx-engine" }
 lvx-gfx = { path = "crates/lvx-gfx" }
 lvx-gui = { path = "crates/lvx-gui" }
-lvx-installer = { path = "crates/lvx-installer" }
 lvx-media = { path = "crates/lvx-media" }
-lvx-webview = { path = "crates/lvx-webview" }
+lvx-ui = { path = "crates/lvx-ui" }
 lvx-winres = { path = "crates/lvx-winres" }
 
 # Faster dev builds: line numbers in our own backtraces, no debug info for
@@ -42,3 +41,7 @@ inherits = "release"
 lto = false
 codegen-units = 16
 incremental = true
+
+# the generated UI: many small units build in parallel and incrementally
+[profile.dist-fast.package.lvx-ui]
+codegen-units = 256
