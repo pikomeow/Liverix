@@ -55,6 +55,11 @@ pub fn segments(plan: &Rundown, day: NaiveDate, now: Option<WallTime>) -> Vec<Se
         let start = minutes(day, first.start);
         let end = minutes(day, last.end());
         let title = first.block_title.clone().filter(|t| !t.is_empty()).or_else(|| block_id_of(first)).unwrap_or_default();
+        // an empty block (no source yet) has no length: nothing to draw
+        if end - start < 0.05 {
+            group.clear();
+            return;
+        }
         out.push(Segment {
             start,
             duration: (end - start).max(0.0),
@@ -98,7 +103,10 @@ pub fn segments(plan: &Rundown, day: NaiveDate, now: Option<WallTime>) -> Vec<Se
     out
 }
 
-/// As-run records → actual-time segments (by block) for `day`.
+/// As-run records → actual-time segments (by block) for `day`. Records of
+/// the same block or kind that follow each other within a minute form one
+/// segment: short items (idents, scene restarts) drawn one by one made the
+/// lane look like a comb.
 pub fn actual(records: &[AsRunRecord], day: NaiveDate) -> Vec<Segment> {
     let mut out: Vec<Segment> = Vec::new();
     for r in records {
@@ -107,8 +115,10 @@ pub fn actual(records: &[AsRunRecord], day: NaiveDate) -> Vec<Segment> {
             continue;
         }
         match out.last_mut() {
-            Some(last) if last.block_id == r.block && (s - (last.start + last.duration)).abs() < 1.0 => {
-                last.duration = e - last.start;
+            Some(last)
+                if (last.block_id == r.block || last.kind == kind_id(r.kind)) && s - (last.start + last.duration) < 1.0 =>
+            {
+                last.duration = (e - last.start).max(last.duration);
             }
             _ => out.push(Segment {
                 start: s,

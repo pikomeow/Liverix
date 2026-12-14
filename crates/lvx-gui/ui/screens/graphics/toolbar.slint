@@ -58,6 +58,7 @@ component LiveTools inherits HorizontalLayout {
 }
 
 component ToolRow inherits HorizontalLayout {
+    in property <bool> compact;
     spacing: Theme.sp1;
 
     Button {
@@ -132,16 +133,20 @@ component ToolRow inherits HorizontalLayout {
     Rectangle {
         horizontal-stretch: 1;
     }
-    if !App.narrow: LiveTools { }
+    if !root.compact: LiveTools { }
 }
 
 export component GfxToolbar inherits VerticalLayout {
+    // the canvas column is too narrow for one row: live tools go below
+    in property <bool> compact: App.narrow;
     spacing: Theme.sp1;
     HorizontalLayout {
         spacing: Theme.sp1;
-        ToolRow { }
+        ToolRow {
+            compact: root.compact;
+        }
     }
-    if App.narrow: HorizontalLayout {
+    if root.compact: HorizontalLayout {
         LiveTools { }
         Rectangle {
             horizontal-stretch: 1;

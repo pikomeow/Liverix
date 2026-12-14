@@ -118,7 +118,8 @@ export component Timeline inherits Rectangle {
         property <float> shown-start: self.dragging ? round((seg.start + root.drag-offset) / root.snap) * root.snap : seg.start;
         x: root.x-of(self.shown-start);
         y: seg.lane == 0 ? root.lane-top : root.lane-top + root.planned-height + 4px;
-        width: max(2px, seg.duration * root.px-per-min * 1px - 1px);
+        // planned blocks keep a hairline between them; the as-run lane is solid
+        width: max(2px, seg.duration * root.px-per-min * 1px - (seg.lane == 0 ? 1px : 0));
         height: seg.lane == 0 ? root.planned-height : 10px;
         visible: (seg.lane == 0 || root.show-actual) && self.x + self.width > 0 && self.x < root.width;
         border-radius: seg.lane == 0 ? Theme.radius-xs : 2px;

@@ -82,7 +82,7 @@ component BlockRowView inherits ListRow {
     VerticalLayout {
         horizontal-stretch: 1;
         preferred-width: 0;
-        min-width: 120px;
+        min-width: 230px;
         alignment: center;
         if root.b.source-type == 0: Select {
             options: Grid.playlists;
@@ -106,6 +106,7 @@ component BlockRowView inherits ListRow {
             spacing: Theme.sp1;
             Select {
                 horizontal-stretch: 1;
+                min-width: 100px;
                 options: Grid.scenes;
                 current-index: root.b.source-index;
                 placeholder: Grid.scenes.length > 0 ? "Выберите сцену" : "Нет сцен";
@@ -115,9 +116,10 @@ component BlockRowView inherits ListRow {
                 }
             }
             TextField {
-                width: 112px;
+                width: 116px;
                 text: root.b.source-text;
-                placeholder: "до след. блока";
+                placeholder: "до след.";
+                mono: true;
                 container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
                 edited(t) => {
                     Grid.block-edited(root.b.index, "source-text", t);
@@ -202,7 +204,8 @@ component BlockRowView inherits ListRow {
 
 export component BlockTable inherits Rectangle {
     // assigned on resize (a binding would loop through the layout)
-    property <bool> wide: self.width >= 1000px;
+    // every column at its minimum width plus paddings and gaps
+    property <bool> wide: self.width >= 1120px;
     property <bool> narrow: false;
     changed wide => {
         self.narrow = !self.wide;
@@ -249,7 +252,7 @@ export component BlockTable inherits Rectangle {
             Label { width: 112px; text: "НАЧАЛО"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
             Label { horizontal-stretch: 1; preferred-width: 0; min-width: 120px; text: "НАЗВАНИЕ"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
             Label { width: 130px; text: "ИСТОЧНИК"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
-            Label { horizontal-stretch: 1; preferred-width: 0; min-width: 120px; text: ""; }
+            Label { horizontal-stretch: 1; preferred-width: 0; min-width: 230px; text: ""; }
             if !root.narrow: Label { width: 170px; text: "ПРИ ОПОЗДАНИИ"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
             if !root.narrow: Rectangle { width: 100px; }
             Rectangle { width: 80px; }

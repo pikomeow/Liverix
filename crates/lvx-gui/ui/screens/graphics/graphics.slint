@@ -125,7 +125,9 @@ export component GraphicsScreen inherits Page {
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: Theme.sp2;
-                GfxToolbar { }
+                GfxToolbar {
+                    compact: App.narrow || root.width < 1300px;
+                }
                 GfxCanvas {
                     vertical-stretch: 1;
                     min-height: 240px;

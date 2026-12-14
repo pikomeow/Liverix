@@ -99,6 +99,7 @@ export component PropertiesPanel inherits Rectangle {
             alignment: start;
 
             SegmentedButton {
+                dense: true;
                 segments: [{ text: "Основное" }, { text: "Вид" }, { text: "Место" }, { text: "Анимация" }];
                 selected <=> root.tab;
             }

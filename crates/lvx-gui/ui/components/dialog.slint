@@ -70,14 +70,18 @@ export component Dialog inherits Rectangle {
         TouchArea { }
 
         scroll := ScrollView {
+            // rounding makes a fitting body a pixel taller than the card: a
+            // body that fits gets exactly the visible height, so the dialog
+            // cannot be dragged or wheeled by that pixel or two
+            property <bool> fits: body.preferred-height <= card.height + 2px;
             width: parent.width;
             height: parent.height;
             horizontal-scrollbar-policy: always-off;
-            // rounding makes a fitting body a pixel taller than the card
-            vertical-scrollbar-policy: body.preferred-height > card.height + 2px ? as-needed : always-off;
+            vertical-scrollbar-policy: self.fits ? always-off : as-needed;
+            content-height: self.fits ? self.visible-height : body.preferred-height;
         body := VerticalLayout {
             width: scroll.visible-width;
-            height: self.preferred-height;
+            height: scroll.fits ? scroll.visible-height : self.preferred-height;
             padding: Theme.sp6;
             spacing: Theme.sp4;
             if root.has-icon: HorizontalLayout {

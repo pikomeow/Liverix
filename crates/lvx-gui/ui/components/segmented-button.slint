@@ -17,6 +17,8 @@ export component SegmentedButton inherits Rectangle {
     in property <[Segment]> segments;
     in-out property <int> selected: 0;
     in property <bool> enabled: true;
+    // narrow panels: tighter padding, no check mark on labelled segments
+    in property <bool> dense: false;
     callback changed(int);
 
     height: Theme.control-height;
@@ -52,12 +54,12 @@ export component SegmentedButton inherits Rectangle {
                     }
                 }
                 HorizontalLayout {
-                    padding-left: Theme.sp3;
-                    padding-right: Theme.sp3;
+                    padding-left: root.dense ? Theme.sp1 : Theme.sp3;
+                    padding-right: root.dense ? Theme.sp1 : Theme.sp3;
                     spacing: Theme.sp2;
                     alignment: center;
                     // icon-only segments keep their icon; labelled ones show a check when selected
-                    if root.selected == i || seg.has-icon: VerticalLayout {
+                    if (root.selected == i && !(root.dense && seg.text != "")) || seg.has-icon: VerticalLayout {
                         alignment: center;
                         Icon {
                             source: root.selected == i && (seg.text != "" || !seg.has-icon) ? Icons.check : seg.icon;

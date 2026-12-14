@@ -27,6 +27,8 @@ component RuleTabs inherits SegmentedButton {
 
 export component RulesScreen inherits Page {
     in property <string> scope;
+    // the tabs share the header row only when "Сохранить" still fits there
+    property <bool> tabs-inline: !App.narrow && root.width >= (root.scope == "ads" ? 1260px : 1100px);
 
     VerticalLayout {
         padding: Theme.sp4;
@@ -34,10 +36,10 @@ export component RulesScreen inherits Page {
 
         PageHeader {
             title: root.scope == "ads" ? "Реклама и анонсы" : "Заставки и переходы";
-            if !App.narrow: RuleTabs {
+            if root.tabs-inline: RuleTabs {
                 scope: root.scope;
             }
-            if Rules.dirty: VerticalLayout {
+            if Rules.dirty && root.width >= 1000px: VerticalLayout {
                 alignment: center;
                 StatusChip {
                     text: "Не сохранено";
@@ -93,7 +95,7 @@ export component RulesScreen inherits Page {
             }
         }
 
-        if App.narrow: HorizontalLayout {
+        if !root.tabs-inline: HorizontalLayout {
             RuleTabs {
                 scope: root.scope;
             }
