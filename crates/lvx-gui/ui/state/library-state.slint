@@ -116,6 +116,15 @@ export global Lib {
 
     // edit sheet
     in-out property <bool> edit-open;
+    // the drawer's tab (Основное, Показ, Права, Файл) and its folded groups,
+    // remembered between items and runs (gui.json)
+    in-out property <int> e-tab;
+    in-out property <bool> e-sound-open;
+    in-out property <bool> e-backups-open;
+    in-out property <bool> e-sponsor-open;
+    callback edit-ui-changed();
+    // close asks first when something was changed
+    callback edit-close();
     in property <MediaEdit> edit;
     in-out property <string> e-title;
     in-out property <int> e-kind;

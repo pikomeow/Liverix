@@ -10,6 +10,36 @@ import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 import { Button, ButtonVariant } from "button.slint";
 import { Checkbox } from "checkbox.slint";
+import { TabStrip, TabItem } from "tab-strip.slint";
+
+// Icon, title and explanation at the top of a dialog.
+component DialogHead inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <color> icon-tint;
+    spacing: Theme.sp4;
+    if root.has-icon: HorizontalLayout {
+        alignment: center;
+        Icon {
+            source: root.icon;
+            tint: root.icon-tint;
+        }
+    }
+    if root.title != "": Label {
+        text: root.title;
+        type-style: Theme.headline-small;
+        horizontal-alignment: root.has-icon ? center : left;
+        wrap: word-wrap;
+    }
+    if root.text != "": Label {
+        text: root.text;
+        type-style: Theme.body-medium;
+        color: Theme.color.on-surface-variant;
+        wrap: word-wrap;
+    }
+}
 
 export component Dialog inherits Rectangle {
     in property <bool> open;
@@ -21,9 +51,37 @@ export component Dialog inherits Rectangle {
     in property <length> dialog-width: 440px;
     in property <bool> dismissible: true;
     callback dismissed();
+    // tabs under the title; with tabs the title stays in place and only the
+    // open tab scrolls. The bodies go under `if root.tab == n:`.
+    in property <[TabItem]> tabs;
+    in-out property <int> tab;
+    callback tab-changed(int);
+    // the pinned action row: an error line, Отмена and the primary button
+    in property <bool> actions;
+    in property <string> primary-text: "Сохранить";
+    in property <image> primary-icon: Icons.save;
+    in property <bool> primary-enabled: true;
+    in property <string> error;
+    // an optional text button on the left of the row ("Проверить")
+    in property <string> secondary-text;
+    in property <image> secondary-icon;
+    in property <string> secondary-tooltip;
+    callback primary();
+    callback cancel();
+    callback secondary();
 
+    property <bool> pinned-head: root.tabs.length > 0;
+
+    // dialogs are created when they open: fade in from creation
+    property <bool> entered;
+    init => {
+        self.entered = true;
+        if self.open {
+            keys.focus();
+        }
+    }
     visible: open || self.opacity > 0;
-    opacity: open ? 1 : 0;
+    opacity: open && entered ? 1 : 0;
     animate opacity { duration: Theme.motion-short; }
     background: Theme.color.scrim.with-alpha(0.32);
 
@@ -54,57 +112,116 @@ export component Dialog inherits Rectangle {
     }
 
     card := Rectangle {
+        property <length> chrome: head.height + strip.height + foot.height;
         width: min(root.dialog-width, root.width - 48px);
-        height: min(body.preferred-height, max(120px, root.height - 32px));
-        y: (root.height - self.height) / 2 + (root.open ? 0 : 16px);
+        height: min(self.chrome + body.preferred-height, max(120px, root.height - 32px));
+        y: (root.height - self.height) / 2 + (root.open && root.entered ? 0 : 16px);
         animate y { duration: Theme.motion-medium; easing: ease-out; }
         border-radius: Theme.radius-xl;
         background: Theme.color.surface-container-high;
         drop-shadow-blur: 16px;
         drop-shadow-offset-y: 6px;
         drop-shadow-color: Theme.color.shadow.with-alpha(0.3);
+        clip: true;
         accessible-role: groupbox;
         accessible-label: root.title;
 
         // swallow clicks so they do not reach the scrim
         TouchArea { }
 
-        scroll := ScrollView {
-            // rounding makes a fitting body a pixel taller than the card: a
-            // body that fits gets exactly the visible height, so the dialog
-            // cannot be dragged or wheeled by that pixel or two
-            property <bool> fits: body.preferred-height <= card.height + 2px;
-            width: parent.width;
-            height: parent.height;
-            horizontal-scrollbar-policy: always-off;
-            vertical-scrollbar-policy: self.fits ? always-off : as-needed;
-            content-height: self.fits ? self.visible-height : body.preferred-height;
-        body := VerticalLayout {
-            width: scroll.visible-width;
-            height: scroll.fits ? scroll.visible-height : self.preferred-height;
-            padding: Theme.sp6;
-            spacing: Theme.sp4;
-            if root.has-icon: HorizontalLayout {
-                alignment: center;
-                Icon {
-                    source: root.icon;
-                    tint: root.icon-tint;
+        VerticalLayout {
+            head := DialogHead {
+                visible: root.pinned-head;
+                height: root.pinned-head ? self.preferred-height : 0;
+                padding: Theme.sp6;
+                padding-bottom: Theme.sp3;
+                title: root.title;
+                text: root.text;
+                icon: root.icon;
+                has-icon: root.has-icon && root.pinned-head;
+                icon-tint: root.icon-tint;
+            }
+            strip := TabStrip {
+                visible: root.pinned-head;
+                height: root.pinned-head ? Theme.dense(40px, 44px) : 0;
+                tabs: root.tabs;
+                selected <=> root.tab;
+                changed(i) => {
+                    root.tab-changed(i);
                 }
             }
-            if root.title != "": Label {
-                text: root.title;
-                type-style: Theme.headline-small;
-                horizontal-alignment: root.has-icon ? center : left;
-                wrap: word-wrap;
+            scroll := ScrollView {
+                // rounding makes a fitting body a pixel taller than the card:
+                // a body that fits gets exactly the visible height, so the
+                // dialog cannot be dragged or wheeled by that pixel or two
+                property <bool> fits: body.preferred-height <= card.height - card.chrome + 2px;
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                vertical-scrollbar-policy: self.fits ? always-off : as-needed;
+                content-height: self.fits ? self.visible-height : body.preferred-height;
+                body := VerticalLayout {
+                    width: scroll.visible-width;
+                    height: scroll.fits ? scroll.visible-height : self.preferred-height;
+                    padding: Theme.sp6;
+                    padding-top: root.pinned-head ? Theme.sp4 : Theme.sp6;
+                    padding-bottom: root.actions ? Theme.sp3 : Theme.sp6;
+                    spacing: Theme.sp4;
+                    if !root.pinned-head: DialogHead {
+                        title: root.title;
+                        text: root.text;
+                        icon: root.icon;
+                        has-icon: root.has-icon;
+                        icon-tint: root.icon-tint;
+                    }
+                    @children
+                }
             }
-            if root.text != "": Label {
-                text: root.text;
-                type-style: Theme.body-medium;
-                color: Theme.color.on-surface-variant;
-                wrap: word-wrap;
+            foot := VerticalLayout {
+                visible: root.actions;
+                height: root.actions ? self.preferred-height : 0;
+                padding-left: Theme.sp6;
+                padding-right: Theme.sp6;
+                padding-top: Theme.sp3;
+                padding-bottom: Theme.sp4;
+                spacing: Theme.sp2;
+                if root.error != "": Label {
+                    text: root.error;
+                    color: Theme.color.error;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: Theme.sp2;
+                    if root.secondary-text != "": Button {
+                        text: root.secondary-text;
+                        icon: root.secondary-icon;
+                        has-icon: true;
+                        tooltip: root.secondary-tooltip;
+                        variant: ButtonVariant.text;
+                        clicked => {
+                            root.secondary();
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "Отмена";
+                        variant: ButtonVariant.text;
+                        clicked => {
+                            root.cancel();
+                        }
+                    }
+                    Button {
+                        text: root.primary-text;
+                        icon: root.primary-icon;
+                        has-icon: true;
+                        enabled: root.primary-enabled;
+                        clicked => {
+                            root.primary();
+                        }
+                    }
+                }
             }
-            @children
-        }
         }
     }
 }

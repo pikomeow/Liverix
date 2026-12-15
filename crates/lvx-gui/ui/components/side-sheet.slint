@@ -1,20 +1,44 @@
 // M3 standard side sheet: a panel docked to the right edge for item
-// properties and secondary tools. Slides in/out; content scrolls.
+// properties and secondary tools. Slides in/out. The header (title, a
+// monospace subtitle, status chips), the tabs and the action row stay in
+// place; only the content between them scrolls.
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme/tokens.slint";
 import { Icons } from "../theme/icons.slint";
 import { Label } from "label.slint";
 import { IconButton } from "icon-button.slint";
+import { Button, ButtonVariant } from "button.slint";
+import { StatusChip, StatusTone } from "indicators.slint";
+import { TabStrip, TabItem } from "tab-strip.slint";
 
 export component SideSheet inherits Rectangle {
     in property <string> title;
+    // under the title, monospace: an id, a file name
+    in property <string> subtitle;
+    // status chips in the header: a problem and a neutral note
+    in property <string> alert;
+    in property <string> note;
+    in property <image> note-icon;
     in property <bool> open;
     in property <length> sheet-width: 360px;
+    // the space the sheet may take (the screen's width minus a margin)
+    in property <length> room: 100000px;
     in property <bool> closable: true;
+    // tabs under the header; empty = none
+    in property <[TabItem]> tabs;
+    in-out property <int> tab;
+    callback tab-changed(int);
+    // the pinned action row: Отмена + the primary button
+    in property <bool> actions;
+    in property <string> primary-text: "Сохранить";
+    in property <bool> primary-enabled: true;
+    callback primary();
+    callback cancel();
     callback close();
 
-    width: open ? sheet-width : 0;
+    property <length> w: min(root.sheet-width, root.room);
+    width: open ? w : 0;
     animate width { duration: Theme.motion-medium; easing: ease-in-out; }
     background: Theme.color.surface-container-low;
     clip: true;
@@ -36,24 +60,62 @@ export component SideSheet inherits Rectangle {
 
     VerticalLayout {
         x: 1px;
-        width: root.sheet-width - 1px;
-        HorizontalLayout {
+        width: root.w - 1px;
+        VerticalLayout {
             padding-left: Theme.sp6;
             padding-right: Theme.sp3;
             padding-top: Theme.sp3;
-            padding-bottom: Theme.sp2;
-            spacing: Theme.sp2;
-            Label {
-                horizontal-stretch: 1;
-                text: root.title;
-                type-style: Theme.title-large;
-            }
-            if root.closable: IconButton {
-                icon: Icons.close;
-                tooltip: "Закрыть";
-                clicked => {
-                    root.close();
+            padding-bottom: root.tabs.length > 0 ? Theme.sp1 : Theme.sp2;
+            spacing: Theme.sp1;
+            HorizontalLayout {
+                spacing: Theme.sp2;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    min-width: 0;
+                    alignment: center;
+                    Label {
+                        text: root.title;
+                        type-style: Theme.title-large;
+                        overflow: elide;
+                    }
+                    if root.subtitle != "": Label {
+                        text: root.subtitle;
+                        mono: true;
+                        type-style: Theme.body-small;
+                        color: Theme.color.on-surface-variant;
+                        overflow: elide;
+                    }
                 }
+                if root.closable: VerticalLayout {
+                    alignment: start;
+                    IconButton {
+                        icon: Icons.close;
+                        tooltip: "Закрыть";
+                        clicked => {
+                            root.close();
+                        }
+                    }
+                }
+            }
+            if root.alert != "" || root.note != "": HorizontalLayout {
+                spacing: Theme.sp2;
+                alignment: start;
+                if root.alert != "": StatusChip {
+                    text: root.alert;
+                    tone: StatusTone.error;
+                }
+                if root.note != "": StatusChip {
+                    text: root.note;
+                    tone: StatusTone.info;
+                    icon: root.note-icon;
+                }
+            }
+        }
+        if root.tabs.length > 0: TabStrip {
+            tabs: root.tabs;
+            selected <=> root.tab;
+            changed(i) => {
+                root.tab-changed(i);
             }
         }
         sv := ScrollView {
@@ -63,10 +125,38 @@ export component SideSheet inherits Rectangle {
                 padding-left: Theme.sp6;
                 padding-right: Theme.sp6;
                 padding-bottom: Theme.sp6;
-                padding-top: Theme.sp2;
+                padding-top: root.tabs.length > 0 ? Theme.sp4 : Theme.sp2;
                 spacing: Theme.sp4;
                 alignment: start;
                 @children
+            }
+        }
+        if root.actions: Rectangle {
+            height: 1px;
+            background: Theme.color.outline-variant;
+        }
+        if root.actions: HorizontalLayout {
+            padding-left: Theme.sp6;
+            padding-right: Theme.sp6;
+            padding-top: Theme.sp3;
+            padding-bottom: Theme.sp3;
+            spacing: Theme.sp2;
+            alignment: end;
+            Button {
+                text: "Отмена";
+                variant: ButtonVariant.text;
+                clicked => {
+                    root.cancel();
+                }
+            }
+            Button {
+                text: root.primary-text;
+                icon: Icons.save;
+                has-icon: true;
+                enabled: root.primary-enabled;
+                clicked => {
+                    root.primary();
+                }
             }
         }
     }

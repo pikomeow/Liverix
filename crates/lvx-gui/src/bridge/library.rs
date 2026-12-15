@@ -83,6 +83,8 @@ pub fn connect(ui: &AppWindow) {
     g.on_open_edit(|row| with(move |c| open_edit(c, row)));
     g.on_validate_edit(|| with(validate_edit));
     g.on_save_edit(|| with(save_edit));
+    g.on_edit_close(|| with(edit_close));
+    g.on_edit_ui_changed(|| with(edit_ui_changed));
     g.on_row_action(|row, a| with(move |c| row_action(c, row, a.as_str())));
     g.on_bulk(|a, arg| with(move |c| super::bulk::bulk(c, a.as_str(), arg)));
     g.on_bulk_category(|cat| with(move |c| super::bulk::set_category(c, cat.to_string())));
@@ -244,8 +246,20 @@ pub fn refresh(c: &mut Ctx) {
     let ids: HashSet<&str> = c.model.library.iter().map(|m| m.id.as_str()).collect();
     c.lib.checked.retain(|id| ids.contains(id.as_str()));
     let rows: Vec<MediaRow> = c.lib.shown.iter().enumerate().map(|(r, &i)| media_row(c, r, &c.model.library[i])).collect();
-    c.lib.rows = Rc::new(VecModel::from(rows));
-    g.set_items(c.lib.rows.clone().into());
+    // the same model is kept: changed rows are patched, the list keeps its
+    // scroll position (a new model on every reload redrew everything)
+    if c.lib.rows.row_count() == rows.len() {
+        for (i, r) in rows.into_iter().enumerate() {
+            if c.lib.rows.row_data(i).as_ref() != Some(&r) {
+                c.lib.rows.set_row_data(i, r);
+            }
+        }
+    } else {
+        c.lib.rows.set_vec(rows);
+    }
+    if g.get_items().as_any().downcast_ref::<VecModel<MediaRow>>().is_none_or(|m| !std::ptr::eq(m, &*c.lib.rows)) {
+        g.set_items(c.lib.rows.clone().into());
+    }
     let total: i64 = c.lib.shown.iter().map(|&i| c.model.library[i].play_duration()).sum();
     let problems = c.model.library.iter().filter(|m| filter::has_problem(m)).count();
     g.set_summary(
@@ -288,7 +302,9 @@ fn lines(c: &mut Ctx) {
     let cols = c.lib.columns.max(1);
     g.set_columns(cols as i32);
     if !g.get_grid() {
-        g.set_lines(vec_model(Vec::new()));
+        if g.get_lines().row_count() > 0 {
+            g.set_lines(vec_model(Vec::new()));
+        }
         return;
     }
     let rows: Vec<MediaRow> = c.lib.rows.iter().collect();
@@ -302,14 +318,14 @@ pub(super) fn update_checks(c: &mut Ctx) {
             let on = c.lib.checked.contains(row.id.as_str());
             if row.checked != on {
                 row.checked = on;
-                c.lib.rows.set_row_data(r, row);
+                c.lib.rows.set_row_data(r, row.clone());
+                patch_tile(c, r, row);
             }
         }
     }
     if let Some(ui) = c.window() {
         ui.global::<Lib>().set_checked_count(c.lib.checked.len() as i32);
     }
-    lines(c);
 }
 
 /// A thumbnail arrived: patch the row in place.
@@ -321,10 +337,25 @@ pub fn thumb_arrived(c: &mut Ctx, id: &str) {
         {
             row.thumb = img.clone();
             row.has_thumb = true;
-            c.lib.rows.set_row_data(r, row);
+            c.lib.rows.set_row_data(r, row.clone());
+            patch_tile(c, r, row);
         }
     }
-    lines(c);
+}
+
+/// Replace one tile of the grid view in place (no rebuild of all lines).
+fn patch_tile(c: &Ctx, r: usize, row: MediaRow) {
+    let Some(ui) = c.window() else { return };
+    let g = ui.global::<Lib>();
+    if !g.get_grid() {
+        return;
+    }
+    let cols = c.lib.columns.max(1);
+    if let Some(line) = g.get_lines().row_data(r / cols)
+        && r % cols < line.tiles.row_count()
+    {
+        line.tiles.set_row_data(r % cols, row);
+    }
 }
 
 fn open_edit(c: &mut Ctx, row: i32) {
@@ -373,6 +404,11 @@ fn open_edit(c: &mut Ctx, row: i32) {
     g.set_e_subs_options(vec_model(subs.into_iter().map(|(l, _)| SharedString::from(l)).collect()));
     g.set_e_stream(m.scene.is_none() && (m.is_url() || m.kind == MediaKind::Stream));
     g.set_e_backups(m.backup_urls.join(" ").into());
+    let s = &c.prefs.sheets;
+    g.set_e_tab(s.get("media.tab").copied().unwrap_or(0).clamp(0, 3));
+    g.set_e_sound_open(s.get("media.sound").is_some_and(|v| *v != 0));
+    g.set_e_backups_open(s.get("media.backups").is_some_and(|v| *v != 0));
+    g.set_e_sponsor_open(s.get("media.sponsor").is_some_and(|v| *v != 0));
     g.set_focused(row);
     g.set_edit_open(true);
     c.lib.edit_id = Some(id);
@@ -408,20 +444,53 @@ fn validate_edit(c: &mut Ctx) {
     g.set_e_rights_error(rights.into());
 }
 
-fn save_edit(c: &mut Ctx) {
-    validate_edit(c);
+/// The drawer's tab and folded groups, for the next item and the next run.
+fn edit_ui_changed(c: &mut Ctx) {
     let Some(ui) = c.window() else { return };
     let g = ui.global::<Lib>();
-    if !g.get_e_volume_error().is_empty() || !g.get_e_weight_error().is_empty() {
-        return;
+    let s = &mut c.prefs.sheets;
+    s.insert("media.tab".into(), g.get_e_tab());
+    s.insert("media.sound".into(), g.get_e_sound_open() as i32);
+    s.insert("media.backups".into(), g.get_e_backups_open() as i32);
+    s.insert("media.sponsor".into(), g.get_e_sponsor_open() as i32);
+    c.prefs.save();
+}
+
+/// Close the drawer; with unsaved changes ask first.
+fn edit_close(c: &mut Ctx) {
+    let original = c.lib.edit_id.clone().and_then(|id| item(c, &id));
+    let changed = match (read_edit(c), original) {
+        (Some(Ok(m)), Some(o)) => m != o,
+        (Some(Err(_)), Some(_)) => true,
+        _ => false,
+    };
+    let close = |c: &mut Ctx| {
+        if let Some(ui) = c.window() {
+            ui.global::<Lib>().set_edit_open(false);
+        }
+    };
+    if changed {
+        c.ask("Закрыть без сохранения?", "Изменения свойств ролика будут потеряны.", "Не сохранять", close);
+    } else {
+        close(c);
     }
-    let Some(mut m) = c.lib.edit_id.clone().and_then(|id| item(c, &id)) else { return };
+}
+
+/// The item as typed in the drawer; `None` without an open item, `Err`
+/// for a field that does not read.
+fn read_edit(c: &mut Ctx) -> Option<Result<MediaItem, String>> {
+    let ui = c.window()?;
+    let g = ui.global::<Lib>();
+    let mut m = c.lib.edit_id.clone().and_then(|id| item(c, &id))?;
+    let (Some(volume), Some(weight)) = (parse_num(&g.get_e_volume()), parse_num(&g.get_e_weight())) else {
+        return Some(Err("Громкость и вес — числа".into()));
+    };
     m.title = g.get_e_title().trim().to_string();
     m.kind = KINDS.get(g.get_e_kind().max(0) as usize).copied().unwrap_or(m.kind);
     let cat = g.get_e_category().trim().to_string();
     m.category = (!cat.is_empty()).then_some(cat);
-    m.volume_db = parse_num(&g.get_e_volume()).unwrap_or(0.0) as f32;
-    m.weight = parse_num(&g.get_e_weight()).unwrap_or(1.0);
+    m.volume_db = volume as f32;
+    m.weight = weight;
     m.enabled = g.get_e_enabled();
     m.folder = folders::option_path(c, g.get_e_folder());
     m.audio_track = usize::try_from(g.get_e_audio() - 1).ok().and_then(|i| m.probe.audio_streams.get(i)).map(|s| s.index);
@@ -436,20 +505,30 @@ fn save_edit(c: &mut Ctx) {
     }
     match super::shared::read_edit(c) {
         Ok(r) => m.rights = r,
-        Err(e) => {
-            c.toast(e, true);
-            return;
-        }
+        Err(e) => return Some(Err(e)),
     }
     match super::cues::read(c) {
         Ok(cues) => m.cues = cues,
-        Err(e) => {
-            c.toast(e, true);
-            return;
-        }
+        Err(e) => return Some(Err(e)),
     }
-    g.set_edit_open(false);
-    put_media(c, m, "Сохранено");
+    Some(Ok(m))
+}
+
+fn save_edit(c: &mut Ctx) {
+    validate_edit(c);
+    let Some(ui) = c.window() else { return };
+    let g = ui.global::<Lib>();
+    if !g.get_e_volume_error().is_empty() || !g.get_e_weight_error().is_empty() {
+        return;
+    }
+    match read_edit(c) {
+        Some(Ok(m)) => {
+            g.set_edit_open(false);
+            put_media(c, m, "Сохранено");
+        }
+        Some(Err(e)) => c.toast(e, true),
+        None => {}
+    }
 }
 
 fn put_media(c: &mut Ctx, m: MediaItem, done: &'static str) {

@@ -632,7 +632,13 @@ pub fn log_changed(c: &mut Ctx) {
         .take(6)
         .map(|l| LogRow { at: l.at.clone().into(), level: l.level.clone().into(), text: l.text.clone().into() })
         .collect();
-    ui.global::<Air>().set_recent_events(model(rows));
+    // most events are info lines: the six warnings shown stay the same
+    let g = ui.global::<Air>();
+    let old = g.get_recent_events();
+    if old.row_count() == rows.len() && rows.iter().enumerate().all(|(i, r)| old.row_data(i).as_ref() == Some(r)) {
+        return;
+    }
+    g.set_recent_events(model(rows));
 }
 
 /// Restore the queue panel width.

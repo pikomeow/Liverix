@@ -1,280 +1,268 @@
-// Recording of the broadcast to files: on / off, format (video or sound
-// only), picture and sound (as on air or encoded again), folder, file
-// length and size, how long and how much to keep. The recorder runs apart
-// from the encoder: saving never interrupts the broadcast.
+// Recording of the broadcast to files: on / off, format and folder first;
+// file length, picture, sound and how much to keep folded with a summary.
+// The recorder runs apart from the encoder: saving never interrupts the
+// broadcast.
 
-import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme/tokens.slint";
 import { Icons } from "../../theme/icons.slint";
-import { Dialog, DialogActions } from "../../components/dialog.slint";
+import { Dialog } from "../../components/dialog.slint";
 import { TextField } from "../../components/text-field.slint";
 import { Select } from "../../components/select.slint";
 import { Switch } from "../../components/switch.slint";
 import { Label } from "../../components/label.slint";
-import { Button, ButtonVariant } from "../../components/button.slint";
 import { IconButton } from "../../components/icon-button.slint";
+import { Expander, ExpanderBody } from "../../components/expander.slint";
 import { Src } from "../../state/sources-state.slint";
-
-component Section inherits VerticalLayout {
-    in property <string> title;
-    in property <string> hint;
-    spacing: Theme.sp3;
-    padding-top: Theme.sp2;
-    VerticalLayout {
-        spacing: 2px;
-        Label {
-            text: root.title;
-            type-style: Theme.title-small;
-            color: Theme.color.primary;
-        }
-        if root.hint != "": Label {
-            text: root.hint;
-            type-style: Theme.body-small;
-            color: Theme.color.on-surface-variant;
-            wrap: word-wrap;
-        }
-    }
-    @children
-}
 
 component Field inherits TextField {
     horizontal-stretch: 1;
+    min-width: 0;
+    preferred-width: 400px;
     container-color: Theme.color.surface-container-high;
 }
 
 component Choice inherits Select {
     horizontal-stretch: 1;
+    min-width: 0;
+    preferred-width: 400px;
     container-color: Theme.color.surface-container-high;
 }
 
 export component RecordDialog inherits Dialog {
+    in-out property <bool> x-files;
+    in-out property <bool> x-picture;
+    in-out property <bool> x-sound;
+    in-out property <bool> x-keep;
     open: Src.dialog == "record";
-    dialog-width: 720px;
+    dialog-width: 640px;
     title: "Запись эфира";
-    text: "Пишется то же, что уходит в эфир: с графикой и звуком. Запись идёт отдельно от кодировщика — изменение настроек не прерывает эфир.";
+    text: "Пишется то же, что в эфире, с графикой и звуком. Настройки не прерывают эфир.";
     has-icon: true;
     icon: Icons.radio-button-checked;
+    actions: true;
+    error: Src.r-error;
     dismissed => {
         Src.dialog = "";
+    }
+    cancel => {
+        Src.dialog = "";
+    }
+    primary => {
+        Src.record-save();
     }
 
     Switch {
         text: "Записывать эфир";
         checked <=> Src.r-enabled;
     }
-
-    sv := ScrollView {
-        height: min(520px, root.height - 300px);
+    HorizontalLayout {
+        spacing: Theme.sp3;
+        Choice {
+            label: "Формат";
+            options: [
+                "MP4 — открывается везде",
+                "MKV (Matroska) — любые кодеки",
+                "TS — самый надёжный",
+                "MOV — для монтажа",
+                "FLV",
+                "MP3 — только звук",
+                "M4A (AAC) — только звук",
+                "OGG (Opus) — только звук",
+                "FLAC — звук без потерь",
+                "WAV — звук без сжатия",
+            ];
+            current-index <=> Src.r-format;
+            selected => {
+                Src.record-format-changed();
+            }
+            supporting: "MP4, MOV и M4A пишутся фрагментами: файл читается даже после сбоя";
+        }
+        Field {
+            label: "Префикс имени";
+            text <=> Src.r-prefix;
+            placeholder: Src.r-prefix-hint;
+            supporting: "Имя: префикс-дата-время";
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Field {
+            label: "Папка";
+            text <=> Src.r-dir;
+            mono: true;
+            supporting: "Полный путь или папка внутри папки канала";
+        }
         VerticalLayout {
-            width: sv.visible-width;
-            padding-right: Theme.sp3;
-            spacing: Theme.sp3;
-
-            Section {
-                title: "Файлы";
-                HorizontalLayout {
-                    spacing: Theme.sp3;
-                    Choice {
-                        label: "Формат";
-                        options: [
-                            "MP4 — открывается везде",
-                            "MKV (Matroska) — любые кодеки",
-                            "TS — самый надёжный",
-                            "MOV — для монтажа",
-                            "FLV",
-                            "MP3 — только звук",
-                            "M4A (AAC) — только звук",
-                            "OGG (Opus) — только звук",
-                            "FLAC — звук без потерь",
-                            "WAV — звук без сжатия",
-                        ];
-                        current-index <=> Src.r-format;
-                        selected => {
-                            Src.record-format-changed();
-                        }
-                        supporting: "MP4, MOV и M4A пишутся фрагментами: файл читается даже после сбоя";
-                    }
-                    Field {
-                        label: "Префикс имени";
-                        text <=> Src.r-prefix;
-                        placeholder: Src.r-prefix-hint;
-                        supporting: "Имя: префикс-дата-время";
-                    }
-                }
-                HorizontalLayout {
-                    spacing: Theme.sp2;
-                    Field {
-                        label: "Папка";
-                        text <=> Src.r-dir;
-                        mono: true;
-                        supporting: "Полный путь или папка внутри папки канала";
-                    }
-                    VerticalLayout {
-                        alignment: start;
-                        padding-top: 4px;
-                        IconButton {
-                            icon: Icons.folder-open;
-                            tooltip: "Выбрать папку";
-                            clicked => {
-                                Src.record-browse();
-                            }
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: Theme.sp3;
-                    Field {
-                        label: "Длина файла";
-                        suffix: "мин";
-                        text <=> Src.r-segment;
-                        mono: true;
-                        supporting: "Новый файл через это время";
-                    }
-                    Field {
-                        label: "Максимальный размер файла";
-                        suffix: "МБ";
-                        text <=> Src.r-max-mb;
-                        placeholder: "без ограничения";
-                        mono: true;
-                        supporting: "Длина файла сокращается по битрейту записи";
-                    }
-                }
-            }
-
-            if !Src.r-audio-only: Section {
-                title: "Изображение";
-                hint: "«Как в эфире» не нагружает компьютер. Своё сжатие — другой кодек, размер или качество, но кодируется ещё раз.";
-                HorizontalLayout {
-                    spacing: Theme.sp3;
-                    Choice {
-                        label: "Кодек";
-                        options: Src.r-vcodecs;
-                        current-index <=> Src.r-vcodec;
-                    }
-                    Choice {
-                        label: "Размер кадра";
-                        options: ["Как в эфире", "2160p (4K)", "1440p", "1080p", "720p", "576p", "480p", "360p"];
-                        current-index <=> Src.r-height;
-                        enabled: Src.r-vcodec > 0;
-                    }
-                }
-                if Src.r-vcodec > 0: HorizontalLayout {
-                    spacing: Theme.sp3;
-                    Choice {
-                        label: "Сжатие";
-                        options: ["Качество (CRF)", "Битрейт"];
-                        current-index <=> Src.r-vmode;
-                    }
-                    if Src.r-vmode == 0: Field {
-                        label: "Качество";
-                        text <=> Src.r-crf;
-                        placeholder: "23";
-                        mono: true;
-                        supporting: "0–51, меньше — лучше";
-                    }
-                    if Src.r-vmode == 1: Field {
-                        label: "Битрейт видео";
-                        text <=> Src.r-vbitrate;
-                        placeholder: "4000k";
-                        mono: true;
-                        supporting: "k — кбит/с, M — Мбит/с";
-                    }
-                    Choice {
-                        label: "Пресет скорости";
-                        options: ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow"];
-                        current-index <=> Src.r-preset;
-                    }
-                }
-            }
-
-            Section {
-                title: "Звук";
-                hint: Src.r-a-copy ? "Как в эфире: без перекодирования." : "Звук кодируется заново с этими настройками.";
-                HorizontalLayout {
-                    spacing: Theme.sp3;
-                    Choice {
-                        label: "Кодек";
-                        options: Src.r-acodecs;
-                        current-index <=> Src.r-acodec;
-                        selected => {
-                            Src.record-acodec-changed();
-                        }
-                    }
-                    if Src.r-a-has-bitrate: Field {
-                        label: "Битрейт звука";
-                        text <=> Src.r-abitrate;
-                        placeholder: "192k";
-                        mono: true;
-                        supporting: "Например 128k, 192k, 320k";
-                    }
-                    if Src.r-a-has-bits: Choice {
-                        label: "Разрядность";
-                        options: ["16 бит", "24 бита"];
-                        current-index <=> Src.r-bits;
-                    }
-                }
-                HorizontalLayout {
-                    spacing: Theme.sp3;
-                    Choice {
-                        label: "Частота";
-                        options: ["Как в эфире", "22 050 Гц", "32 000 Гц", "44 100 Гц", "48 000 Гц", "96 000 Гц"];
-                        current-index <=> Src.r-arate;
-                        enabled: !Src.r-a-copy;
-                        supporting: "Opus пишется в 48 000 Гц";
-                    }
-                    Choice {
-                        label: "Каналы";
-                        options: ["Как в эфире", "Моно", "Стерео"];
-                        current-index <=> Src.r-achannels;
-                        enabled: !Src.r-a-copy;
-                    }
-                }
-            }
-
-            Section {
-                title: "Хранение";
-                HorizontalLayout {
-                    spacing: Theme.sp3;
-                    Field {
-                        label: "Хранить";
-                        suffix: "дней";
-                        text <=> Src.r-keep-days;
-                        placeholder: "всегда";
-                        mono: true;
-                    }
-                    Field {
-                        label: "Всего на диске не больше";
-                        suffix: "ГБ";
-                        text <=> Src.r-max-gb;
-                        placeholder: "без ограничения";
-                        mono: true;
-                        supporting: "Старые записи удаляются, текущая — никогда";
-                    }
+            alignment: start;
+            padding-top: 4px;
+            IconButton {
+                icon: Icons.folder-open;
+                tooltip: "Выбрать папку";
+                clicked => {
+                    Src.record-browse();
                 }
             }
         }
     }
-
-    if Src.r-error != "": Label {
-        text: Src.r-error;
-        color: Theme.color.error;
-        wrap: word-wrap;
-    }
-
-    DialogActions {
-        Button {
-            text: "Отмена";
-            variant: ButtonVariant.text;
-            clicked => {
-                Src.dialog = "";
+    VerticalLayout {
+        spacing: Theme.sp3;
+        files := Expander {
+            title: "Длина и размер файлов";
+            summary: (Src.r-segment != "" ? Src.r-segment + " мин" : "") + (Src.r-max-mb != "" ? " · до " + Src.r-max-mb + " МБ" : "");
+            open <=> root.x-files;
+        }
+        if files.open: ExpanderBody {
+            HorizontalLayout {
+                spacing: Theme.sp3;
+                Field {
+                    label: "Длина файла";
+                    suffix: "мин";
+                    text <=> Src.r-segment;
+                    mono: true;
+                    supporting: "Новый файл через это время";
+                }
+                Field {
+                    label: "Максимальный размер файла";
+                    suffix: "МБ";
+                    text <=> Src.r-max-mb;
+                    placeholder: "без ограничения";
+                    mono: true;
+                    supporting: "Файл короче, если упирается в размер";
+                }
             }
         }
-        Button {
-            text: "Сохранить";
-            icon: Icons.save;
-            has-icon: true;
-            clicked => {
-                Src.record-save();
+    }
+    if !Src.r-audio-only: VerticalLayout {
+        spacing: Theme.sp3;
+        picture := Expander {
+            title: "Изображение";
+            summary: Src.r-vcodec == 0 ? "как в эфире" : Src.r-vcodecs[Src.r-vcodec];
+            open <=> root.x-picture;
+        }
+        if picture.open: ExpanderBody {
+            Label {
+                text: "«Как в эфире» не нагружает компьютер; своё сжатие кодирует ещё раз.";
+                wrap: word-wrap;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+            }
+            HorizontalLayout {
+                spacing: Theme.sp3;
+                Choice {
+                    label: "Кодек";
+                    options: Src.r-vcodecs;
+                    current-index <=> Src.r-vcodec;
+                }
+                Choice {
+                    label: "Размер кадра";
+                    options: ["Как в эфире", "2160p (4K)", "1440p", "1080p", "720p", "576p", "480p", "360p"];
+                    current-index <=> Src.r-height;
+                    enabled: Src.r-vcodec > 0;
+                }
+            }
+            if Src.r-vcodec > 0: HorizontalLayout {
+                spacing: Theme.sp3;
+                Choice {
+                    label: "Сжатие";
+                    options: ["Качество (CRF)", "Битрейт"];
+                    current-index <=> Src.r-vmode;
+                }
+                if Src.r-vmode == 0: Field {
+                    label: "Качество";
+                    text <=> Src.r-crf;
+                    placeholder: "23";
+                    mono: true;
+                    supporting: "0–51, меньше — лучше";
+                }
+                if Src.r-vmode == 1: Field {
+                    label: "Битрейт видео";
+                    text <=> Src.r-vbitrate;
+                    placeholder: "4000k";
+                    mono: true;
+                    supporting: "k — кбит/с, M — Мбит/с";
+                }
+                Choice {
+                    label: "Пресет скорости";
+                    options: ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow"];
+                    current-index <=> Src.r-preset;
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: Theme.sp3;
+        sound := Expander {
+            title: "Звук";
+            summary: Src.r-a-copy ? "как в эфире" : Src.r-acodecs[Src.r-acodec];
+            open <=> root.x-sound;
+        }
+        if sound.open: ExpanderBody {
+            HorizontalLayout {
+                spacing: Theme.sp3;
+                Choice {
+                    label: "Кодек";
+                    options: Src.r-acodecs;
+                    current-index <=> Src.r-acodec;
+                    selected => {
+                        Src.record-acodec-changed();
+                    }
+                }
+                if Src.r-a-has-bitrate: Field {
+                    label: "Битрейт звука";
+                    text <=> Src.r-abitrate;
+                    placeholder: "192k";
+                    mono: true;
+                    supporting: "Например 128k, 192k, 320k";
+                }
+                if Src.r-a-has-bits: Choice {
+                    label: "Разрядность";
+                    options: ["16 бит", "24 бита"];
+                    current-index <=> Src.r-bits;
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.sp3;
+                Choice {
+                    label: "Частота";
+                    options: ["Как в эфире", "22 050 Гц", "32 000 Гц", "44 100 Гц", "48 000 Гц", "96 000 Гц"];
+                    current-index <=> Src.r-arate;
+                    enabled: !Src.r-a-copy;
+                    supporting: "Opus пишется в 48 000 Гц";
+                }
+                Choice {
+                    label: "Каналы";
+                    options: ["Как в эфире", "Моно", "Стерео"];
+                    current-index <=> Src.r-achannels;
+                    enabled: !Src.r-a-copy;
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: Theme.sp3;
+        keep := Expander {
+            title: "Хранение";
+            summary: (Src.r-keep-days != "" ? Src.r-keep-days + " дн." : "всегда") + (Src.r-max-gb != "" ? " · до " + Src.r-max-gb + " ГБ" : "");
+            open <=> root.x-keep;
+        }
+        if keep.open: ExpanderBody {
+            HorizontalLayout {
+                spacing: Theme.sp3;
+                Field {
+                    label: "Хранить";
+                    suffix: "дней";
+                    text <=> Src.r-keep-days;
+                    placeholder: "всегда";
+                    mono: true;
+                }
+                Field {
+                    label: "Всего на диске не больше";
+                    suffix: "ГБ";
+                    text <=> Src.r-max-gb;
+                    placeholder: "без ограничения";
+                    mono: true;
+                    supporting: "Старые записи удаляются, текущая — никогда";
+                }
             }
         }
     }

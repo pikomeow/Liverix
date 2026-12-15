@@ -86,6 +86,12 @@ pub struct Ctx {
     pub prefs: UiPrefs,
     rx: Receiver<Msg>,
     pending_confirm: Option<Action>,
+    /// Inside [`Ctx::pump`]: log lines and thumbnails of one batch update the
+    /// screens once at its end (a burst of 100 events used to rebuild the log
+    /// 100 times).
+    in_pump: bool,
+    log_new: usize,
+    air_dirty: bool,
     toast_action: Option<Action>,
     toast_serial: i32,
     /// Scale factor reported by the OS (before the user's UI scale).
@@ -183,6 +189,9 @@ pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
         prefs,
         rx,
         pending_confirm: None,
+        in_pump: false,
+        log_new: 0,
+        air_dirty: false,
         toast_action: None,
         toast_serial: 0,
         system_scale: ui.window().scale_factor(),
@@ -376,14 +385,37 @@ impl Ctx {
 
     /// Apply queued background results.
     fn pump(&mut self) {
+        self.in_pump = true;
         while let Ok(m) = self.rx.try_recv() {
             self.apply(m);
         }
+        self.in_pump = false;
+        self.flush();
         if let Some(m) = self.poller.take_preview() {
             self.apply(m);
         }
         if self.remote && crate::net::api::take_session_lost() {
             shell::session_lost(self);
+        }
+    }
+
+    /// Screen updates held back during a batch.
+    fn flush(&mut self) {
+        let n = std::mem::take(&mut self.log_new);
+        if n > 0 {
+            air::log_changed(self);
+            log::changed(self, n);
+        }
+        if std::mem::take(&mut self.air_dirty) {
+            air::status_changed(self);
+        }
+    }
+
+    /// A new log line: shown now, or at the end of the batch.
+    fn log_added(&mut self) {
+        self.log_new += 1;
+        if !self.in_pump {
+            self.flush();
         }
     }
 
@@ -496,7 +528,10 @@ impl Ctx {
             Msg::Thumb(id, f) => {
                 thumbs::arrived(self, id.clone(), f);
                 thumbs::picks_arrived(self, &id);
-                air::status_changed(self);
+                self.air_dirty = true;
+                if !self.in_pump {
+                    self.flush();
+                }
                 match self.section().as_str() {
                     "playlists" => playlists::rows_changed(self),
                     "library" => library::thumb_arrived(self, &id),
@@ -507,8 +542,7 @@ impl Ctx {
             Msg::Event(v) => {
                 notifications::event(self, &v);
                 self.model.push_log(LogLine::from_event(&v));
-                air::log_changed(self);
-                log::changed(self);
+                self.log_added();
             }
             Msg::Done(text) => self.toast(text, false),
             Msg::Error(e) => {
@@ -517,8 +551,7 @@ impl Ctx {
                     level: "warning".into(),
                     text: e.clone(),
                 });
-                air::log_changed(self);
-                log::changed(self);
+                self.log_added();
                 self.toast(e, true);
             }
             Msg::Apply(f) => f(self),

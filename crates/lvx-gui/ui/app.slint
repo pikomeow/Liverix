@@ -17,6 +17,16 @@ import { Grid } from "state/schedule-state.slint";
 import { Gfx } from "state/graphics-state.slint";
 import { Rules } from "state/rules-state.slint";
 import { Scenes } from "state/scenes-state.slint";
+import { Dl } from "state/download-state.slint";
+import { Ved } from "state/editor-state.slint";
+import { Auto } from "state/automation-state.slint";
+import { Chan } from "state/channels-state.slint";
+import { Jobs } from "state/jobs-state.slint";
+import { ServerFiles } from "state/server-files-state.slint";
+import { Src } from "state/sources-state.slint";
+import { Picker } from "state/picker-state.slint";
+import { Air } from "state/air-state.slint";
+import { Lib } from "state/library-state.slint";
 import { AppBar } from "shell/app-bar.slint";
 import { NewChannelDialog } from "shell/new-channel-dialog.slint";
 import { EncoderErrorDialog } from "shell/encoder-error-dialog.slint";
@@ -229,52 +239,52 @@ export component AppWindow inherits Window {
         }
     }
 
-    CreatePlaylistDialog { }
+    if Pl.create-open: CreatePlaylistDialog { }
 
-    ImportDialog { }
-    WatchDialog { }
-    SharedDialog { }
+    if Lib.import-open: ImportDialog { }
+    if Lib.watch-open: WatchDialog { }
+    if Lib.shared-open: SharedDialog { }
 
-    DownloadDialog { }
+    if Dl.open: DownloadDialog { }
 
-    EditorDialog { }
+    if Ved.open: EditorDialog { }
 
-    FolderDialog { }
+    if Lib.folder-dialog != "": FolderDialog { }
 
-    PlateEditorDialog { }
-    FontDialog { }
+    if Gfx.pe-open: PlateEditorDialog { }
+    if Gfx.font-open: FontDialog { }
 
-    TextureDialog { }
+    if Gfx.tex-open: TextureDialog { }
 
-    AddGraphicDialog { }
+    if Gfx.add-open: AddGraphicDialog { }
 
-    RuleWizard { }
+    if Rules.wizard-open: RuleWizard { }
 
-    ExceptionsDialog { }
-    AutomationEditor { }
+    if Grid.exceptions-open: ExceptionsDialog { }
+    if Auto.editor-open: AutomationEditor { }
 
-    ChannelsDialog { }
+    if Chan.open && Chan.form == "": ChannelsDialog { }
 
-    ChannelExportDialog { }
+    if Chan.form == "export": ChannelExportDialog { }
 
-    ChannelImportDialog { }
+    if Chan.form == "import": ChannelImportDialog { }
 
-    JobsDialog { }
+    if Jobs.open: JobsDialog { }
 
-    ServerFolderDialog { }
+    if ServerFiles.open: ServerFolderDialog { }
 
-    ChannelFormDialog { }
+    if Chan.form == "rename" || Chan.form == "duplicate": ChannelFormDialog { }
 
-    NewChannelDialog { }
+    if App.new-channel-open: NewChannelDialog { }
 
-    SourceEditDialog { }
+    if Src.dialog == "output" || Src.dialog == "stream": SourceEditDialog { }
 
-    EncoderDialog { }
-    RecordDialog { }
+    if Src.dialog == "encoder": EncoderDialog { }
+    if Src.dialog == "record": RecordDialog { }
 
-    MediaPickerDialog { }
+    if Picker.open: MediaPickerDialog { }
 
-    AirActionDialog { }
+    if Air.action-dialog > 0: AirActionDialog { }
 
     ConfirmDialog {
         open: App.confirm-open;
@@ -296,7 +306,7 @@ export component AppWindow inherits Window {
         }
     }
 
-    EncoderErrorDialog { }
+    if App.encoder-error-open: EncoderErrorDialog { }
 
     TooltipLayer {
         bound-width: root.width;

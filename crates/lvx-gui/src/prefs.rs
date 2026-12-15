@@ -161,6 +161,9 @@ pub struct UiPrefs {
     pub section: String,
     /// Splitter positions by id.
     pub panels: HashMap<String, f32>,
+    /// Tabs and folded groups of sheets and dialogs by id
+    /// (`media.tab` = 2, `media.sound` = 1).
+    pub sheets: HashMap<String, i32>,
     pub library_grid: bool,
     /// The close button hides the window into the notification area
     /// (playout keeps running); quit from the tray menu.
@@ -202,6 +205,7 @@ impl Default for UiPrefs {
             nav_expanded: true,
             section: "home".into(),
             panels: HashMap::new(),
+            sheets: HashMap::new(),
             library_grid: false,
             close_to_tray: true,
             start_minimized: true,

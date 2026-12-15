@@ -5,7 +5,7 @@
 //! morning report of the nightly check.
 
 use chrono::{DateTime, Local, Utc};
-use slint::{ComponentHandle, SharedString};
+use slint::{ComponentHandle, Model, SharedString, VecModel};
 
 use super::{Ctx, vec_model, with};
 use crate::model::LogLine;
@@ -109,7 +109,8 @@ fn reload(c: &mut Ctx) {
 }
 
 /// A live event arrived.
-pub fn changed(c: &mut Ctx) {
+/// `n` new lines arrived.
+pub fn changed(c: &mut Ctx, n: usize) {
     if c.section() != "log" {
         return;
     }
@@ -119,12 +120,50 @@ pub fn changed(c: &mut Ctx) {
         return;
     }
     if g.get_paused() {
-        c.log.unseen += 1;
+        c.log.unseen += n;
         g.set_unseen(c.log.unseen as i32);
         g.set_total(c.model.log.len() as i32);
         return;
     }
-    refresh(c);
+    if !prepend(c, &g, n) {
+        refresh(c);
+    }
+}
+
+/// Live events: put the `n` newest lines on top of the shown list and drop
+/// the ones the log no longer keeps, without rebuilding the whole list (a
+/// burst of events used to clone and redraw up to 1000 rows each time).
+/// `false`: the list must be built anew.
+fn prepend(c: &mut Ctx, g: &Log, n: usize) -> bool {
+    let rows = g.get_rows();
+    let Some(list) = rows.as_any().downcast_ref::<VecModel<LogRow>>() else { return false };
+    if list.row_count() != c.log.shown.len() || n >= c.model.log.len() {
+        return false;
+    }
+    let show = [g.get_show_info(), g.get_show_warning(), g.get_show_critical()];
+    let q = g.get_query().trim().to_lowercase();
+    let fits = |l: &LogLine| show[level_class(&l.level) as usize] && (q.is_empty() || l.text.to_lowercase().contains(&q));
+    let new: Vec<LogLine> = c.model.log.iter().take(n).filter(|l| fits(l)).cloned().collect();
+    for (i, l) in new.iter().enumerate() {
+        list.insert(i, log_row(l));
+    }
+    c.log.shown.splice(0..0, new);
+    // the oldest kept line that passes the filter must close the list; at
+    // most `n` lines fell off the end of the log
+    let oldest = c.model.log.iter().rev().find(|l| fits(l));
+    for _ in 0..n {
+        if c.log.shown.is_empty() || c.log.shown.last() == oldest {
+            break;
+        }
+        c.log.shown.pop();
+        list.remove(list.row_count() - 1);
+    }
+    g.set_total(c.model.log.len() as i32);
+    true
+}
+
+fn log_row(l: &LogLine) -> LogRow {
+    LogRow { at: SharedString::from(l.at.as_str()), level: SharedString::from(l.level.as_str()), text: SharedString::from(l.text.as_str()) }
 }
 
 fn level_class(level: &str) -> u8 {
@@ -173,16 +212,7 @@ pub fn refresh(c: &mut Ctx) {
         .filter(|l| show[level_class(&l.level) as usize])
         .filter(|l| q.is_empty() || l.text.to_lowercase().contains(&q))
         .collect();
-    let rows: Vec<LogRow> = c
-        .log
-        .shown
-        .iter()
-        .map(|l| LogRow {
-            at: SharedString::from(l.at.as_str()),
-            level: SharedString::from(l.level.as_str()),
-            text: SharedString::from(l.text.as_str()),
-        })
-        .collect();
+    let rows: Vec<LogRow> = c.log.shown.iter().map(log_row).collect();
     g.set_rows(vec_model(rows));
     g.set_total(total as i32);
     g.set_unseen(c.log.unseen as i32);

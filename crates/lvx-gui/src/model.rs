@@ -134,7 +134,7 @@ pub struct StatusView {
 }
 
 /// One line of the event log.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LogLine {
     pub at: String,
     pub level: String,

@@ -100,7 +100,7 @@ export component MacroGrid inherits Rectangle {
     property <length> cell: (self.inner - (self.columns - 1) * self.gap) / self.columns;
     property <int> count: Auto.macros.length + (Auto.can-edit ? 1 : 0);
     sv := ScrollView {
-        viewport-height: max(sv.visible-height, ceil(root.count / root.columns) * (76px + root.gap));
+        content-height: max(sv.visible-height, ceil(root.count / root.columns) * (76px + root.gap));
         // compact: the quick actions panel is low
         if Auto.macros.length == 0: Label {
             x: Auto.can-edit ? root.cell + root.gap : 0;

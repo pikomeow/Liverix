@@ -126,6 +126,7 @@ pub fn snapshot(out: &Path, section: &str, width: u32, height: u32, scale: f32, 
             "air" => ui.global::<crate::shell::Air>().set_quick_tab(tab),
             "schedule" => ui.global::<crate::shell::Grid>().set_tab(tab),
             "sources" => ui.global::<crate::shell::Src>().set_tab(tab),
+            "library" => ui.global::<crate::shell::Lib>().set_e_tab(tab),
             _ => {}
         }
     }
@@ -667,6 +668,20 @@ fn demo_air(ui: &AppWindow) {
 
 /// Put a screen into a representative state for review (live mode).
 fn prepare_live(section: &str) {
+    // `LVX_SNAPSHOT_DIALOG=encoder|record` (sources) or a new automation
+    // item `macro|scenario|timer|premiere` (any section)
+    if let Ok(d) = std::env::var("LVX_SNAPSHOT_DIALOG") {
+        crate::bridge::with(move |c| {
+            if let Some(ui) = c.window() {
+                let g = ui.global::<crate::shell::Src>();
+                match d.as_str() {
+                    "encoder" => g.invoke_encoder_edit(),
+                    "record" => g.invoke_record_edit(),
+                    kind => ui.global::<crate::shell::Auto>().invoke_add(kind.into()),
+                }
+            }
+        });
+    }
     if section == "library"
         && let Ok(folder) = std::env::var("LVX_SNAPSHOT_FOLDER")
     {

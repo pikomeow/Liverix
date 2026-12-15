@@ -3,7 +3,7 @@
 
 import { Theme } from "../../theme/tokens.slint";
 import { Icons } from "../../theme/icons.slint";
-import { Dialog, DialogActions } from "../../components/dialog.slint";
+import { Dialog } from "../../components/dialog.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
 import { IconButton } from "../../components/icon-button.slint";
 import { TextField } from "../../components/text-field.slint";
@@ -12,6 +12,7 @@ import { Checkbox } from "../../components/checkbox.slint";
 import { Switch } from "../../components/switch.slint";
 import { Label } from "../../components/label.slint";
 import { Interactive } from "../../components/interactive.slint";
+import { Expander, ExpanderBody } from "../../components/expander.slint";
 import { Auto, ActionRow } from "../../state/automation-state.slint";
 
 component ActionLine inherits Rectangle {
@@ -36,7 +37,9 @@ component ActionLine inherits Rectangle {
                 }
             }
             Select {
-                width: 250px;
+                min-width: 0;
+                preferred-width: 250px;
+                horizontal-stretch: 1;
                 label: "Действие";
                 options: Auto.action-kinds;
                 current-index: root.data.kind;
@@ -147,17 +150,35 @@ component Chain inherits VerticalLayout {
 export component AutomationEditor inherits Dialog {
     open: Auto.editor-open;
     title: Auto.editor-title;
-    dialog-width: 920px;
+    dialog-width: 860px;
+    in-out property <bool> x-countdown;
+    in-out property <bool> x-telegram;
+    actions: true;
+    error: Auto.editor-error;
+    primary-enabled: Auto.editor-error == "";
+    secondary-text: Auto.editor-kind != "premiere" ? "Проверить" : "";
+    secondary-icon: Icons.play-arrow;
+    secondary-tooltip: "Выполнить действия сейчас, не сохраняя";
     dismissed => {
         Auto.editor-open = false;
         Auto.capturing = false;
+    }
+    cancel => {
+        Auto.editor-open = false;
+        Auto.capturing = false;
+    }
+    primary => {
+        Auto.editor-save();
+    }
+    secondary => {
+        Auto.editor-test();
     }
 
     // ---------------------------------------------------------- button
     if Auto.editor-kind == "macro": HorizontalLayout {
         spacing: Theme.sp3;
         TextField {
-            horizontal-stretch: 1;
+            horizontal-stretch: 2;
             label: "Название";
             text: Auto.name;
             edited(t) => {
@@ -186,7 +207,9 @@ export component AutomationEditor inherits Dialog {
     if Auto.editor-kind == "macro": HorizontalLayout {
         spacing: Theme.sp3;
         capture := FocusScope {
-            width: 260px;
+            min-width: 0;
+            preferred-width: 260px;
+            horizontal-stretch: 1;
             key-pressed(e) => {
                 if e.text == Key.Escape {
                     Auto.capturing = false;
@@ -248,7 +271,7 @@ export component AutomationEditor inherits Dialog {
     if Auto.editor-kind == "scenario": HorizontalLayout {
         spacing: Theme.sp3;
         TextField {
-            horizontal-stretch: 1;
+            horizontal-stretch: 2;
             label: "Название";
             text: Auto.name;
             edited(t) => {
@@ -256,7 +279,9 @@ export component AutomationEditor inherits Dialog {
             }
         }
         Select {
-            width: 300px;
+            min-width: 0;
+            preferred-width: 300px;
+            horizontal-stretch: 1;
             label: "Если";
             options: Auto.triggers;
             current-index: Auto.trigger-index;
@@ -265,7 +290,9 @@ export component AutomationEditor inherits Dialog {
             }
         }
         TextField {
-            width: 150px;
+            min-width: 0;
+            preferred-width: 150px;
+            horizontal-stretch: 1;
             label: "Не чаще, с";
             mono: true;
             placeholder: "0";
@@ -287,7 +314,9 @@ export component AutomationEditor inherits Dialog {
             }
         }
         TextField {
-            width: 220px;
+            min-width: 0;
+            preferred-width: 220px;
+            horizontal-stretch: 1;
             label: "Категория";
             placeholder: "любая";
             text: Auto.filter-category;
@@ -296,7 +325,9 @@ export component AutomationEditor inherits Dialog {
             }
         }
         Select {
-            width: 200px;
+            min-width: 0;
+            preferred-width: 200px;
+            horizontal-stretch: 1;
             label: "Тип";
             options: Auto.kind-options;
             current-index: Auto.filter-kind;
@@ -306,7 +337,9 @@ export component AutomationEditor inherits Dialog {
         }
     }
     if Auto.editor-kind == "scenario" && Auto.trigger-index == 3: Select {
-        width: 300px;
+        min-width: 0;
+        preferred-width: 300px;
+        horizontal-stretch: 1;
         label: "Проблема";
         options: Auto.signal-options;
         current-index: Auto.signal-index;
@@ -319,7 +352,7 @@ export component AutomationEditor inherits Dialog {
     if Auto.editor-kind == "timer": HorizontalLayout {
         spacing: Theme.sp3;
         TextField {
-            horizontal-stretch: 1;
+            horizontal-stretch: 2;
             label: "Название";
             text: Auto.name;
             edited(t) => {
@@ -327,7 +360,9 @@ export component AutomationEditor inherits Dialog {
             }
         }
         TextField {
-            width: 120px;
+            min-width: 0;
+            preferred-width: 120px;
+            horizontal-stretch: 1;
             label: "Время";
             placeholder: "ЧЧ:ММ";
             mono: true;
@@ -337,7 +372,9 @@ export component AutomationEditor inherits Dialog {
             }
         }
         TextField {
-            width: 160px;
+            min-width: 0;
+            preferred-width: 160px;
+            horizontal-stretch: 1;
             label: "Только в дату";
             placeholder: "ДД.ММ.ГГГГ";
             mono: true;
@@ -365,7 +402,7 @@ export component AutomationEditor inherits Dialog {
     if Auto.editor-kind == "premiere": HorizontalLayout {
         spacing: Theme.sp3;
         TextField {
-            horizontal-stretch: 1;
+            horizontal-stretch: 2;
             label: "Название";
             text: Auto.name;
             edited(t) => {
@@ -373,7 +410,9 @@ export component AutomationEditor inherits Dialog {
             }
         }
         TextField {
-            width: 150px;
+            min-width: 0;
+            preferred-width: 150px;
+            horizontal-stretch: 1;
             label: "Дата";
             placeholder: "ДД.ММ.ГГГГ";
             mono: true;
@@ -383,7 +422,9 @@ export component AutomationEditor inherits Dialog {
             }
         }
         TextField {
-            width: 110px;
+            min-width: 0;
+            preferred-width: 110px;
+            horizontal-stretch: 1;
             label: "Время";
             placeholder: "ЧЧ:ММ";
             mono: true;
@@ -415,84 +456,112 @@ export component AutomationEditor inherits Dialog {
             }
         }
     }
-    if Auto.editor-kind == "premiere": HorizontalLayout {
+    if Auto.editor-kind == "premiere": VerticalLayout {
         spacing: Theme.sp3;
-        Select {
-            width: 280px;
-            label: "Элемент обратного отсчёта";
-            placeholder: "Не показывать";
-            options: Auto.element-options;
-            current-index: Auto.countdown-element;
-            selected(i, _) => {
-                Auto.field-edited("countdown-element", i);
-            }
+        countdown := Expander {
+            title: "Обратный отсчёт и другие каналы";
+            summary: (Auto.countdown-element >= 0 ? "отсчёт за " + Auto.countdown-min + " мин" : "без отсчёта");
+            open <=> root.x-countdown;
         }
-        TextField {
-            width: 150px;
-            label: "Отсчёт за, мин";
-            mono: true;
-            text: Auto.countdown-min;
-            edited(t) => {
-                Auto.field-edited("countdown-min", t);
-            }
-        }
-        Rectangle {
-            horizontal-stretch: 1;
-        }
-    }
-    if Auto.editor-kind == "premiere" && Auto.sim-rows.length > 0: VerticalLayout {
-        spacing: Theme.sp1;
-        Label {
-            text: "Также на каналах — одновременно, со своим элементом отсчёта";
-            type-style: Theme.title-small;
-        }
-        for r[i] in Auto.sim-rows: HorizontalLayout {
-            spacing: Theme.sp3;
-            height: 60px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                Switch {
-                    text: r.name;
-                    checked: r.on;
-                    toggled(on) => {
-                        Auto.field-edited("sim-on:" + i, on ? "1" : "");
-                    }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
+        if countdown.open: ExpanderBody {
+            HorizontalLayout {
+                spacing: Theme.sp3;
                 Select {
-                    width: 280px;
-                    enabled: r.on;
-                    options: r.options;
-                    current-index: r.on ? r.element : 0;
-                    selected(k, _) => {
-                        Auto.field-edited("sim-el:" + i, k);
+                    min-width: 0;
+                    preferred-width: 280px;
+                    horizontal-stretch: 1;
+                    label: "Элемент обратного отсчёта";
+                    placeholder: "Не показывать";
+                    options: Auto.element-options;
+                    current-index: Auto.countdown-element;
+                    selected(i, _) => {
+                        Auto.field-edited("countdown-element", i);
+                    }
+                }
+                TextField {
+                    min-width: 0;
+                    preferred-width: 150px;
+                    horizontal-stretch: 1;
+                    label: "Отсчёт за, мин";
+                    mono: true;
+                    text: Auto.countdown-min;
+                    edited(t) => {
+                        Auto.field-edited("countdown-min", t);
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+            if Auto.sim-rows.length > 0: VerticalLayout {
+                spacing: Theme.sp1;
+                Label {
+                    text: "Также на каналах — одновременно, со своим элементом отсчёта";
+                    type-style: Theme.title-small;
+                }
+                for r[i] in Auto.sim-rows: HorizontalLayout {
+                    spacing: Theme.sp3;
+                    height: 60px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Switch {
+                            text: r.name;
+                            checked: r.on;
+                            toggled(on) => {
+                                Auto.field-edited("sim-on:" + i, on ? "1" : "");
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Select {
+                            min-width: 0;
+                            preferred-width: 280px;
+                            horizontal-stretch: 1;
+                            enabled: r.on;
+                            options: r.options;
+                            current-index: r.on ? r.element : 0;
+                            selected(k, _) => {
+                                Auto.field-edited("sim-el:" + i, k);
+                            }
+                        }
                     }
                 }
             }
         }
     }
-    if Auto.editor-kind == "premiere": HorizontalLayout {
+    if Auto.editor-kind == "premiere": VerticalLayout {
         spacing: Theme.sp3;
-        TextField {
-            width: 150px;
-            label: "Telegram за, мин";
-            mono: true;
-            placeholder: "не отправлять";
-            text: Auto.telegram-min;
-            edited(t) => {
-                Auto.field-edited("telegram-min", t);
-            }
+        telegram := Expander {
+            title: "Анонс в Telegram";
+            summary: Auto.telegram-min != "" ? "за " + Auto.telegram-min + " мин" : "не отправлять";
+            open <=> root.x-telegram;
         }
-        TextField {
-            horizontal-stretch: 1;
-            label: "Текст анонса";
-            placeholder: "Через {minutes} мин — премьера «{title}»";
-            text: Auto.telegram-text;
-            edited(t) => {
-                Auto.field-edited("telegram-text", t);
+        if telegram.open: ExpanderBody {
+            HorizontalLayout {
+                spacing: Theme.sp3;
+                TextField {
+                    min-width: 0;
+                    preferred-width: 150px;
+                    horizontal-stretch: 1;
+                    label: "Telegram за, мин";
+                    mono: true;
+                    placeholder: "не отправлять";
+                    text: Auto.telegram-min;
+                    edited(t) => {
+                        Auto.field-edited("telegram-min", t);
+                    }
+                }
+                TextField {
+                    horizontal-stretch: 1;
+                    label: "Текст анонса";
+                    placeholder: "Через {minutes} мин — премьера «{title}»";
+                    text: Auto.telegram-text;
+                    edited(t) => {
+                        Auto.field-edited("telegram-text", t);
+                    }
+                }
             }
         }
     }
@@ -512,39 +581,5 @@ export component AutomationEditor inherits Dialog {
         type-style: Theme.body-small;
         color: Theme.color.on-surface-variant;
         wrap: word-wrap;
-    }
-
-    DialogActions {
-        if Auto.editor-kind != "premiere": Button {
-            text: "Проверить";
-            icon: Icons.play-arrow;
-            has-icon: true;
-            variant: ButtonVariant.text;
-            tooltip: "Выполнить действия сейчас, не сохраняя";
-            clicked => {
-                Auto.editor-test();
-            }
-        }
-        Label {
-            horizontal-stretch: 1;
-            vertical-alignment: center;
-            text: Auto.editor-error;
-            color: Theme.color.error;
-            wrap: word-wrap;
-        }
-        Button {
-            text: "Отмена";
-            variant: ButtonVariant.text;
-            clicked => {
-                Auto.editor-open = false;
-            }
-        }
-        Button {
-            text: "Сохранить";
-            enabled: Auto.editor-error == "";
-            clicked => {
-                Auto.editor-save();
-            }
-        }
     }
 }

@@ -17,7 +17,6 @@ import { EditorTimeline } from "timeline.slint";
 import { RegionPanel, PicturePanel, AudioPanel } from "panels.slint";
 
 export component EditorDialog inherits Dialog {
-    property <int> tab: 0;
     property <bool> audio: Ved.has-audio;
     changed audio => {
         if !self.audio && self.tab == 2 {
