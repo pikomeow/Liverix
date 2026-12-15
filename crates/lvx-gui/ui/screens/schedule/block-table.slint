@@ -13,6 +13,7 @@ import { IconButton } from "../../components/icon-button.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
 import { ListRow, ListHeader } from "../../components/list-row.slint";
 import { EmptyState } from "../../components/feedback.slint";
+import { MenuBounds } from "../../components/menu.slint";
 import { Grid, BlockRow } from "../../state/schedule-state.slint";
 
 component BlockRowView inherits ListRow {
@@ -259,6 +260,8 @@ export component BlockTable inherits Rectangle {
         }
         if Grid.blocks.length == 0: EmptyState {
             vertical-stretch: 1;
+            // the table gets what the timeline leaves on a short window
+            compact: MenuBounds.height < 900px;
             icon: Icons.calendar-month;
             title: Grid.has-schedule ? "В шаблоне нет блоков" : "Нет расписаний";
             text: Grid.has-schedule ? "Добавьте блок по времени или следом за предыдущим и выберите для него плейлист." : "Создайте расписание — или сразу добавьте блок, расписание появится само.";

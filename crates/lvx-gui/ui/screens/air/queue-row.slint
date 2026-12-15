@@ -49,7 +49,9 @@ export component QueueRowView inherits ListRow {
             color: root.item.kind == "gap" ? Theme.color.error : Theme.color.on-surface;
         }
         Label {
-            text: (root.item.current ? "● В эфире · " : root.item.next ? "Следующий · " : "") + Kinds.name-of(root.item.kind);
+            text: (root.item.current ? "● В эфире · " : root.item.next ? "Следующий · " : "") + Kinds.name-of(root.item.kind)
+                + (!root.show-block && root.item.block != "" ? " · " + root.item.block : "");
+            overflow: elide;
             type-style: Theme.label-small;
             color: Kinds.color-of(root.item.kind);
         }

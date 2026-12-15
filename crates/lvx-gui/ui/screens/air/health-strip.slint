@@ -20,6 +20,7 @@ component HealthChip inherits Interactive {
     in property <StatusTone> tone;
     in property <image> icon: Tone.icon(self.tone);
     in property <string> target;
+    in property <bool> compact;
     horizontal-stretch: 1;
     min-width: 0;
     height: Theme.dense(36px, 40px);
@@ -45,7 +46,7 @@ component HealthChip inherits Interactive {
                 tint: Tone.on-container(root.tone);
             }
         }
-        Label {
+        if !root.compact: Label {
             text: root.title;
             vertical-alignment: center;
             type-style: Theme.label-medium;
@@ -62,8 +63,8 @@ component HealthChip inherits Interactive {
         }
     }
     Tooltip {
-        text: root.detail;
-        hovered: root.hovered && root.detail != "";
+        text: root.compact ? root.title + (root.detail != "" ? " — " + root.detail : "") : root.detail;
+        hovered: root.hovered && (root.detail != "" || root.compact);
         anchor-height: root.height;
     }
 }
@@ -71,12 +72,15 @@ component HealthChip inherits Interactive {
 export component HealthStrip inherits HorizontalLayout {
     // narrow column: values only, titles in the tooltips
     spacing: Theme.sp2;
+    // set from outside: deriving it from the strip's own width is a binding loop
+    in property <bool> compact;
     HealthChip {
         title: "Вещание";
         value: App.status.state-text;
         tone: StateTone.of(App.status.state);
         detail: App.status.manual ? "Ручной режим: расписание приостановлено" : (App.status.force-schedule != "" ? "Расписание: " + App.status.force-schedule : "По расписанию");
         target: "schedule";
+        compact: root.compact;
     }
     HealthChip {
         title: "Кодирование";
@@ -85,6 +89,7 @@ export component HealthStrip inherits HorizontalLayout {
         icon: Icons.speed;
         detail: App.status.last-error != "" ? App.status.last-error : App.status.encoder-detail;
         target: "sources";
+        compact: root.compact;
     }
     HealthChip {
         title: "Поток";
@@ -93,6 +98,7 @@ export component HealthStrip inherits HorizontalLayout {
         icon: App.status.stream-ok ? Icons.cloud-done : Icons.cloud-off;
         detail: App.status.stream-detail;
         target: "sources";
+        compact: root.compact;
     }
     HealthChip {
         title: "План";
@@ -101,5 +107,6 @@ export component HealthStrip inherits HorizontalLayout {
         icon: Icons.view-timeline;
         detail: Air.warnings.length > 0 ? Air.warnings[0] : "Пустот и пересечений нет";
         target: "schedule";
+        compact: root.compact;
     }
 }

@@ -237,7 +237,11 @@ export component SettingsScreen inherits Page {
             Settings.storage-open();
         }
     }
+    // the forms stop at 880 px: on a wide window the whole page is centred,
+    // so the tabs stay above the content instead of at the far edge
     VerticalLayout {
+        width: min(root.width, 1180px);
+        x: (root.width - self.width) / 2;
         padding: Theme.sp4;
         spacing: Theme.sp2;
         PageHeader {

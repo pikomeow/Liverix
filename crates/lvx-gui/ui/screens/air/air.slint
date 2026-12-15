@@ -20,10 +20,14 @@ import { HealthStrip } from "health-strip.slint";
 
 component ControlColumn inherits VerticalLayout {
     in property <bool> stacked;
+    // the column is too narrow for chip titles
+    in property <bool> compact-health;
     spacing: Theme.sp3;
 
     // channel health at a glance (was the home screen)
-    HealthStrip { }
+    HealthStrip {
+        compact: root.compact-health;
+    }
 
     HorizontalLayout {
         spacing: Theme.sp3;
@@ -88,6 +92,16 @@ component ControlColumn inherits VerticalLayout {
 export component AirScreen inherits Page {
     property <bool> stacked: self.width < 1000px;
     // queue width until it is resized by hand: grows with the window
+    // room for the health strip; a flag set on change, since a plain
+    // binding loops through the window's layout constraints
+    property <length> strip-room: root.stacked ? root.width : root.width - (Air.side-auto ? root.auto-side : Air.side-width);
+    property <bool> compact-health;
+    changed strip-room => {
+        root.compact-health = self.strip-room < (root.stacked ? 760px : 800px);
+    }
+    init => {
+        root.compact-health = self.strip-room < (root.stacked ? 760px : 800px);
+    }
     property <length> auto-side: clamp(round(self.width * 0.24 / 1px) * 1px, 420px, 640px);
 
     if App.monitor-fullscreen: Rectangle {
@@ -113,6 +127,7 @@ export component AirScreen inherits Page {
 
         ControlColumn {
             horizontal-stretch: 1;
+            compact-health: root.compact-health;
             min-width: 420px;
         }
 
@@ -135,6 +150,8 @@ export component AirScreen inherits Page {
 
         QueuePanel {
             width: Air.side-auto ? root.auto-side : Air.side-width;
+            // the block column only when the titles still have room
+            show-block: self.width >= 520px;
         }
     }
 
@@ -145,6 +162,7 @@ export component AirScreen inherits Page {
             padding: Theme.sp4;
             ControlColumn {
                 stacked: true;
+                compact-health: root.compact-health;
             }
         }
     }

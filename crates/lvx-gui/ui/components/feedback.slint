@@ -72,10 +72,12 @@ export component EmptyState inherits VerticalLayout {
     in property <image> icon;
     in property <string> title;
     in property <string> text;
+    // little height to spare: no icon, tighter padding
+    in property <bool> compact;
     alignment: center;
     spacing: Theme.sp2;
-    padding: Theme.sp6;
-    HorizontalLayout {
+    padding: root.compact ? Theme.sp3 : Theme.sp6;
+    if !root.compact: HorizontalLayout {
         alignment: center;
         Icon {
             source: root.icon;
