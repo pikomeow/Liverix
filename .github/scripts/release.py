@@ -250,7 +250,8 @@ def build():
     extension = ".zip" if system == "windows" else ".tar.gz"
     prefix = f"liverix-{release_version}"
     if system != "macos":
-        run("cargo", "run", "--locked", "-p", "xtask", "--", "dist")
+        # --full: the release profile, so the binary lands in target/release
+        run("cargo", "run", "--locked", "-p", "xtask", "--", "dist", "--full")
         smoke(ROOT / f"target/release/liverix{suffix}", release_version)
         setup = f"{prefix}-{system}-{arch}-setup{suffix}"
         shutil.copy2(ROOT / "target/dist" / setup, ASSETS / setup)
