@@ -142,7 +142,11 @@ impl ProgressParser {
             s.integrated_lufs = value("I:");
             // "FTPK: -8.5 -9.1 dBFS": one value per channel
             if let Some(rest) = msg.split_once("FTPK:").map(|(_, r)| r) {
-                let peak = rest.split_whitespace().take_while(|t| *t != "dBFS").filter_map(|t| t.parse::<f64>().ok()).fold(None, |m: Option<f64>, v| Some(m.map_or(v, |m| m.max(v))));
+                let peak = rest
+                    .split_whitespace()
+                    .take_while(|t| *t != "dBFS")
+                    .filter_map(|t| t.parse::<f64>().ok())
+                    .fold(None, |m: Option<f64>, v| Some(m.map_or(v, |m| m.max(v))));
                 if let Some(p) = peak {
                     s.peak_dbfs = Some(p.max(-99.0));
                     if p >= 0.0 {

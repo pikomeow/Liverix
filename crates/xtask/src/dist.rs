@@ -138,7 +138,14 @@ fn build(full: bool) -> Result<(), String> {
         "binary": binary, "icon": "liverix.svg", "uninstaller": uninstaller, "size": size,
     });
     let payload = dist.join(format!("payload-{os}-{arch}.zip"));
-    pack(&stage, &files, &manifest, &payload, if full { 9 } else { 6 }, &[binary.as_str(), uninstaller.as_str(), "ffmpeg", "ffprobe", "ffmpeg.exe", "ffprobe.exe"])?;
+    pack(
+        &stage,
+        &files,
+        &manifest,
+        &payload,
+        if full { 9 } else { 6 },
+        &[binary.as_str(), uninstaller.as_str(), "ffmpeg", "ffprobe", "ffmpeg.exe", "ffprobe.exe"],
+    )?;
     println!("    {} файлов, {} → {}", files.len(), mb(size), mb(len(&payload)));
 
     step(3, "сборка установщика с приложением внутри");
@@ -214,7 +221,14 @@ fn cargo(root: &Path, args: &[&str], payload: Option<&Path>) -> Result<(), Strin
     if status.success() { Ok(()) } else { Err(format!("cargo {} завершился с ошибкой", args.join(" "))) }
 }
 
-fn pack(stage: &Path, files: &[(PathBuf, String)], manifest: &serde_json::Value, out: &Path, level: i64, executables: &[&str]) -> Result<(), String> {
+fn pack(
+    stage: &Path,
+    files: &[(PathBuf, String)],
+    manifest: &serde_json::Value,
+    out: &Path,
+    level: i64,
+    executables: &[&str],
+) -> Result<(), String> {
     let file = std::fs::File::create(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut zip = zip::ZipWriter::new(file);
     let base = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).compression_level(Some(level));
