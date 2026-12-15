@@ -16,10 +16,14 @@ import { QueuePanel } from "queue-panel.slint";
 import { QuickActions } from "quick-actions.slint";
 import { ListenBar } from "listen-bar.slint";
 import { ItemDetails } from "item-details.slint";
+import { HealthStrip } from "health-strip.slint";
 
 component ControlColumn inherits VerticalLayout {
     in property <bool> stacked;
     spacing: Theme.sp3;
+
+    // channel health at a glance (was the home screen)
+    HealthStrip { }
 
     HorizontalLayout {
         spacing: Theme.sp3;

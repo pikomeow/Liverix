@@ -41,18 +41,16 @@ use Group::*;
 /// Every action, in the order of the settings screen. Section actions are
 /// `nav:<section id>`.
 pub const ACTIONS: &[Action] = &[
-    a("nav:home", "Главная", Navigation, "Ctrl+1"),
-    a("nav:air", "Эфир", Navigation, "Ctrl+2"),
-    a("nav:playlists", "Плейлисты", Navigation, "Ctrl+3"),
-    a("nav:library", "Медиатека", Navigation, "Ctrl+4"),
-    a("nav:scenes", "Сцены", Navigation, "Ctrl+5"),
-    a("nav:schedule", "Сетка вещания", Navigation, "Ctrl+6"),
-    a("nav:jingles", "Заставки и переходы", Navigation, "Ctrl+7"),
-    a("nav:ads", "Реклама и анонсы", Navigation, "Ctrl+8"),
-    a("nav:graphics", "Экранная графика", Navigation, "Ctrl+9"),
-    a("nav:sources", "Выход и запись", Navigation, "Ctrl+0"),
-    a("nav:stats", "Статистика", Navigation, ""),
-    a("nav:log", "Журнал событий", Navigation, ""),
+    a("nav:air", "Эфир", Navigation, "Ctrl+1"),
+    a("nav:playlists", "Плейлисты", Navigation, "Ctrl+2"),
+    a("nav:library", "Медиатека", Navigation, "Ctrl+3"),
+    a("nav:scenes", "Сцены", Navigation, "Ctrl+4"),
+    a("nav:schedule", "Сетка вещания", Navigation, "Ctrl+5"),
+    a("nav:rules", "Правила", Navigation, "Ctrl+6"),
+    a("nav:graphics", "Экранная графика", Navigation, "Ctrl+7"),
+    a("nav:sources", "Выход и запись", Navigation, "Ctrl+8"),
+    a("nav:stats", "Статистика", Navigation, "Ctrl+9"),
+    a("nav:log", "Журнал событий", Navigation, "Ctrl+0"),
     a("nav:settings", "Настройки", Navigation, ""),
     a("save", "Сохранить", Editing, "Ctrl+S"),
     a("undo", "Отменить", Editing, "Ctrl+Z"),
@@ -285,8 +283,8 @@ mod tests {
     #[test]
     fn defaults_match_the_old_hard_coded_keys() {
         let k = Keymap::new(&BTreeMap::new());
-        assert_eq!(k.lookup(&ch("Ctrl+1")), Some("nav:home"));
-        assert_eq!(k.lookup(&ch("Ctrl+0")), Some("nav:sources"));
+        assert_eq!(k.lookup(&ch("Ctrl+1")), Some("nav:air"));
+        assert_eq!(k.lookup(&ch("Ctrl+0")), Some("nav:log"));
         assert_eq!(k.lookup(&ch("Ctrl+S")), Some("save"));
         assert_eq!(k.lookup(&ch("Ctrl+Shift+Z")), Some("redo-alt"));
         assert_eq!(k.lookup(&ch("Delete")), Some("delete"));

@@ -8,7 +8,7 @@ use lvx_core::rundown::{Origin, RundownItem};
 
 use super::{Ctx, cmd, thumbs, with};
 use crate::fmt::{hms, item_kind};
-use crate::shell::{Air, AppWindow, DetailField, DetailSection, GfxRow, ItemDetail, LogRow, MediaPick, NextInfo, NowInfo, QueueRow};
+use crate::shell::{Air, AppWindow, DetailField, DetailSection, GfxRow, ItemDetail, MediaPick, NextInfo, NowInfo, QueueRow};
 
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
@@ -619,26 +619,6 @@ pub fn config_changed(c: &mut Ctx) {
         .map(|i| i as i32 + 1)
         .unwrap_or(0);
     a.set_schedule_index(idx);
-}
-
-/// Recent warnings / errors for the home screen.
-pub fn log_changed(c: &mut Ctx) {
-    let Some(ui) = c.window() else { return };
-    let rows: Vec<LogRow> = c
-        .model
-        .log
-        .iter()
-        .filter(|l| l.level == "warning" || l.level == "critical" || l.level == "error")
-        .take(6)
-        .map(|l| LogRow { at: l.at.clone().into(), level: l.level.clone().into(), text: l.text.clone().into() })
-        .collect();
-    // most events are info lines: the six warnings shown stay the same
-    let g = ui.global::<Air>();
-    let old = g.get_recent_events();
-    if old.row_count() == rows.len() && rows.iter().enumerate().all(|(i, r)| old.row_data(i).as_ref() == Some(r)) {
-        return;
-    }
-    g.set_recent_events(model(rows));
 }
 
 /// Restore the queue panel width.

@@ -226,7 +226,6 @@ pub fn refresh_tool(c: &mut Ctx) {
             match r {
                 Ok(s) => {
                     g.set_tool_ok(s["available"].as_bool().unwrap_or(false));
-                    g.set_tool_version(s["version"].as_str().unwrap_or_default().into());
                     g.set_can_install(s["can_install"].as_bool().unwrap_or(false));
                 }
                 Err(e) => {

@@ -30,14 +30,6 @@ export struct SysCard {
     share: float,
 }
 
-export struct SysDisk {
-    mount: string,
-    detail: string,
-    // used part, 0..1
-    share: float,
-    io: string,
-}
-
 export struct SysProc {
     io: string,
     name: string,
@@ -57,12 +49,9 @@ export global Stats {
     in-out property <int> view;
     callback view-changed();
     in property <[SysCard]> sys-cards;
-    // per logical core, 0..1
-    in property <[float]> sys-cores;
     // last samples, oldest first, 0..1
     in property <[float]> sys-cpu-history;
     in property <[float]> sys-mem-history;
-    in property <[SysDisk]> sys-disks;
     in property <[SysProc]> sys-procs;
     in property <[SysLine]> sys-info;
     in property <string> sys-error;

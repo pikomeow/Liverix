@@ -21,6 +21,9 @@ import { SearchField } from "../../components/search-field.slint";
 import { Upd } from "../../state/update-state.slint";
 import { LinearProgress } from "../../components/feedback.slint";
 import { TelegramSettings } from "telegram.slint";
+import { Avatar } from "../../components/avatar.slint";
+import { App } from "../../state/app-state.slint";
+import { Chan } from "../../state/channels-state.slint";
 
 component Setting inherits HorizontalLayout {
     in property <string> title;
@@ -109,41 +112,48 @@ component ScalePreset inherits Button {
 export struct SettingsCategory {
     title: string,
     icon: image,
+    index: int,
+    tab: int,
 }
 
 // Category list on the left of the settings page.
 component CategoryNav inherits VerticalLayout {
     in-out property <int> current;
-    property <[SettingsCategory]> items: [
-        { title: "Оформление", icon: Icons.palette },
-        { title: "Запуск и выход", icon: Icons.play-arrow },
-        { title: "Предпросмотр и сеть", icon: Icons.lan },
-        { title: "Уведомления", icon: Icons.notifications },
-        { title: "Горячие клавиши", icon: Icons.keyboard },
-        { title: "Хранение", icon: Icons.folder-open },
-        { title: "Обновления", icon: Icons.upgrade },
-        { title: "Подключение", icon: Icons.cloud-done },
-        { title: "Telegram", icon: Icons.campaign },
-        { title: "О программе", icon: Icons.info },
+    // group: 0 «Программа», 1 «Канал»; `index` is the card group shown
+    in property <int> group;
+    property <[SettingsCategory]> program: [
+        { title: "Оформление", icon: Icons.palette, index: 0, tab: 0 },
+        { title: "Запуск и выход", icon: Icons.play-arrow, index: 1, tab: 0 },
+        { title: "Уведомления", icon: Icons.notifications, index: 3, tab: 0 },
+        { title: "Горячие клавиши", icon: Icons.keyboard, index: 4, tab: 0 },
+        { title: "Обновления", icon: Icons.upgrade, index: 6, tab: 0 },
+        { title: "Подключение", icon: Icons.cloud-done, index: 7, tab: 0 },
+        { title: "О программе", icon: Icons.info, index: 9, tab: 0 },
+    ];
+    property <[SettingsCategory]> channel: [
+        { title: "Канал", icon: Icons.live-tv, index: 10, tab: 1 },
+        { title: "Сеть и EPG", icon: Icons.lan, index: 2, tab: 1 },
+        { title: "Telegram", icon: Icons.campaign, index: 8, tab: 1 },
+        { title: "Хранение", icon: Icons.folder-open, index: 5, tab: 1 },
     ];
     width: 232px;
     spacing: 2px;
     alignment: start;
     accessible-role: tab-list;
     accessible-label: "Категории настроек";
-    for item[i] in root.items: Interactive {
+    for item in root.group == 0 ? root.program : root.channel: Interactive {
         height: Theme.dense(36px, 40px);
         radius: Theme.radius-full;
-        background: i == root.current ? Theme.color.secondary-container : transparent;
-        state-tint: i == root.current ? Theme.color.on-secondary-container : Theme.color.on-surface-variant;
+        background: item.index == root.current ? Theme.color.secondary-container : transparent;
+        state-tint: item.index == root.current ? Theme.color.on-secondary-container : Theme.color.on-surface-variant;
         accessible-role: tab;
         accessible-label: item.title;
-        accessible-checked: i == root.current;
+        accessible-checked: item.index == root.current;
         accessible-action-default => {
             self.clicked();
         }
         clicked => {
-            root.current = i;
+            root.current = item.index;
         }
         HorizontalLayout {
             padding-left: 12px;
@@ -155,14 +165,14 @@ component CategoryNav inherits VerticalLayout {
                     width: Theme.icon-size;
                     height: Theme.icon-size;
                     source: item.icon;
-                    tint: i == root.current ? Theme.color.on-secondary-container : Theme.color.on-surface-variant;
+                    tint: item.index == root.current ? Theme.color.on-secondary-container : Theme.color.on-surface-variant;
                 }
             }
             Label {
                 horizontal-stretch: 1;
                 text: item.title;
                 type-style: Theme.label-large;
-                color: i == root.current ? Theme.color.on-secondary-container : Theme.color.on-surface-variant;
+                color: item.index == root.current ? Theme.color.on-secondary-container : Theme.color.on-surface-variant;
                 vertical-alignment: center;
                 overflow: elide;
             }
@@ -211,8 +221,13 @@ component SearchHits inherits VerticalLayout {
 }
 
 export component SettingsScreen inherits Page {
-    // index into the CategoryNav list
+    // tab «Программа» (0) / «Канал» (1) and the card group shown in it
+    property <int> tab: 0;
     property <int> category: 0;
+    // which tab a card group belongs to
+    pure function tab-of(c: int) -> int {
+        return c == 2 || c == 5 || c == 8 || c == 10 ? 1 : 0;
+    }
     property <string> query;
     // action whose new key is being captured (keyboard shortcuts)
     property <string> capturing;
@@ -228,7 +243,16 @@ export component SettingsScreen inherits Page {
         PageHeader {
             vertical-stretch: 0;
             title: "Настройки";
-            subtitle: "Интерфейс и параметры предпросмотра выбранного канала";
+            subtitle: root.tab == 0 ? "Программа на этом компьютере" : "Канал «" + App.channel-name + "»";
+            SegmentedButton {
+                width: 280px;
+                segments: [{ text: "Программа", icon: Icons.settings, has-icon: true }, { text: "Канал", icon: Icons.live-tv, has-icon: true }];
+                selected: root.tab;
+                changed(t) => {
+                    root.tab = t;
+                    root.category = t == 0 ? 0 : 10;
+                }
+            }
         }
         HorizontalLayout {
             vertical-stretch: 1;
@@ -245,10 +269,12 @@ export component SettingsScreen inherits Page {
                     }
                 }
                 if root.query == "": CategoryNav {
+                    group: root.tab;
                     current <=> root.category;
                 }
                 if root.query != "": SearchHits {
                     picked(c) => {
+                        root.tab = root.tab-of(c);
                         root.category = c;
                         root.query = "";
                     }
@@ -264,6 +290,58 @@ export component SettingsScreen inherits Page {
                         spacing: Theme.sp3;
                         alignment: start;
 
+                if root.category == 10: Card {
+                    card-style: CardStyle.low;
+                    CardHeader {
+                        title: "Канал"; icon: Icons.live-tv; has-icon: true;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.sp4;
+                        VerticalLayout {
+                            alignment: center;
+                            Avatar {
+                                size: 56px;
+                                source: App.channel-avatar;
+                                has-image: App.has-channel-avatar;
+                                initial: App.channel-initial;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Label {
+                                text: App.channel-name;
+                                type-style: Theme.title-medium;
+                                overflow: elide;
+                            }
+                            Label {
+                                text: "Имя, аватар и идентификатор; остальные каналы — в списке каналов";
+                                color: Theme.color.on-surface-variant;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.sp2;
+                        alignment: start;
+                        Button {
+                            text: "Имя и аватар…";
+                            icon: Icons.edit;
+                            has-icon: true;
+                            variant: ButtonVariant.tonal;
+                            clicked => {
+                                Settings.channel-edit();
+                            }
+                        }
+                        Button {
+                            text: "Все каналы…";
+                            variant: ButtonVariant.text;
+                            clicked => {
+                                Chan.open = true;
+                            }
+                        }
+                    }
+                }
                 if root.category == 6: Card {
                     card-style: CardStyle.low;
                     CardHeader {
@@ -379,7 +457,7 @@ export component SettingsScreen inherits Page {
                     Label { text: "На другом устройстве замените адрес на IP компьютера вещания. Поток доступен без пароля всем устройствам, имеющим доступ к этому порту."; wrap: word-wrap; color: Theme.color.on-surface-variant; }
                     Button { text: "Применить"; enabled: Settings.hls-can-edit; clicked => { Settings.hls-save(); } }
                 }
-                if root.category == 1: Card {
+                if root.category == 2: Card {
                     card-style: CardStyle.low;
                     CardHeader { title: "Программа передач (EPG)"; icon: Icons.receipt-long; has-icon: true; subtitle: "Файл XMLTV для IPTV‑плееров и сайтов: что уже прошло сегодня и что запланировано на дни вперёд."; }
                     Switch { text: "Обновлять файл автоматически"; checked <=> Settings.epg-enabled; enabled: Settings.hls-can-edit; }

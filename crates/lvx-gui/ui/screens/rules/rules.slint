@@ -1,5 +1,6 @@
-// Automation screens. `scope` "jingles": idents + transitions;
-// "ads": ads / promos rules, ad breaks, policies.
+// «Правила»: tabs Заставки | Переходы | Показ рекламы (when: ads and promos
+// rules) | Рекламные блоки (what: sets of clips) |
+// Политики. A tab sets `Rules.scope` ("jingles" / "ads") and the inner tab.
 
 import { TabFade } from "../../components/tab-fade.slint";
 import { Theme } from "../../theme/tokens.slint";
@@ -17,28 +18,31 @@ import { AdBreaksEditor } from "ad-breaks.slint";
 import { PoliciesEditor, TransitionsEditor } from "policies.slint";
 
 component RuleTabs inherits SegmentedButton {
-    in property <string> scope;
-    width: scope == "ads" ? 440px : 300px;
-    segments: scope == "ads"
-        ? [{ text: "Правила", icon: Icons.rule, has-icon: true }, { text: "Рекламные блоки" }, { text: "Политики" }]
-        : [{ text: "Правила", icon: Icons.rule, has-icon: true }, { text: "Переходы" }];
-    selected <=> Rules.tab;
+    segments: [
+        { text: "Заставки", icon: Icons.animation, has-icon: true },
+        { text: "Переходы" },
+        { text: "Показ рекламы", icon: Icons.campaign, has-icon: true },
+        { text: "Рекламные блоки" },
+        { text: "Политики" },
+    ];
+    selected: Rules.page;
+    changed(i) => {
+        Rules.page-chosen(i);
+    }
 }
 
 export component RulesScreen inherits Page {
-    in property <string> scope;
+    property <string> scope: Rules.scope;
     // the tabs share the header row only when "Сохранить" still fits there
-    property <bool> tabs-inline: !App.narrow && root.width >= (root.scope == "ads" ? 1260px : 1100px);
+    property <bool> tabs-inline: !App.narrow && root.width >= 1500px;
 
     VerticalLayout {
         padding: Theme.sp4;
         spacing: Theme.sp3;
 
         PageHeader {
-            title: root.scope == "ads" ? "Реклама и анонсы" : "Заставки и переходы";
-            if root.tabs-inline: RuleTabs {
-                scope: root.scope;
-            }
+            title: "Правила";
+            if root.tabs-inline: RuleTabs { }
             if Rules.dirty && root.width >= 1000px: VerticalLayout {
                 alignment: center;
                 StatusChip {
@@ -96,9 +100,7 @@ export component RulesScreen inherits Page {
         }
 
         if !root.tabs-inline: HorizontalLayout {
-            RuleTabs {
-                scope: root.scope;
-            }
+            RuleTabs { }
             Rectangle {
                 horizontal-stretch: 1;
             }

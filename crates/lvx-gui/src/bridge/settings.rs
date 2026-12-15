@@ -178,6 +178,13 @@ pub fn connect(ui: &AppWindow) {
         })
     });
     g.on_sound_test(|| with(super::notifications::test_sound));
+    g.on_channel_edit(|| {
+        with(|c| {
+            if let Some(id) = c.model.channel.clone() {
+                super::channels::open_form(c, "rename", &id);
+            }
+        })
+    });
     g.on_reset_layout(|| {
         with(|c| {
             reset_layout(c);

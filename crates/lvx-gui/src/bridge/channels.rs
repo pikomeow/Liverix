@@ -179,7 +179,7 @@ pub fn entry(c: &Ctx, id: &str) -> Option<ChannelEntry> {
     c.model.channel_info.iter().find(|e| e.id == id).cloned()
 }
 
-fn open_form(c: &mut Ctx, form: &str, id: &str) {
+pub(super) fn open_form(c: &mut Ctx, form: &str, id: &str) {
     let Some(ui) = c.window() else { return };
     let Some(e) = entry(c, id) else { return };
     let g = ui.global::<Chan>();

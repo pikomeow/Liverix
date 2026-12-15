@@ -9,7 +9,6 @@ export global Dl {
     // yt-dlp on the server
     in property <bool> tool-checking: true;
     in property <bool> tool-ok;
-    in property <string> tool-version;
     in property <bool> can-install;
     in property <bool> installing;
 
@@ -44,7 +43,6 @@ export global Dl {
     // the last error asks for it (YouTube: "Sign in to confirm your age")
     in property <bool> login-needed;
     // the panel was opened by hand
-    in-out property <bool> login-open;
     in property <bool> login-cookies;
     in property <bool> login-saving;
     // our own browser window for signing in is open

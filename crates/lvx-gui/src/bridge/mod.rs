@@ -48,6 +48,8 @@ pub mod sponsor;
 pub mod startup;
 pub mod stats;
 pub mod storage;
+#[cfg(debug_assertions)]
+mod stress;
 pub mod system;
 mod telegram;
 pub mod thumbs;
@@ -176,6 +178,8 @@ pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
     });
     let (worker, rx) = Worker::new(api.clone(), wake.clone());
     let poller = Poller::start(api.clone(), worker.sender(), wake.clone());
+    #[cfg(debug_assertions)]
+    stress::start(worker.sender(), wake.clone());
     let events = events::start(&api, worker.sender(), wake);
     if opts.remote {
         poller.target.lock().unwrap_or_else(|e| e.into_inner()).width = REMOTE_PREVIEW_WIDTH;
@@ -385,12 +389,19 @@ impl Ctx {
 
     /// Apply queued background results.
     fn pump(&mut self) {
+        #[cfg(debug_assertions)]
+        let started = std::time::Instant::now();
         self.in_pump = true;
+        let mut n = 0;
         while let Ok(m) = self.rx.try_recv() {
             self.apply(m);
+            n += 1;
         }
         self.in_pump = false;
         self.flush();
+        #[cfg(debug_assertions)]
+        stress::pumped(n, started.elapsed());
+        let _ = n;
         if let Some(m) = self.poller.take_preview() {
             self.apply(m);
         }
@@ -403,7 +414,6 @@ impl Ctx {
     fn flush(&mut self) {
         let n = std::mem::take(&mut self.log_new);
         if n > 0 {
-            air::log_changed(self);
             log::changed(self, n);
         }
         if std::mem::take(&mut self.air_dirty) {

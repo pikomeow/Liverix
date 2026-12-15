@@ -10,7 +10,7 @@ use slint::Rgb8Pixel;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{EventLoopProxy, Platform, WindowAdapter, WindowEvent};
 
-use crate::shell::{Air, App, AppWindow, GfxRow, LogRow, MediaPick, NextInfo, NowInfo, QueueRow, StatusInfo, Theme, ThemeMode};
+use crate::shell::{Air, App, AppWindow, GfxRow, MediaPick, NextInfo, NowInfo, QueueRow, StatusInfo, Theme, ThemeMode};
 
 type Job = Box<dyn FnOnce() + Send>;
 
@@ -127,6 +127,14 @@ pub fn snapshot(out: &Path, section: &str, width: u32, height: u32, scale: f32, 
             "schedule" => ui.global::<crate::shell::Grid>().set_tab(tab),
             "sources" => ui.global::<crate::shell::Src>().set_tab(tab),
             "library" => ui.global::<crate::shell::Lib>().set_e_tab(tab),
+            // live mode sets scope and tab through the bridge (`prepare_live`)
+            "rules" if live.is_none() => {
+                let (scope, inner) = [("jingles", 0), ("jingles", 1), ("ads", 0), ("ads", 1), ("ads", 2)][tab.clamp(0, 4) as usize];
+                let r = ui.global::<crate::shell::Rules>();
+                r.set_page(tab);
+                r.set_scope(scope.into());
+                r.set_tab(inner);
+            }
             _ => {}
         }
     }
@@ -505,7 +513,6 @@ fn demo_overlay(ui: &AppWindow, name: &str) {
             let d = ui.global::<crate::shell::Dl>();
             d.set_tool_checking(false);
             d.set_tool_ok(true);
-            d.set_tool_version("2026.09.30".into());
             d.set_url("https://www.youtube.com/watch?v=abc".into());
             d.set_error("[youtube] abc: Sign in to confirm your age. This video may be inappropriate for some users.".into());
             d.set_step("error".into());
@@ -560,7 +567,7 @@ fn demo_overlay(ui: &AppWindow, name: &str) {
         }
         _ => return,
     }
-    ui.set_section("home".into());
+    ui.set_section("air".into());
 }
 
 fn model<T: Clone + 'static>(v: Vec<T>) -> slint::ModelRc<T> {
@@ -660,10 +667,6 @@ fn demo_air(ui: &AppWindow) {
             id: "ticker".into(), name: "Бегущая строка".into(), kind: "бегущая строка".into(), layer: "20".into(), on: false
         },
     ]));
-    a.set_recent_events(model(vec![
-        LogRow { at: "09:12:40".into(), level: "warning".into(), text: "[main] 'Новости' decoder restarted".into() },
-        LogRow { at: "08:55:02".into(), level: "critical".into(), text: "[main] encoder stopped: rtmp connection reset".into() },
-    ]));
 }
 
 /// Put a screen into a representative state for review (live mode).
@@ -717,13 +720,11 @@ fn prepare_live(section: &str) {
             crate::bridge::library::refresh(c);
         });
     }
-    if section == "jingles" || section == "ads" {
+    // `rules` with `LVX_SNAPSHOT_TAB=<0..4>`: the tab of the section
+    if section == "rules" {
         crate::bridge::with(|c| {
-            if let Ok(tab) = std::env::var("LVX_SNAPSHOT_TAB")
-                && let Some(ui) = c.window()
-            {
-                ui.global::<crate::shell::Rules>().set_tab(tab.parse().unwrap_or(0));
-            }
+            let page = std::env::var("LVX_SNAPSHOT_TAB").ok().and_then(|t| t.parse().ok());
+            crate::bridge::rules::open_page(c, Some(page.unwrap_or(0)));
             crate::bridge::rules::select_first(c);
             if let Ok(step) = std::env::var("LVX_SNAPSHOT_WIZARD") {
                 crate::bridge::rules::new_rule(c);

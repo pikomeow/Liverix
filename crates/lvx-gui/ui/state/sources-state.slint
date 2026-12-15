@@ -1,14 +1,5 @@
 // Data contract of the sources & scenes overview (src/bridge/sources.rs).
 
-export struct SceneRow {
-    // -1 = automatic (by the weekly plan)
-    index: int,
-    name: string,
-    detail: string,
-    active: bool,
-    enabled: bool,
-}
-
 export struct OutRow {
     // index in the channel's output list
     index: int,
@@ -16,13 +7,6 @@ export struct OutRow {
     // secrets masked
     url: string,
     format: string,
-    enabled: bool,
-}
-
-export struct StreamRow {
-    index: int,
-    title: string,
-    url: string,
     enabled: bool,
 }
 
@@ -34,8 +18,6 @@ export struct Fact {
 export global Src {
     // Выход и запись: 0 кодировщик, 1 точки вещания, 2 запись и резерв, 3 сценарии
     in-out property <int> tab;
-    in property <[SceneRow]> scenes;
-    in property <bool> manual;
 
     // encoder / output state (from the live status)
     in property <bool> running;
@@ -50,21 +32,13 @@ export global Src {
     in property <[OutRow]> outputs;
     in property <[Fact]> recording;
 
-    in property <[StreamRow]> streams;
-
-    callback switch-scene(int);
-    callback open-library();
 
     // output targets (admin): edit opens the dialog, index -1 = new
     callback output-edit(int);
     callback output-toggle(int);
     callback output-remove(int);
-    // live stream inputs (library items of kind "stream")
+    // a live stream input (library item of kind "stream"), -1 = new
     callback stream-edit(int);
-    callback stream-toggle(int);
-    callback stream-remove(int);
-    // "queue" or "now"
-    callback stream-air(int, string);
 
     // edit dialog: "output" / "stream" ("" = closed)
     in-out property <string> dialog;

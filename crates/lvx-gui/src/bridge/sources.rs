@@ -6,12 +6,12 @@
 use lvx_core::Dur;
 use lvx_core::config::{ChannelConfig, OutputTarget};
 use lvx_core::media::{MediaItem, MediaKind};
-use serde_json::{Value, json};
+
 use slint::{ComponentHandle, SharedString};
 
 use super::{Ctx, vec_model, with};
 use crate::logic::mask::{join_key, mask_url, split_key};
-use crate::shell::{App, AppWindow, Fact, OutRow, SceneRow, Src, StreamRow};
+use crate::shell::{App, AppWindow, Fact, OutRow, Src};
 
 /// Container overrides offered in the dialog (index 0 = guess from the URL).
 const FORMATS: [&str; 4] = ["", "flv", "mpegts", "hls"];
@@ -24,8 +24,6 @@ pub struct SourcesState {
 
 pub fn connect(ui: &AppWindow) {
     let g = ui.global::<Src>();
-    g.on_switch_scene(|i| with(move |c| switch(c, i)));
-    g.on_open_library(|| with(|c| super::shell::navigate(c, "library")));
     g.on_output_edit(|i| with(move |c| output_edit(c, usize::try_from(i).ok())));
     g.on_output_toggle(|i| {
         with(move |c| {
@@ -38,16 +36,6 @@ pub fn connect(ui: &AppWindow) {
     });
     g.on_output_remove(|i| with(move |c| output_remove(c, i as usize)));
     g.on_stream_edit(|i| with(move |c| stream_edit(c, usize::try_from(i).ok())));
-    g.on_stream_toggle(|i| {
-        with(move |c| {
-            if let Some(mut m) = stream(c, i as usize) {
-                m.enabled = !m.enabled;
-                put_media(c, m, "Поток сохранён");
-            }
-        })
-    });
-    g.on_stream_remove(|i| with(move |c| stream_remove(c, i as usize)));
-    g.on_stream_air(|i, how| with(move |c| stream_air(c, i as usize, how.as_str())));
     g.on_dialog_save(|| with(dialog_save));
 }
 
@@ -159,38 +147,6 @@ fn stream_edit(c: &mut Ctx, i: Option<usize>) {
     c.src.editing = i.filter(|_| m.is_some());
 }
 
-fn stream_remove(c: &mut Ctx, i: usize) {
-    let Some(m) = stream(c, i) else { return };
-    let title = if m.title.is_empty() { m.id.clone() } else { m.title.clone() };
-    c.ask(
-        "Удалить поток?",
-        &format!("«{title}» будет удалён из медиатеки."),
-        "Удалить",
-        move |c| {
-            let ch = c.model.ch();
-            c.change(move |api| {
-                api.delete(&format!("/channels/{ch}/media/{}", m.id))?;
-                Ok("Поток удалён".into())
-            });
-        },
-    );
-}
-
-fn stream_air(c: &mut Ctx, i: usize, how: &str) {
-    let Some(m) = stream(c, i) else { return };
-    let title = if m.title.is_empty() { m.id.clone() } else { m.title.clone() };
-    if how == "now" {
-        c.ask(
-            "Показать поток сейчас?",
-            &format!("Текущий элемент будет прерван, в эфир пойдёт «{title}»."),
-            "В эфир",
-            move |c| c.command(json!({ "cmd": "play_now", "media": m.id })),
-        );
-    } else {
-        c.command(json!({ "cmd": "queue", "media": m.id }));
-    }
-}
-
 /// New media id from a title (latin letters, digits, '-').
 fn stream_id(c: &Ctx, title: &str) -> String {
     let slug: Vec<String> =
@@ -280,23 +236,6 @@ fn fact(label: &str, value: impl Into<String>) -> Fact {
     Fact { label: label.into(), value: SharedString::from(value.into()) }
 }
 
-fn switch(c: &mut Ctx, i: i32) {
-    let (id, name): (Value, String) = if i < 0 {
-        (Value::Null, "Авто (по недельному плану)".into())
-    } else {
-        match c.model.schedules.schedules.get(i as usize) {
-            Some(s) => (json!(s.id), if s.name.is_empty() { s.id.clone() } else { s.name.clone() }),
-            None => return,
-        }
-    };
-    c.ask(
-        "Переключить сцену?",
-        &format!("«{name}» начнёт действовать сразу: план эфира будет перестроен."),
-        "Переключить",
-        move |c| c.command(json!({ "cmd": "switch_schedule", "schedule": id })),
-    );
-}
-
 pub fn refresh(c: &mut Ctx) {
     if c.section() != "sources" {
         return;
@@ -304,34 +243,6 @@ pub fn refresh(c: &mut Ctx) {
     let Some(ui) = c.window() else { return };
     let g = ui.global::<Src>();
     let st = &c.model.status;
-    let forced = st.force_schedule.clone();
-
-    let mut scenes = vec![SceneRow {
-        index: -1,
-        name: "Авто".into(),
-        detail: "расписание по недельному плану и датам активации".into(),
-        active: forced.is_none(),
-        enabled: true,
-    }];
-    for (i, s) in c.model.schedules.schedules.iter().enumerate() {
-        let mut detail = vec![format!("id: {}", s.id)];
-        if let Some(t) = s.activate_at {
-            detail.push(format!("активируется {}", t.format("%d.%m.%Y %H:%M")));
-        }
-        if !s.enabled {
-            detail.push("выключено".into());
-        }
-        scenes.push(SceneRow {
-            index: i as i32,
-            name: if s.name.is_empty() { s.id.as_str().into() } else { s.name.as_str().into() },
-            detail: detail.join(" · ").into(),
-            active: forced.as_deref() == Some(s.id.as_str()),
-            enabled: s.enabled,
-        });
-    }
-    g.set_scenes(vec_model(scenes));
-    g.set_manual(st.manual);
-
     let o = &st.output;
     g.set_running(o.running);
     g.set_state_text(ui.global::<App>().get_status().state_text);
@@ -400,23 +311,4 @@ pub fn refresh(c: &mut Ctx) {
         rec.push(fact("Проверка основного адреса", format!("раз в {} с", fb.retry_primary_secs)));
         g.set_recording(vec_model(rec));
     }
-
-    g.set_streams(vec_model(
-        c.model
-            .library
-            .iter()
-            .filter(|m| m.kind == MediaKind::Stream)
-            .enumerate()
-            .map(|(i, m)| StreamRow {
-                index: i as i32,
-                title: if m.title.is_empty() { m.id.as_str().into() } else { m.title.as_str().into() },
-                url: if m.backup_urls.is_empty() {
-                    mask_url(&m.path).into()
-                } else {
-                    format!("{} · резервных: {}", mask_url(&m.path), m.backup_urls.len()).into()
-                },
-                enabled: m.enabled,
-            })
-            .collect(),
-    ));
 }

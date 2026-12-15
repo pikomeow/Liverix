@@ -47,6 +47,7 @@ impl RulesState {
 
 pub fn connect(ui: &AppWindow) {
     let g = ui.global::<Rules>();
+    g.on_page_chosen(|p| with(move |c| open_page(c, Some(p))));
     g.on_select(|i| {
         with(move |c| {
             // -1: back to the list (narrow window)
@@ -156,7 +157,7 @@ pub fn reloaded(c: &mut Ctx) {
     if !was_dirty {
         c.rules.draft = c.rules.saved.clone();
     }
-    if matches!(c.section().as_str(), "jingles" | "ads" | "scenes") {
+    if matches!(c.section().as_str(), "rules" | "scenes") {
         refresh(c);
     }
 }
@@ -169,7 +170,25 @@ pub fn select_first(c: &mut Ctx) {
     refresh(c);
 }
 
-/// Screen opened with a scope ("jingles" / "ads").
+/// A tab of the «Правила» section: 0 заставки, 1 переходы, 2 реклама и
+/// анонсы, 3 рекламные блоки, 4 политики. `None`: the last one (kept in the
+/// preferences).
+pub fn open_page(c: &mut Ctx, page: Option<i32>) {
+    let page = page.or_else(|| c.prefs.sheets.get("rules.page").copied()).unwrap_or(0).clamp(0, 4);
+    let (scope, tab) = [("jingles", 0), ("jingles", 1), ("ads", 0), ("ads", 1), ("ads", 2)][page as usize];
+    opened(c, scope);
+    if let Some(ui) = c.window() {
+        let g = ui.global::<Rules>();
+        g.set_tab(tab);
+        g.set_page(page);
+    }
+    if c.prefs.sheets.get("rules.page") != Some(&page) {
+        c.prefs.sheets.insert("rules.page".into(), page);
+        c.prefs.save();
+    }
+}
+
+/// Screen opened with a scope ("jingles" / "ads" / "scenes").
 pub fn opened(c: &mut Ctx, scope: &str) {
     if c.rules.draft.is_none() {
         c.rules.saved = Some(c.model.rules.clone());

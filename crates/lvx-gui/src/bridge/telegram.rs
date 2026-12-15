@@ -481,7 +481,6 @@ fn show(c: &mut Ctx) {
             g.set_layer(-1);
             return;
         };
-        g.set_r_on(r.enabled);
         g.set_r_trigger(TelegramTrigger::ALL.iter().position(|t| *t == r.trigger).unwrap_or(0) as i32);
         g.set_r_lead(r.lead_min.to_string().into());
         g.set_r_cooldown(r.cooldown_s.to_string().into());

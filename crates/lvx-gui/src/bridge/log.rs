@@ -49,7 +49,6 @@ pub fn connect(ui: &AppWindow) {
             c.model.log.clear();
             c.log.unseen = 0;
             refresh(c);
-            super::air::log_changed(c);
         })
     });
     g.on_reload(|| with(reload));

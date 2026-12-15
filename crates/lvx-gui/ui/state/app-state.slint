@@ -33,19 +33,17 @@ export struct StatusInfo {
 export global App {
     in-out property <float> ui-scale: 1;
     // navigation
-    in-out property <string> section: "home";
+    in-out property <string> section: "air";
     in-out property <bool> nav-expanded: true;
     // window narrower than 1200 px: screens switch to compact layouts
     in-out property <bool> narrow;
     in property <[NavItem]> nav-items: [
-        { id: "home", title: "Главная", icon: Icons.home, icon-active: Icons.home-fill },
         { id: "air", title: "Эфир", icon: Icons.live-tv, icon-active: Icons.live-tv-fill },
         { id: "playlists", title: "Плейлисты", icon: Icons.playlist-play, icon-active: Icons.playlist-play-fill, group-start: true },
         { id: "library", title: "Медиатека", icon: Icons.video-library, icon-active: Icons.video-library-fill },
         { id: "scenes", title: "Сцены", icon: Icons.image, icon-active: Icons.image },
         { id: "schedule", title: "Сетка вещания", icon: Icons.calendar-month, icon-active: Icons.calendar-month-fill },
-        { id: "jingles", title: "Заставки и переходы", icon: Icons.animation, icon-active: Icons.animation-fill, group-start: true },
-        { id: "ads", title: "Реклама и анонсы", icon: Icons.campaign, icon-active: Icons.campaign-fill },
+        { id: "rules", title: "Правила", icon: Icons.animation, icon-active: Icons.animation-fill, group-start: true },
         { id: "graphics", title: "Экранная графика", icon: Icons.branding-watermark, icon-active: Icons.branding-watermark-fill },
         { id: "sources", title: "Выход и запись", icon: Icons.input, icon-active: Icons.input-fill },
         { id: "stats", title: "Статистика", icon: Icons.monitoring, icon-active: Icons.monitoring-fill, group-start: true },

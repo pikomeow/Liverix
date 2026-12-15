@@ -165,7 +165,6 @@ fn show(c: &mut Ctx) {
         return;
     };
     g.set_video_id(w.id.clone().into());
-    g.set_page(w.url.clone().into());
     let Some(s) = &w.sponsor else {
         g.set_rows(vec_model(Vec::new()));
         g.set_cuttable(0);

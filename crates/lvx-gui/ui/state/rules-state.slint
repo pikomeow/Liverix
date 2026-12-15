@@ -24,6 +24,10 @@ export global Rules {
     in-out property <string> scope: "jingles";
     // tab inside the screen: 0 rules, 1 ad breaks / transitions, 2 policies
     in-out property <int> tab;
+    // tab of the «Правила» section: 0 заставки, 1 переходы, 2 реклама и
+    // анонсы, 3 рекламные блоки, 4 политики (sets scope and tab)
+    in-out property <int> page;
+    callback page-chosen(int);
 
     in property <[RuleRow]> rules;
     in-out property <int> selected: -1;

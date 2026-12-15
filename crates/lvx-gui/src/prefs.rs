@@ -203,7 +203,7 @@ impl Default for UiPrefs {
             compact: false,
             motion: MotionMode::System,
             nav_expanded: true,
-            section: "home".into(),
+            section: "air".into(),
             panels: HashMap::new(),
             sheets: HashMap::new(),
             library_grid: false,
@@ -301,7 +301,7 @@ mod tests {
         assert_eq!(p.theme, ThemeMode::Dark);
         assert_eq!(p.scale, 2.0);
         assert!(p.nav_expanded);
-        assert_eq!(p.section, "home");
+        assert_eq!(p.section, "air");
         assert!(p.close_to_tray);
         assert!(p.start_minimized && p.confirm_exit);
         assert!(p.updates.auto);

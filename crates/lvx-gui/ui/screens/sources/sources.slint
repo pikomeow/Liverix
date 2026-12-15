@@ -20,7 +20,7 @@ import { TabFade } from "../../components/tab-fade.slint";
 import { AutoTab } from "../automation/auto-list.slint";
 import { Auto } from "../../state/automation-state.slint";
 import { App } from "../../state/app-state.slint";
-import { Src, SceneRow, OutRow, StreamRow, Fact } from "../../state/sources-state.slint";
+import { Src, OutRow, Fact } from "../../state/sources-state.slint";
 
 component Facts inherits VerticalLayout {
     in property <[Fact]> facts;
@@ -54,56 +54,6 @@ component AdminNote inherits HorizontalLayout {
         type-style: Theme.body-small;
         color: Theme.color.on-surface-variant;
         wrap: word-wrap;
-    }
-}
-
-component SceneView inherits ListRow {
-    in property <SceneRow> item;
-    height: Theme.dense(48px, 56px);
-    current: item.active;
-    accent: Theme.color.primary;
-    divider: true;
-    opacity: item.enabled ? 1 : 0.6;
-    accessible-label: item.name + (item.active ? ", активна" : "");
-    VerticalLayout {
-        alignment: center;
-        Icon {
-            source: item.active ? Icons.radio-button-checked : Icons.calendar-month;
-            tint: item.active ? Theme.color.primary : Theme.color.on-surface-variant;
-        }
-    }
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: center;
-        Label {
-            text: item.name;
-            type-style: Theme.title-small;
-            overflow: elide;
-        }
-        Label {
-            text: item.detail;
-            type-style: Theme.body-small;
-            color: Theme.color.on-surface-variant;
-            overflow: elide;
-        }
-    }
-    if item.active: VerticalLayout {
-        alignment: center;
-        StatusChip {
-            text: "В эфире";
-            tone: StatusTone.success;
-        }
-    }
-    if !item.active: VerticalLayout {
-        alignment: center;
-        Button {
-            text: "Переключить";
-            variant: ButtonVariant.text;
-            enabled: item.enabled || item.index < 0;
-            clicked => {
-                Src.switch-scene(item.index);
-            }
-        }
     }
 }
 
@@ -168,88 +118,6 @@ component OutputView inherits ListRow {
             tooltip: "Удалить точку вещания";
             clicked => {
                 Src.output-remove(item.index);
-            }
-        }
-    }
-}
-
-component StreamView inherits ListRow {
-    in property <StreamRow> item;
-    height: Theme.dense(44px, 52px);
-    divider: true;
-    opacity: item.enabled ? 1 : 0.6;
-    VerticalLayout {
-        alignment: center;
-        Icon {
-            source: Icons.stream;
-        }
-    }
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: center;
-        Label {
-            text: item.title;
-            overflow: elide;
-        }
-        Label {
-            text: item.url;
-            mono: true;
-            type-style: Theme.body-small;
-            color: Theme.color.on-surface-variant;
-            overflow: elide;
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        Button {
-            text: "В эфир";
-            icon: Icons.play-arrow;
-            has-icon: true;
-            variant: ButtonVariant.tonal;
-            enabled: item.enabled;
-            tooltip: "Прервать текущий элемент и сразу показать поток";
-            clicked => {
-                Src.stream-air(item.index, "now");
-            }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        IconButton {
-            icon: Icons.queue-music;
-            enabled: item.enabled;
-            tooltip: "Поставить в очередь эфира";
-            clicked => {
-                Src.stream-air(item.index, "queue");
-            }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        Switch {
-            checked: item.enabled;
-            toggled => {
-                Src.stream-toggle(item.index);
-            }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        IconButton {
-            icon: Icons.edit;
-            tooltip: "Изменить";
-            clicked => {
-                Src.stream-edit(item.index);
-            }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        IconButton {
-            icon: Icons.delete;
-            tooltip: "Удалить поток из медиатеки";
-            clicked => {
-                Src.stream-remove(item.index);
             }
         }
     }

@@ -15,6 +15,7 @@ import { Menu } from "../../components/menu.slint";
 import { Lib } from "../../state/library-state.slint";
 import { App } from "../../state/app-state.slint";
 import { Dl } from "../../state/download-state.slint";
+import { Src } from "../../state/sources-state.slint";
 
 export component LibraryToolbar inherits VerticalLayout {
     spacing: Theme.sp3;
@@ -268,12 +269,15 @@ export component LibraryToolbar inherits VerticalLayout {
                     { id: "files", text: "Файлы с компьютера…", icon: Icons.movie, has-icon: true, enabled: Lib.can-browse },
                     { id: "link", text: "Скачать по ссылке…", icon: Icons.download, has-icon: true, enabled: true },
                     { id: "import", text: "Импорт: путь, папка, URL…", icon: Icons.upload, has-icon: true, enabled: true },
+                    { id: "stream", text: "Прямой поток по адресу…", icon: Icons.sensors, has-icon: true, enabled: true },
                     { id: "watch", text: "Отслеживаемые папки…", icon: Icons.visibility, has-icon: true, enabled: true },
                     { id: "shared", text: "Общая медиатека…", icon: Icons.group, has-icon: true, enabled: true, divider: true },
                 ];
                 activated(id) => {
                     if id == "files" {
                         Lib.browse-import(false);
+                    } else if id == "stream" {
+                        Src.stream-edit(-1);
                     } else if id == "watch" {
                         Lib.watch-opened();
                     } else if id == "shared" {
