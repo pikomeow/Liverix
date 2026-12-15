@@ -141,6 +141,8 @@ export global Air {
 
     // layout
     in-out property <length> side-width: 420px;
+    // not resized by hand yet: the queue grows with the window
+    in-out property <bool> side-auto: true;
 
     // "start", "stop", "skip", "restart", "manual-on", "manual-off", "clear-queue"
     callback transport(string);

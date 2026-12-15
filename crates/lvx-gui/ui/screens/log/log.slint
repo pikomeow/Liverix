@@ -37,6 +37,21 @@ component LevelChip inherits VerticalLayout {
     }
 }
 
+// the five journals; next to the title on a wide window, own row otherwise
+component LogTabs inherits SegmentedButton {
+    segments: [
+        { text: "События эфира" },
+        { text: "Журнал сервера" },
+        { text: "Действия операторов" },
+        { text: Log.pending > 0 ? "На одобрении · " + Log.pending : "На одобрении" },
+        { text: "Ночная проверка" },
+    ];
+    selected <=> Log.tab;
+    changed => {
+        Log.reload();
+    }
+}
+
 export component LogScreen inherits Page {
     VerticalLayout {
         padding: Theme.sp4;
@@ -44,20 +59,16 @@ export component LogScreen inherits Page {
 
         PageHeader {
             title: "Журнал событий";
-            SegmentedButton {
+            if root.width >= 1300px: LogTabs {
                 width: 820px;
-                segments: [
-                    { text: "События эфира" },
-                    { text: "Журнал сервера" },
-                    { text: "Действия операторов" },
-                    { text: Log.pending > 0 ? "На одобрении · " + Log.pending : "На одобрении" },
-                    { text: "Ночная проверка" },
-                ];
-                selected <=> Log.tab;
-                changed => {
-                    Log.reload();
-                }
             }
+        }
+        if root.width < 1300px: HorizontalLayout {
+            LogTabs {
+                horizontal-stretch: 1;
+                max-width: 820px;
+            }
+            Rectangle { }
         }
 
         if Log.tab == 4: HorizontalLayout {

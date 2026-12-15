@@ -57,6 +57,33 @@ component LiveTools inherits HorizontalLayout {
     }
 }
 
+// canvas background and re-render; on the second row when compact
+component BgTools inherits HorizontalLayout {
+    spacing: Theme.sp1;
+    Select {
+        width: 176px;
+        options: ["Фон: точный рендер", "Фон: эфир", "Фон: без фона"];
+        current-index <=> Gfx.bg-mode;
+        selected => {
+            Gfx.render();
+        }
+    }
+    IconButton {
+        icon: Icons.refresh;
+        tooltip: "Обновить рендер";
+        enabled: Gfx.bg-mode == 0;
+        clicked => {
+            Gfx.render();
+        }
+    }
+    if Gfx.rendering: VerticalLayout {
+        alignment: center;
+        CircularProgress {
+            size: 20px;
+        }
+    }
+}
+
 component ToolRow inherits HorizontalLayout {
     in property <bool> compact;
     spacing: Theme.sp1;
@@ -118,7 +145,10 @@ component ToolRow inherits HorizontalLayout {
         }
     }
     Select {
-        width: 220px;
+        min-width: 130px;
+        preferred-width: 220px;
+        horizontal-stretch: 1;
+        max-width: 220px;
         options: Gfx.formats;
         current-index <=> Gfx.format;
         selected(i, _) => {
@@ -132,28 +162,7 @@ component ToolRow inherits HorizontalLayout {
             Gfx.format-remove();
         }
     }
-    Select {
-        width: 176px;
-        options: ["Фон: точный рендер", "Фон: эфир", "Фон: без фона"];
-        current-index <=> Gfx.bg-mode;
-        selected => {
-            Gfx.render();
-        }
-    }
-    IconButton {
-        icon: Icons.refresh;
-        tooltip: "Обновить рендер";
-        enabled: Gfx.bg-mode == 0;
-        clicked => {
-            Gfx.render();
-        }
-    }
-    if Gfx.rendering: VerticalLayout {
-        alignment: center;
-        CircularProgress {
-            size: 20px;
-        }
-    }
+    if !root.compact: BgTools { }
     Rectangle {
         horizontal-stretch: 1;
     }
@@ -171,7 +180,9 @@ export component GfxToolbar inherits VerticalLayout {
         }
     }
     if root.compact: HorizontalLayout {
+        spacing: Theme.sp2;
         LiveTools { }
+        BgTools { }
         Rectangle {
             horizontal-stretch: 1;
         }

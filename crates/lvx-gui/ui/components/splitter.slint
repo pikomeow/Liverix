@@ -12,6 +12,9 @@ export component Splitter inherits Rectangle {
     in property <length> minimum: 120px;
     in property <length> maximum: 1200px;
     callback committed(length);
+    // before the first change of a drag or key press: the caller can
+    // hand over a computed size it was showing instead of `size`
+    callback started();
 
     property <length> start-size;
     property <bool> active: touch.pressed || touch.has-hover || focus.has-focus;
@@ -37,6 +40,7 @@ export component Splitter inherits Rectangle {
         mouse-cursor: root.vertical ? MouseCursor.col-resize : MouseCursor.row-resize;
         pointer-event(e) => {
             if e.kind == PointerEventKind.down {
+                root.started();
                 root.start-size = root.size;
             }
             if e.kind == PointerEventKind.up {
@@ -56,6 +60,7 @@ export component Splitter inherits Rectangle {
         height: 0;
         key-pressed(e) => {
             let step = 16px;
+            root.started();
             if e.text == Key.RightArrow || e.text == Key.DownArrow {
                 root.size = clamp(root.size + (root.invert ? -step : step), root.minimum, root.maximum);
                 root.committed(root.size);

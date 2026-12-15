@@ -250,6 +250,7 @@ fn reset_layout(c: &mut Ctx) {
     c.prefs.library_grid = false;
     let Some(ui) = c.window() else { return };
     ui.global::<Air>().set_side_width(420.0);
+    ui.global::<Air>().set_side_auto(true);
     ui.global::<Pl>().set_list_width(280.0);
     ui.global::<Lib>().set_grid(false);
     ui.global::<App>().set_nav_expanded(true);

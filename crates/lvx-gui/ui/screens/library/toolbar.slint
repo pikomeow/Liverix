@@ -36,7 +36,7 @@ export component LibraryToolbar inherits VerticalLayout {
         }
         search := SearchField {
             horizontal-stretch: 1;
-            min-width: App.narrow ? 140px : 200px;
+            min-width: 120px;
             max-width: 360px;
             placeholder: "Название, id, категория, тег, путь";
             text <=> Lib.filter;
@@ -44,8 +44,11 @@ export component LibraryToolbar inherits VerticalLayout {
                 Lib.refresh-list();
             }
         }
+        // shrink before anything is cut off on the narrowest window
         Select {
-            width: App.narrow ? 140px : 170px;
+            min-width: 110px;
+            preferred-width: 170px;
+            horizontal-stretch: 0.5;
             options: ["Все типы", "Передачи", "Заставки", "Реклама", "Анонсы", "Заполнение", "Изображения", "Потоки"];
             current-index: Lib.kind-filter + 1;
             selected(i, _) => {
@@ -53,8 +56,11 @@ export component LibraryToolbar inherits VerticalLayout {
                 Lib.refresh-list();
             }
         }
+        // shrink before anything is cut off on the narrowest window
         Select {
-            width: App.narrow ? 140px : 170px;
+            min-width: 110px;
+            preferred-width: 170px;
+            horizontal-stretch: 0.5;
             options: Lib.categories;
             current-index: Lib.category-index;
             selected(i, _) => {

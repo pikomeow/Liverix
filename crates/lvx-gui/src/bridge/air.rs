@@ -626,5 +626,6 @@ pub fn apply_prefs(c: &mut Ctx) {
     let Some(ui) = c.window() else { return };
     if let Some(w) = c.prefs.panels.get("air.queue") {
         ui.global::<Air>().set_side_width(*w);
+        ui.global::<Air>().set_side_auto(false);
     }
 }

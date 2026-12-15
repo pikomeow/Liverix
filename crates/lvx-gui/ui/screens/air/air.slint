@@ -87,6 +87,8 @@ component ControlColumn inherits VerticalLayout {
 
 export component AirScreen inherits Page {
     property <bool> stacked: self.width < 1000px;
+    // queue width until it is resized by hand: grows with the window
+    property <length> auto-side: clamp(round(self.width * 0.24 / 1px) * 1px, 420px, 640px);
 
     if App.monitor-fullscreen: Rectangle {
         background: #000000;
@@ -116,16 +118,23 @@ export component AirScreen inherits Page {
 
         Splitter {
             size <=> Air.side-width;
+            started => {
+                if Air.side-auto {
+                    Air.side-width = root.auto-side;
+                    Air.side-auto = false;
+                }
+            }
             invert: true;
             minimum: 300px;
             maximum: 760px;
             committed(s) => {
+                Air.side-auto = false;
                 App.panel-resized("air.queue", s);
             }
         }
 
         QueuePanel {
-            width: Air.side-width;
+            width: Air.side-auto ? root.auto-side : Air.side-width;
         }
     }
 
