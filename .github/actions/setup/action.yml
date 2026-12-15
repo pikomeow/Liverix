@@ -30,6 +30,21 @@ runs:
         FAST_RELEASE: ${{ inputs.fast-release }}
       run: |
         python .github/scripts/ci_resources.py
+    - name: Add swap on Linux
+      # A compiler that runs out of memory takes the runner down with it (the
+      # step ends with exit code 143 and no cargo error); the ARM images often
+      # have no swap at all. Swap only slows down the rare peak.
+      if: runner.os == 'Linux' && inputs.desktop == 'true'
+      shell: bash
+      run: |
+        swap_kib=$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)
+        if [ "${swap_kib:-0}" -lt 8388608 ]; then
+          sudo fallocate -l 8G /lvx-swapfile
+          sudo chmod 600 /lvx-swapfile
+          sudo mkswap /lvx-swapfile >/dev/null
+          sudo swapon /lvx-swapfile
+        fi
+        free -h
     - name: Use the primary Ubuntu archive on Linux x64
       if: runner.os == 'Linux' && runner.arch == 'X64'
       shell: bash
