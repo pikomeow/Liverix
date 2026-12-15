@@ -1,5 +1,6 @@
 import { CategorySelect, CategoryMultiSelect } from "../../components/category-select.slint";
-// Ad break editor: list of breaks and the selected break's form.
+// Ad breaks (what the ads are made of): the list under the ads rules and
+// the selected break's form in place of the rule details.
 
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme/tokens.slint";
@@ -16,63 +17,64 @@ import { Rules } from "../../state/rules-state.slint";
 import { FormSection } from "form-parts.slint";
 import { MediaPickList } from "media-list.slint";
 
-export component AdBreaksEditor inherits HorizontalLayout {
-    spacing: Theme.sp4;
-
-    Rectangle {
-        width: 300px;
-        border-radius: Theme.radius-l;
-        background: Theme.color.surface-container-low;
-        VerticalLayout {
-            padding: Theme.sp3;
-            spacing: Theme.sp2;
-            HorizontalLayout {
+export component AdBreakList inherits Rectangle {
+    border-radius: Theme.radius-l;
+    background: Theme.color.surface-container-low;
+    clip: true;
+    VerticalLayout {
+        padding: Theme.sp3;
+        spacing: Theme.sp2;
+        HorizontalLayout {
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Label {
+                    text: "Рекламные блоки";
+                    type-style: Theme.title-small;
+                }
+                Label {
+                    text: "Из каких роликов состоит реклама";
+                    type-style: Theme.body-small;
+                    color: Theme.color.on-surface-variant;
+                    overflow: elide;
+                }
+            }
+            IconButton {
+                icon: Icons.add;
+                tooltip: "Новый рекламный блок";
+                clicked => {
+                    Rules.break-add();
+                }
+            }
+        }
+        if Rules.breaks.length == 0: Label {
+            vertical-stretch: 1;
+            vertical-alignment: top;
+            text: "Блоков нет. Правило «Рекламный блок» берёт ролики из блока — создайте его кнопкой +.";
+            color: Theme.color.on-surface-variant;
+            wrap: word-wrap;
+        }
+        if Rules.breaks.length > 0: ListView {
+            vertical-stretch: 1;
+            for b[i] in Rules.breaks: ListRow {
+                radius: Theme.radius-full;
+                selected: Rules.break-selected == i;
+                focusable: false;
+                clicked => {
+                    Rules.break-select(i);
+                }
                 Label {
                     horizontal-stretch: 1;
-                    text: "Рекламные блоки";
-                    type-style: Theme.title-medium;
-                    vertical-alignment: center;
-                }
-                IconButton {
-                    icon: Icons.add;
-                    tooltip: "Новый рекламный блок";
-                    clicked => {
-                        Rules.break-add();
-                    }
-                }
-            }
-            if Rules.breaks.length == 0: EmptyState {
-                vertical-stretch: 1;
-                icon: Icons.campaign;
-                title: "Нет рекламных блоков";
-            }
-            if Rules.breaks.length > 0: ListView {
-                vertical-stretch: 1;
-                for b[i] in Rules.breaks: ListRow {
-                    radius: Theme.radius-full;
-                    selected: Rules.break-selected == i;
-                    focusable: false;
-                    clicked => {
-                        Rules.break-select(i);
-                    }
-                    Label {
-                        horizontal-stretch: 1;
-                        text: b;
-                        color: Rules.break-selected == i ? Theme.color.on-secondary-container : Theme.color.on-surface;
-                    }
+                    text: b;
+                    color: Rules.break-selected == i ? Theme.color.on-secondary-container : Theme.color.on-surface;
                 }
             }
         }
     }
+}
 
-    if Rules.break-selected < 0: EmptyState {
-        horizontal-stretch: 1;
-        icon: Icons.campaign;
-        title: "Выберите рекламный блок";
-        text: "Блок задаёт набор роликов, порядок и длительность. Правила и сетка ссылаются на него по id.";
-    }
-    if Rules.break-selected >= 0: sv := ScrollView {
-        horizontal-stretch: 1;
+export component AdBreakForm inherits Rectangle {
+    sv := ScrollView {
         VerticalLayout {
             width: sv.visible-width;
             padding-top: Theme.sp2;

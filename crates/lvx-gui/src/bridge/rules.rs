@@ -50,8 +50,12 @@ pub fn connect(ui: &AppWindow) {
     g.on_page_chosen(|p| with(move |c| open_page(c, Some(p))));
     g.on_select(|i| {
         with(move |c| {
-            // -1: back to the list (narrow window)
+            // -1: back to the list (narrow window); a rule and an ad break
+            // share the details side, one of them is selected
             c.rules.selected = usize::try_from(i).ok();
+            if c.rules.selected.is_some() {
+                c.rules.brk = None;
+            }
             refresh(c);
         })
     });
@@ -86,7 +90,10 @@ pub fn connect(ui: &AppWindow) {
     g.on_load_journal(|| with(load_journal));
     g.on_break_select(|i| {
         with(move |c| {
-            c.rules.brk = Some(i as usize);
+            c.rules.brk = usize::try_from(i).ok();
+            if c.rules.brk.is_some() {
+                c.rules.selected = None;
+            }
             refresh(c);
         })
     });
@@ -170,12 +177,15 @@ pub fn select_first(c: &mut Ctx) {
     refresh(c);
 }
 
-/// A tab of the «Правила» section: 0 заставки, 1 переходы, 2 реклама и
-/// анонсы, 3 рекламные блоки, 4 политики. `None`: the last one (kept in the
-/// preferences).
+/// Scope and inner tab of a «Правила» tab: 0 заставки, 1 переходы, 2 реклама
+/// и анонсы (rules and ad breaks), 3 политики.
+pub const PAGES: [(&str, i32); 4] = [("jingles", 0), ("jingles", 1), ("ads", 0), ("ads", 2)];
+
+/// Open a tab of the «Правила» section (see `PAGES`). `None`: the last one
+/// (kept in the preferences).
 pub fn open_page(c: &mut Ctx, page: Option<i32>) {
-    let page = page.or_else(|| c.prefs.sheets.get("rules.page").copied()).unwrap_or(0).clamp(0, 4);
-    let (scope, tab) = [("jingles", 0), ("jingles", 1), ("ads", 0), ("ads", 1), ("ads", 2)][page as usize];
+    let page = page.or_else(|| c.prefs.sheets.get("rules.page").copied()).unwrap_or(0).clamp(0, PAGES.len() as i32 - 1);
+    let (scope, tab) = PAGES[page as usize];
     opened(c, scope);
     if let Some(ui) = c.window() {
         let g = ui.global::<Rules>();
@@ -207,9 +217,6 @@ pub fn opened(c: &mut Ctx, scope: &str) {
     }
     if let Some(ui) = c.window() {
         ui.global::<Rules>().set_scope(scope.into());
-    }
-    if c.rules.brk.is_none() && c.rules.draft.as_ref().is_some_and(|d| !d.ad_breaks.is_empty()) {
-        c.rules.brk = Some(0);
     }
     refresh(c);
 }
@@ -748,6 +755,7 @@ fn wizard_finish(c: &mut Ctx) {
     mutate(c, None, |set| set.rules.push(r));
     c.rules.wizard = None;
     c.rules.selected = c.rules.draft.as_ref().map(|d| d.rules.len() - 1);
+    c.rules.brk = None;
     if let Some(ui) = c.window() {
         ui.global::<Rules>().set_wizard_open(false);
     }
@@ -915,9 +923,6 @@ fn breaks(c: &mut Ctx) {
     g.set_breaks(vec_model(
         set.ad_breaks.iter().map(|b| s(if b.name.is_empty() { b.id.clone() } else { format!("{} ({})", b.name, b.id) })).collect(),
     ));
-    if c.rules.brk.is_none() && !set.ad_breaks.is_empty() {
-        c.rules.brk = Some(0);
-    }
     let sel = c.rules.brk.filter(|&i| i < set.ad_breaks.len());
     g.set_break_selected(sel.map(|i| i as i32).unwrap_or(-1));
     let Some(b) = sel.map(|i| &set.ad_breaks[i]) else { return };
@@ -1188,6 +1193,7 @@ fn break_add(c: &mut Ctx) {
             });
     mutate(c, None, |set| set.ad_breaks.push(b));
     c.rules.brk = c.rules.draft.as_ref().map(|d| d.ad_breaks.len() - 1);
+    c.rules.selected = None;
     refresh(c);
 }
 

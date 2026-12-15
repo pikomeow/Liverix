@@ -129,7 +129,7 @@ pub fn snapshot(out: &Path, section: &str, width: u32, height: u32, scale: f32, 
             "library" => ui.global::<crate::shell::Lib>().set_e_tab(tab),
             // live mode sets scope and tab through the bridge (`prepare_live`)
             "rules" if live.is_none() => {
-                let (scope, inner) = [("jingles", 0), ("jingles", 1), ("ads", 0), ("ads", 1), ("ads", 2)][tab.clamp(0, 4) as usize];
+                let (scope, inner) = crate::bridge::rules::PAGES[tab.clamp(0, 3) as usize];
                 let r = ui.global::<crate::shell::Rules>();
                 r.set_page(tab);
                 r.set_scope(scope.into());
@@ -720,7 +720,7 @@ fn prepare_live(section: &str) {
             crate::bridge::library::refresh(c);
         });
     }
-    // `rules` with `LVX_SNAPSHOT_TAB=<0..4>`: the tab of the section
+    // `rules` with `LVX_SNAPSHOT_TAB=<0..3>`: the tab of the section
     if section == "rules" {
         crate::bridge::with(|c| {
             let page = std::env::var("LVX_SNAPSHOT_TAB").ok().and_then(|t| t.parse().ok());
