@@ -27,10 +27,23 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The Slint compiler runs twice per .slint change in a debug build: in the
+# build script (generating the UI wrapper) and in the app at start (the
+# interpreter). Unoptimised it took ~50 s for each.
+[profile.dev.package.i-slint-compiler]
+opt-level = 3
+[profile.dev.package.slint-interpreter]
+opt-level = 2
+
 [profile.release]
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# build scripts are unoptimised by default: the Slint compiler in lvx-ui's
+# took ~50 s to generate the UI
+[profile.release.package.i-slint-compiler]
+opt-level = 3
 
 # `cargo dist` (without --full): same optimisation level, but no LTO, more
 # codegen units and incremental builds. The generated UI code is ~70 MB of

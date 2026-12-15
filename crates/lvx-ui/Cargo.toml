@@ -8,12 +8,14 @@ authors.workspace = true
 description = "Liverix interface compiled from crates/lvx-gui/ui/*.slint: the generated code lives in its own crate, so a change in the GUI logic does not recompile it"
 
 [dependencies]
-slint = { version = "1.18.1", features = ["unstable-winit-030", "renderer-femtovg-wgpu", "renderer-femtovg", "unstable-fontique-011"] }
+slint = { version = "1.18.1", features = ["unstable-winit-030", "renderer-femtovg-wgpu", "renderer-femtovg", "unstable-fontique-011", "live-preview"] }
 
 [build-dependencies]
 slint-build = "1.18.1"
 
 [features]
 # The UI is loaded from ui/*.slint by the Slint interpreter at start and
-# reloaded when a file is saved (see lvx-gui's `dev-ui`).
-dev-ui = ["slint/live-preview"]
+# reloaded when a file is saved, in any profile (debug builds do this
+# anyway, see build.rs). `slint/live-preview` is always on: Cargo cannot
+# pick features by profile, and build.rs decides which UI is generated.
+dev-ui = []

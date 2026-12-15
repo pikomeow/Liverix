@@ -5,13 +5,14 @@
 [alias]
 xtask = "run -q -p xtask --"
 dist = "run -q -p xtask -- dist"
-# development: the UI is interpreted instead of compiled (~70 MB of generated
-# Rust), so a rebuild takes seconds instead of ~9 min; .slint edits are picked
-# up by the running app on save
+# development: debug builds interpret the UI instead of compiling ~80 MB of
+# generated Rust (crates/lvx-ui/build.rs), so a rebuild after a .slint or
+# Rust change takes seconds; .slint edits are picked up by the running app
+# on save. Both share the artifacts of a plain `cargo build`.
 #   cargo dev            — run Liverix
 #   cargo snap <dir> [section] [WxH] [scale] — PNG snapshots of the UI
-dev = "run -p liverix --features dev-ui --"
-snap = "run -q -p lvx-gui --example snapshot --features snapshot,dev-ui --"
+dev = "run -p liverix --"
+snap = "run -q -p lvx-gui --example snapshot --features snapshot --"
 
 # rust-lld (ships with rustup) links much faster than MSVC link.exe; most of
 # a rebuild after a small change is linking.

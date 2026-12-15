@@ -50,11 +50,9 @@ ksni = { version = "0.3.7", default-features = false, features = ["blocking", "a
 [features]
 # Headless PNG snapshots of the UI for visual review (`cargo run -p lvx-gui --example snapshot --features snapshot`).
 snapshot = []
-# Fast development builds: the UI is not compiled into ~70 MB of Rust but
-# loaded from ui/*.slint by the Slint interpreter at start (and reloaded when
-# a .slint file is saved). A rebuild after a change in Rust or .slint takes
-# seconds instead of minutes. Never for releases: `cargo dist` leaves it off.
-#   cargo run -p lvx-gui --features dev-ui
+# The UI loaded from ui/*.slint by the Slint interpreter (and reloaded when
+# a .slint file is saved) in an optimised build too. Debug builds always do
+# this (see crates/lvx-ui/build.rs); never for releases.
 dev-ui = ["lvx-ui/dev-ui"]
 
 [[example]]

@@ -211,7 +211,7 @@ fn create_channel(c: &mut Ctx) {
 pub fn navigate(c: &mut Ctx, id: &str) {
     let Some(ui) = c.window() else { return };
     // the component gallery is for development only
-    let dev = cfg!(any(feature = "dev-ui", feature = "snapshot")) && id == "gallery";
+    let dev = cfg!(any(debug_assertions, feature = "dev-ui", feature = "snapshot")) && id == "gallery";
     // sections that were merged into others (saved preferences, links)
     let (id, rules_page) = match id {
         "panel" | "home" => ("air", None),
