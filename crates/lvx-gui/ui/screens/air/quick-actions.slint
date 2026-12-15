@@ -171,6 +171,20 @@ export component GraphicsTab inherits VerticalLayout {
                     color: Theme.color.on-surface-variant;
                 }
             }
+            if g.plate && Air.guest-names.length > 0: VerticalLayout {
+                alignment: center;
+                // no label: the row is a single control high
+                Select {
+                    width: 200px;
+                    options: Air.guest-names;
+                    current-index: g.guest;
+                    placeholder: "Гость: не из базы";
+                    enabled: App.online;
+                    selected(i, _) => {
+                        Air.guest-apply(g.id, i);
+                    }
+                }
+            }
             VerticalLayout {
                 alignment: center;
                 IconButton {

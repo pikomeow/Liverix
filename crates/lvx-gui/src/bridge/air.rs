@@ -74,6 +74,7 @@ pub fn connect(ui: &AppWindow) {
             c.command(body);
         })
     });
+    a.on_guest_apply(|id, i| with(move |c| super::graphics::guests::apply_on_air(c, id.to_string(), i)));
     a.on_seek_to(|f| {
         with(move |c| {
             let Some(it) = c.model.status.on_air.as_ref().and_then(|o| o.item.as_ref()) else { return };
@@ -530,6 +531,8 @@ fn graphics_rows(c: &mut Ctx, active: &[String]) {
             kind: element_kind_name(&e.kind).into(),
             layer: e.layer.to_string().into(),
             on: active.contains(&e.id),
+            plate: matches!(e.kind, ElementKind::Plate { .. }),
+            guest: super::graphics::guests::shown_in(c, e),
         })
         .collect();
     let air = ui.global::<Air>();

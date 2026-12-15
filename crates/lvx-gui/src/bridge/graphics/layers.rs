@@ -284,11 +284,61 @@ fn organize(c: &mut Ctx) {
     );
 }
 
+/// Layers a new plate may go on: the plate preset, the plate range above
+/// it and every layer that already holds a plate (lowest first).
+pub fn plate_layers(cfg: &GraphicsConfig) -> Vec<i32> {
+    let preset = lvx_core::graphics::LAYER_PRESETS[1].0;
+    let mut ids: Vec<i32> = std::iter::once(preset)
+        .chain(cfg.layer_ids().into_iter().filter(|id| (preset + 1..30).contains(id)))
+        .chain(cfg.elements.iter().filter(|e| matches!(e.kind, lvx_core::graphics::ElementKind::Plate { .. })).map(|e| e.layer))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+/// Fill the layer choice of "Добавить графику" (keeps the choice when it
+/// is still there).
+pub fn show_add_layers(c: &mut Ctx) {
+    let Some(ui) = c.window() else { return };
+    let g = ui.global::<Gfx>();
+    let cfg = c.gfx.draft.clone().unwrap_or_default();
+    let ids = plate_layers(&cfg);
+    let mut names: Vec<SharedString> = ids.iter().map(|id| s(format!("{} · {id}", cfg.layer_name(*id)))).collect();
+    names.push(s("Новый слой…"));
+    let keep =
+        usize::try_from(g.get_add_layer()).ok().and_then(|i| c.gfx.add_layer_ids.get(i)).and_then(|id| ids.iter().position(|x| x == id));
+    g.set_add_layer(keep.unwrap_or(0) as i32);
+    g.set_add_layer_names(vec_model(names));
+    c.gfx.add_layer_ids = ids;
+}
+
 /// Layer for a new element of `kind`: the "Сцены" filter puts it with
-/// the scenes; otherwise the preset of its kind. The entry is made if the
+/// the scenes; a plate goes on the layer chosen in the dialog (a new one
+/// is made); otherwise the preset of its kind. The entry is made if the
 /// layer is new.
 pub fn layer_for_new(c: &Ctx, cfg: &mut GraphicsConfig, kind: &lvx_core::graphics::ElementKind) -> i32 {
     let scenes = c.window().is_some_and(|ui| ui.global::<Gfx>().get_layer_filter() == SCENES);
+    if !scenes
+        && matches!(kind, lvx_core::graphics::ElementKind::Plate { .. })
+        && let Some(ui) = c.window()
+    {
+        let g = ui.global::<Gfx>();
+        let i = g.get_add_layer().max(0) as usize;
+        if let Some(id) = c.gfx.add_layer_ids.get(i).copied().filter(|id| *id != lvx_core::graphics::LAYER_PRESETS[1].0) {
+            if cfg.layer(id).is_none() {
+                cfg.layers.push(Layer::new(id, cfg.layer_name(id)));
+            }
+            return id;
+        }
+        let name = g.get_new_layer_name().trim().to_string();
+        if i == c.gfx.add_layer_ids.len() && !name.is_empty() {
+            let id = cfg.new_plate_layer(&name, g.get_new_layer_exclusive());
+            g.set_new_layer_name("".into());
+            g.set_new_layer_exclusive(false);
+            return id;
+        }
+    }
     let (id, name) = if scenes { lvx_core::graphics::LAYER_PRESETS[4] } else { preset_layer(kind) };
     if cfg.layer(id).is_none() && !cfg.elements.iter().any(|e| e.layer == id) {
         cfg.layers.push(Layer::new(id, name));
@@ -353,4 +403,27 @@ mod tests {
         let s = scene_elements(&cfg, &scenes);
         assert!(s.contains("big-clock") && !s.contains("logo") && !s.contains("mixed"));
     }
+}
+
+/// The selected plate onto a new layer named in the plate editor.
+pub fn plate_layer_new(c: &mut Ctx) {
+    let Some(ui) = c.window() else { return };
+    let g = ui.global::<Gfx>();
+    let name = g.get_new_layer_name().trim().to_string();
+    let Some(i) = c.gfx.selected else { return };
+    if name.is_empty() {
+        return;
+    }
+    let exclusive = g.get_new_layer_exclusive();
+    let mut id = 0;
+    mutate(c, None, |cfg| {
+        id = cfg.new_plate_layer(&name, exclusive);
+        if let Some(e) = cfg.elements.get_mut(i) {
+            e.layer = id;
+        }
+    });
+    c.gfx.collapsed.remove(&id);
+    g.set_new_layer_name("".into());
+    g.set_new_layer_exclusive(false);
+    refresh(c);
 }

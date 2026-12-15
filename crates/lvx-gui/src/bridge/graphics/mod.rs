@@ -7,12 +7,14 @@
 //! * [`textures`] — ready-made plate textures
 //! * [`layers`] — logical layers: the grouped layer panel and its filter
 //! * [`plate_editor`] — the advanced plate editor (preview, styles)
+//! * [`guests`] — guests put into plates
 //! * [`presets`] — ready-made elements of the "add graphics" dialog
 //! * [`scope`] — the channel graphics or the own graphics of a scene
 
 mod design;
 mod fonts;
 pub mod formats;
+pub mod guests;
 mod layers;
 mod local;
 pub(crate) mod plate_editor;
@@ -79,11 +81,15 @@ pub struct GraphicsState {
     templates: Vec<Template>,
     /// Selected text line of a plate.
     field: usize,
+    /// The plate editor's video details and playing.
+    pe: plate_editor::EditorState,
     fonts: fonts::FontList,
     /// Folded layers of the layer panel.
     collapsed: HashSet<i32>,
     /// Layer ids in the order of `layer-names` (top first).
     layer_ids: Vec<i32>,
+    /// Layer ids of `add-layer-names` (the new-layer entry after them).
+    add_layer_ids: Vec<i32>,
     /// Scene whose own graphics are edited (`None`: the channel's).
     pub(crate) scope: Option<String>,
     /// Drafts drawn in this process when the project is on this computer.
@@ -194,6 +200,7 @@ pub fn connect(ui: &AppWindow) {
     fonts::connect(ui);
     layers::connect(ui);
     plate_editor::connect(ui);
+    guests::connect(ui);
     textures::connect(ui);
     let g = ui.global::<Gfx>();
     scope::connect(&g);
@@ -239,6 +246,7 @@ pub fn connect(ui: &AppWindow) {
     g.on_add(|k| with(move |c| add(c, k.as_str())));
     g.on_add_dialog_open(|| with(presets::open));
     g.on_add_category_pick(|i| with(move |c| presets::pick_category(c, i)));
+    g.on_plate_layer_new(|| with(layers::plate_layer_new));
     g.on_duplicate(|| with(duplicate));
     g.on_remove(|| with(remove));
     g.on_toggle_hidden(|i| with(move |c| toggle_flag(c, i as usize, true)));
@@ -472,6 +480,8 @@ fn zone_label(id: &str) -> String {
 /// Property fields of the selected element.
 fn props(c: &mut Ctx) {
     formats::show(c);
+    // the selected plate's guest follows the selection and the draft
+    guests::show(c);
     let Some(ui) = c.window() else { return };
     let g = ui.global::<Gfx>();
     let Some(e) = c.gfx.selected.and_then(|i| c.gfx.draft.as_ref().and_then(|d| d.elements.get(i))).cloned() else {

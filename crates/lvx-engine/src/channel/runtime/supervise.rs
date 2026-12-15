@@ -39,6 +39,7 @@ impl Runtime {
             self.idle_replan();
         }
         self.automation_tick().await;
+        self.auto_hide_tick();
         self.update_graphics_state();
         self.publish_status();
         self.epg_tick();
@@ -64,6 +65,26 @@ impl Runtime {
             if let Err(e) = Box::pin(self.execute(super::super::Command::Reload)).await {
                 tracing::warn!(channel = %self.shared.id, "reload after a shared library change: {e}");
             }
+        }
+    }
+
+    /// Plates shown by hand go back to their rules once their auto-hide
+    /// time is up (the graphics thread already stopped drawing them).
+    fn auto_hide_tick(&mut self) {
+        let gone = match self.gfx.lock() {
+            Ok(mut g) => {
+                let gone = super::super::gfx::auto_hidden(&g);
+                for id in &gone {
+                    g.manual.remove(id);
+                    g.manual_since.remove(id);
+                }
+                gone
+            }
+            Err(_) => return,
+        };
+        if !gone.is_empty() {
+            tracing::info!(channel = %self.shared.id, "auto-hidden: {}", gone.join(", "));
+            self.emit(Level::Info, EventKind::GraphicsChanged);
         }
     }
 

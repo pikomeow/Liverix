@@ -1,8 +1,9 @@
-// Advanced plate editor: a big exact preview of the selected plate (server
-// render, cropped to the plate), ready-made styles, the lines with their
-// own alignment and gap, layout (column / row, vertical alignment, fitting
-// long lines, a picture beside the text), the background design and the
-// text style of the selected line. It edits the same element as the
+// Plate editor: almost the whole window. On top always the exact preview
+// of the selected plate (server render, cropped to the plate; for a video
+// plate a time line with the marks A and B and «Проиграть»), under it six
+// tabs: lines, text of the selected line, background (shape or video),
+// layout, styles, showing. Rarely changed fields are in a collapsed
+// «Дополнительно» group of their tab. It edits the same element as the
 // properties panel.
 
 import { ScrollView } from "std-widgets.slint";
@@ -11,19 +12,49 @@ import { Icons } from "../../theme/icons.slint";
 import { Label } from "../../components/label.slint";
 import { Select } from "../../components/select.slint";
 import { Switch } from "../../components/switch.slint";
+import { Checkbox } from "../../components/checkbox.slint";
 import { Interactive } from "../../components/interactive.slint";
 import { SegmentedButton } from "../../components/segmented-button.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
 import { IconButton } from "../../components/icon-button.slint";
 import { TextField } from "../../components/text-field.slint";
+import { Slider } from "../../components/slider.slint";
+import { TabStrip } from "../../components/tab-strip.slint";
+import { Expander, ExpanderBody } from "../../components/expander.slint";
 import { CircularProgress } from "../../components/feedback.slint";
 import { Dialog, DialogActions } from "../../components/dialog.slint";
 import { Gfx } from "../../state/graphics-state.slint";
-import { FormSection } from "../rules/form-parts.slint";
-import { Field } from "prop-fields.slint";
-import { PlateSection } from "plate-props.slint";
-import { ShapeSection } from "shape-props.slint";
-import { TextStyleSection } from "text-style.slint";
+import { App } from "../../state/app-state.slint";
+import { Field, ColorField } from "prop-fields.slint";
+import { PlateLines } from "plate-props.slint";
+
+// A small caption over a group of fields.
+component Caption inherits Label {
+    type-style: Theme.label-small;
+    color: Theme.color.on-surface-variant;
+}
+
+// An explanation under fields.
+component Hint inherits Label {
+    wrap: word-wrap;
+    type-style: Theme.body-small;
+    color: Theme.color.on-surface-variant;
+}
+
+// The column of a tab: fields keep a readable width on a wide window.
+component Pane inherits VerticalLayout {
+    spacing: Theme.sp3;
+    alignment: start;
+}
+
+// The effects of text coming in (TextReveal / Cascade).
+component EffectSelect inherits Select {
+    options: ["Проявление", "Выезд влево", "Выезд вправо", "Выезд вверх", "Выезд вниз"];
+    container-color: Theme.color.surface-container-low;
+    selected => {
+        Gfx.props-changed();
+    }
+}
 
 component PresetTile inherits Interactive {
     in property <string> name;
@@ -67,6 +98,13 @@ component MineTile inherits Interactive {
             overflow: elide;
         }
         IconButton {
+            icon: Icons.download;
+            tooltip: "Сохранить «" + name + "» в файл .lvxstyle — вместе с видео и шрифтами";
+            clicked => {
+                Gfx.plate-style-export(index);
+            }
+        }
+        IconButton {
             icon: Icons.close;
             tooltip: "Удалить стиль «" + name + "»";
             clicked => {
@@ -76,59 +114,322 @@ component MineTile inherits Interactive {
     }
 }
 
-// The user's own styles: save the current design under a name, apply it
-// to any plate.
-component MyStyles inherits VerticalLayout {
-    spacing: Theme.sp2;
-    Label {
-        text: "Мои стили — сохраните оформление этой плашки, чтобы применять его к другим";
-        type-style: Theme.title-small;
-        wrap: word-wrap;
-    }
-    for row in (Gfx.pe-mine.length + 2) / 3: HorizontalLayout {
+// ------------------------------------------------------------ tabs
+
+component LinesTab inherits Pane {
+    PlateLines { }
+    Caption { text: "ВЫБРАННАЯ СТРОКА"; }
+    HorizontalLayout {
         spacing: Theme.sp2;
-        for i in [0, 1, 2]: Rectangle {
+        Select {
             horizontal-stretch: 1;
-            height: 40px;
-            if row * 3 + i < Gfx.pe-mine.length: MineTile {
-                width: parent.width;
-                index: row * 3 + i;
-                name: Gfx.pe-mine[row * 3 + i];
+            label: "Выравнивание строки";
+            options: ["Как у плашки", "По левому краю", "По центру", "По правому краю"];
+            current-index <=> Gfx.pl-line-align;
+            container-color: Theme.color.surface-container-low;
+            selected => {
+                Gfx.props-changed();
+            }
+        }
+        Field { width: 140px; label: "Отступ перед"; text <=> Gfx.pl-gap; mono: true; }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Select {
+            horizontal-stretch: 1;
+            label: "Если не влезает";
+            options: ["Как у плашки", "Ужимать", "Бегущая строка", "Обрезать"];
+            current-index <=> Gfx.pl-overflow;
+            container-color: Theme.color.surface-container-low;
+            selected => {
+                Gfx.props-changed();
+            }
+        }
+        if Gfx.pl-overflow == 2: Field { width: 140px; label: "Скорость, пикс/с"; text <=> Gfx.pl-marquee-speed; mono: true; }
+    }
+    Hint {
+        text: Gfx.pv-on || Gfx.pl-width != ""
+            ? "Бегущая строка стоит 1,5 с, доезжает до конца, стоит и возвращается к началу."
+            : "Работает при заданной ширине плашки (вкладка «Раскладка») или в области текста видео.";
+    }
+}
+
+component TextTab inherits Pane {
+    if Gfx.pl-fields.length > 1: Hint {
+        text: "Вид строки «" + (Gfx.pl-label != "" ? Gfx.pl-label : "Строка " + (Gfx.pl-field + 1)) + "» — другую строку выберите на вкладке «Строки».";
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Field { horizontal-stretch: 2; label: "Шрифт"; text <=> Gfx.s-font; placeholder: "по умолчанию"; }
+        VerticalLayout {
+            alignment: start;
+            padding-top: 4px;
+            Button {
+                text: "Выбрать…";
+                variant: ButtonVariant.tonal;
+                clicked => {
+                    Gfx.open-fonts();
+                }
             }
         }
     }
     HorizontalLayout {
-        spacing: Theme.sp2;
-        TextField {
-            horizontal-stretch: 1;
-            label: "Название стиля";
-            text <=> Gfx.pe-mine-name;
-            placeholder: "Например, «Гость утреннего шоу»";
-            container-color: Theme.color.surface-container-low;
-            accepted => {
-                Gfx.plate-style-save();
+        spacing: Theme.sp3;
+        Field { width: 96px; label: "Размер"; text <=> Gfx.s-size; mono: true; }
+        VerticalLayout {
+            alignment: center;
+            Checkbox {
+                text: "Жирный";
+                checked <=> Gfx.s-bold;
+                toggled => {
+                    Gfx.props-changed();
+                }
             }
         }
         VerticalLayout {
             alignment: center;
-            Button {
-                text: "Сохранить стиль";
-                icon: Icons.save;
-                has-icon: true;
-                variant: ButtonVariant.tonal;
-                tooltip: "Фон, форма, отступы, раскладка и шрифты строк — без текста";
-                clicked => {
-                    Gfx.plate-style-save();
+            Checkbox {
+                text: "Курсив";
+                checked <=> Gfx.s-italic;
+                toggled => {
+                    Gfx.props-changed();
+                }
+            }
+        }
+        Rectangle { }
+    }
+    ColorField { label: "Цвет текста"; value <=> Gfx.s-color; swatch: Gfx.sw-s-color; }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        ColorField { horizontal-stretch: 2; label: "Обводка"; placeholder: "нет"; value <=> Gfx.s-outline; swatch: Gfx.sw-s-outline; }
+        Field { min-width: 56px; horizontal-stretch: 1; label: "Толщина"; text <=> Gfx.s-outline-w; mono: true; }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        ColorField { horizontal-stretch: 2; label: "Тень"; placeholder: "нет"; value <=> Gfx.s-shadow; swatch: Gfx.sw-s-shadow; }
+        Field { min-width: 56px; horizontal-stretch: 1; label: "dx"; text <=> Gfx.s-shadow-x; mono: true; }
+        Field { min-width: 56px; horizontal-stretch: 1; label: "dy"; text <=> Gfx.s-shadow-y; mono: true; }
+    }
+    more := Expander {
+        title: "Дополнительно";
+        summary: "подложка, межбуквенный, заглавные";
+    }
+    if more.open: ExpanderBody {
+        ColorField { label: "Подложка строки"; placeholder: "нет"; value <=> Gfx.s-bg; swatch: Gfx.sw-s-bg; }
+        HorizontalLayout {
+            spacing: Theme.sp2;
+            Field { label: "Отступ подложки"; text <=> Gfx.s-padding; mono: true; }
+            Field { label: "Скругление подложки"; text <=> Gfx.s-corner; mono: true; }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp3;
+            Field { width: 160px; label: "Межбуквенный"; text <=> Gfx.s-spacing; mono: true; supporting: "пикс., можно < 0"; }
+            VerticalLayout {
+                alignment: center;
+                Checkbox {
+                    text: "ВСЕ ЗАГЛАВНЫЕ";
+                    checked <=> Gfx.s-upper;
+                    toggled => {
+                        Gfx.props-changed();
+                    }
                 }
             }
         }
     }
 }
 
-// Layout of the plate and the selected line beyond its text style.
-export component PlateLayoutSection inherits FormSection {
-    title: "Раскладка";
-    icon: Icons.view-list;
+component ShapeFields inherits Pane {
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        ColorField { horizontal-stretch: 2; label: "Цвет фона"; value <=> Gfx.p-color; swatch: Gfx.sw-p-color; }
+        Field { min-width: 56px; horizontal-stretch: 1; label: "Скругление"; text <=> Gfx.p-radius; mono: true; }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        ColorField { horizontal-stretch: 2; label: "Градиент до цвета"; placeholder: "нет"; value <=> Gfx.sh-gradient; swatch: Gfx.sw-sh-gradient; }
+        Field { min-width: 56px; horizontal-stretch: 1; label: "Угол, °"; text <=> Gfx.sh-angle; mono: true; supporting: "0 → , 90 ↓"; }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        ColorField { horizontal-stretch: 2; label: "Рамка"; placeholder: "нет"; value <=> Gfx.sh-border; swatch: Gfx.sw-sh-border; }
+        Field { min-width: 56px; horizontal-stretch: 1; label: "Толщина"; text <=> Gfx.sh-border-w; mono: true; }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        ColorField { horizontal-stretch: 2; label: "Тень"; placeholder: "нет"; value <=> Gfx.sh-shadow; swatch: Gfx.sw-sh-shadow; }
+        Field { min-width: 48px; horizontal-stretch: 1; label: "Размытие"; text <=> Gfx.sh-shadow-blur; mono: true; }
+        Field { min-width: 48px; horizontal-stretch: 1; label: "dx"; text <=> Gfx.sh-shadow-x; mono: true; }
+        Field { min-width: 48px; horizontal-stretch: 1; label: "dy"; text <=> Gfx.sh-shadow-y; mono: true; }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Select {
+            horizontal-stretch: 1;
+            label: "Акцентная полоса";
+            options: ["Нет", "Слева", "Сверху", "Справа", "Снизу"];
+            current-index <=> Gfx.sh-accent-side;
+            container-color: Theme.color.surface-container-low;
+            selected => {
+                Gfx.props-changed();
+            }
+        }
+        if Gfx.sh-accent-side > 0: Field { min-width: 56px; horizontal-stretch: 1; label: "Ширина"; text <=> Gfx.sh-accent-size; mono: true; }
+    }
+    if Gfx.sh-accent-side > 0: ColorField { label: "Цвет полосы"; value <=> Gfx.sh-accent-color; swatch: Gfx.sw-sh-accent; }
+    more := Expander {
+        title: "Дополнительно";
+        summary: "углы, наклон, картинка-фон, готовые фоны";
+    }
+    if more.open: ExpanderBody {
+        HorizontalLayout {
+            spacing: Theme.sp2;
+            Field {
+                horizontal-stretch: 2;
+                label: "Углы по отдельности";
+                text <=> Gfx.sh-corners;
+                placeholder: "как скругление";
+                supporting: "лв пв пн лн, напр. 24 0 24 0";
+                mono: true;
+            }
+            Field { min-width: 56px; horizontal-stretch: 1; label: "Наклон, °"; text <=> Gfx.sh-skew; mono: true; supporting: "−45…45"; }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp2;
+            Field {
+                horizontal-stretch: 1;
+                label: "Картинка-фон";
+                text <=> Gfx.sh-image;
+                placeholder: "нет";
+                supporting: "заполняет фигуру с обрезкой краёв";
+            }
+            VerticalLayout {
+                alignment: start;
+                padding-top: 4px;
+                Button {
+                    text: "Обзор…";
+                    icon: Icons.folder-open;
+                    has-icon: true;
+                    variant: ButtonVariant.tonal;
+                    clicked => {
+                        Gfx.pick-shape-image();
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Готовые фоны…";
+                icon: Icons.palette;
+                has-icon: true;
+                variant: ButtonVariant.text;
+                tooltip: "Глянец, карбон, золото, неон… — если не знаете, что выбрать";
+                clicked => {
+                    Gfx.open-textures();
+                }
+            }
+        }
+    }
+}
+
+component VideoFields inherits Pane {
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Field {
+            horizontal-stretch: 1;
+            label: "Видео с прозрачностью";
+            text <=> Gfx.pv-path;
+            placeholder: "WebM VP8/VP9 с альфой или MOV ProRes 4444";
+            supporting: Gfx.pv-error != "" ? Gfx.pv-error : Gfx.pv-about;
+        }
+        VerticalLayout {
+            alignment: start;
+            padding-top: 4px;
+            Button {
+                text: "Обзор…";
+                icon: Icons.folder-open;
+                has-icon: true;
+                variant: ButtonVariant.tonal;
+                clicked => {
+                    Gfx.pick-plate-video();
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Select {
+            horizontal-stretch: 2;
+            label: "Как играет";
+            options: ["По кругу", "Один раз (стоп на последнем кадре)", "Вход → стоп-кадр → выход", "Вход → цикл A–B → выход"];
+            current-index <=> Gfx.pv-mode;
+            container-color: Theme.color.surface-container-low;
+            selected => {
+                Gfx.props-changed();
+            }
+        }
+        Field { min-width: 72px; horizontal-stretch: 1; label: "Масштаб, %"; text <=> Gfx.pv-scale; mono: true; }
+    }
+    if Gfx.pv-mode >= 2: HorizontalLayout {
+        spacing: Theme.sp2;
+        Field {
+            horizontal-stretch: 1;
+            label: "Отметка A, с";
+            text <=> Gfx.pv-a;
+            mono: true;
+            supporting: Gfx.pv-mode == 2 ? "конец входа: здесь видео стоит" : "конец входа, начало цикла";
+        }
+        Field {
+            horizontal-stretch: 1;
+            label: "Отметка B, с";
+            text <=> Gfx.pv-b;
+            mono: true;
+            supporting: Gfx.pv-mode == 2 ? "отсюда играет выход" : "конец цикла; дальше — выход";
+        }
+    }
+    Caption { text: "ОБЛАСТЬ ТЕКСТА, ПИКСЕЛИ ВИДЕО"; }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Field { min-width: 56px; label: "X"; text <=> Gfx.pv-x; mono: true; }
+        Field { min-width: 56px; label: "Y"; text <=> Gfx.pv-y; mono: true; }
+        Field { min-width: 56px; label: "Ширина"; text <=> Gfx.pv-w; mono: true; }
+        Field { min-width: 56px; label: "Высота"; text <=> Gfx.pv-h; mono: true; }
+        VerticalLayout {
+            alignment: start;
+            padding-top: 4px;
+            Button {
+                text: "По картинке";
+                icon: Icons.crop-square;
+                has-icon: true;
+                variant: ButtonVariant.text;
+                tooltip: "Непрозрачная часть кадра в середине видео";
+                enabled: Gfx.pv-path != "";
+                clicked => {
+                    Gfx.plate-video-area();
+                }
+            }
+        }
+    }
+    Hint {
+        text: "Строки ужимаются по ширине области; раскладка, выравнивание и картинка в плашке — внутри неё. Рамка области видна на превью.";
+    }
+}
+
+component BackgroundTab inherits Pane {
+    SegmentedButton {
+        segments: [{ text: "Фигура" }, { text: "Видео" }];
+        selected: Gfx.pv-on ? 1 : 0;
+        changed(i) => {
+            Gfx.pv-on = i == 1;
+            Gfx.props-changed();
+        }
+    }
+    if !Gfx.pv-on: ShapeFields { }
+    if Gfx.pv-on: VideoFields { }
+}
+
+component LayoutTab inherits Pane {
+    property <bool> more-open;
     HorizontalLayout {
         spacing: Theme.sp2;
         Select {
@@ -152,44 +453,30 @@ export component PlateLayoutSection inherits FormSection {
             }
         }
     }
-    Switch {
-        text: "Ужимать длинные строки под ширину";
-        checked <=> Gfx.pl-fit;
-        enabled: Gfx.pl-width != "";
-        toggled => {
-            Gfx.props-changed();
-        }
-    }
-    Label {
-        text: Gfx.pl-width == "" ? "Работает при заданной ширине плашки: длинное имя гостя станет мельче, а не растянет плашку." : "Строки шире плашки получают меньший шрифт.";
-        wrap: word-wrap;
-        type-style: Theme.body-small;
-        color: Theme.color.on-surface-variant;
-    }
-    Label {
-        text: "ВЫБРАННАЯ СТРОКА";
-        type-style: Theme.label-small;
-        color: Theme.color.on-surface-variant;
-    }
     HorizontalLayout {
         spacing: Theme.sp2;
         Select {
-            horizontal-stretch: 1;
-            label: "Выравнивание строки";
-            options: ["Как у плашки", "По левому краю", "По центру", "По правому краю"];
-            current-index <=> Gfx.pl-line-align;
+            horizontal-stretch: 2;
+            label: "Выравнивание текста";
+            options: ["По левому краю", "По центру", "По правому краю"];
+            current-index <=> Gfx.pl-align;
             container-color: Theme.color.surface-container-low;
             selected => {
                 Gfx.props-changed();
             }
         }
-        Field { width: 120px; label: "Отступ перед"; text <=> Gfx.pl-gap; mono: true; }
+        Field { min-width: 56px; horizontal-stretch: 1; label: "Между строк"; text <=> Gfx.pl-spacing; mono: true; }
     }
-    Label {
-        text: "КАРТИНКА В ПЛАШКЕ";
-        type-style: Theme.label-small;
-        color: Theme.color.on-surface-variant;
+    if !Gfx.pv-on: HorizontalLayout {
+        spacing: Theme.sp2;
+        Field { min-width: 56px; label: "Ширина"; text <=> Gfx.pl-width; placeholder: "по тексту"; mono: true; }
+        Field { min-width: 56px; label: "Поля ↔"; text <=> Gfx.pl-pad-x; mono: true; }
+        Field { min-width: 56px; label: "Поля ↕"; text <=> Gfx.pl-pad-y; mono: true; }
     }
+    if Gfx.pv-on: Hint {
+        text: "Размер видео-плашки — размер видео в масштабе, место текста — область на вкладке «Фон».";
+    }
+    Caption { text: "КАРТИНКА В ПЛАШКЕ"; }
     HorizontalLayout {
         spacing: Theme.sp2;
         Field {
@@ -228,22 +515,326 @@ export component PlateLayoutSection inherits FormSection {
         Field { min-width: 56px; label: "Зазор"; text <=> Gfx.pl-icon-gap; mono: true; }
         Field { min-width: 56px; label: "Скругление"; text <=> Gfx.pl-icon-radius; mono: true; }
     }
+    if !Gfx.pv-on: Expander {
+        title: "Дополнительно";
+        summary: "мин. ширина, ужимание";
+        open <=> root.more-open;
+    }
+    if !Gfx.pv-on && root.more-open: ExpanderBody {
+        Field { width: 160px; label: "Мин. ширина"; text <=> Gfx.pl-min-width; mono: true; }
+        Switch {
+            text: "Ужимать длинные строки под ширину";
+            checked <=> Gfx.pl-fit;
+            enabled: Gfx.pl-width != "";
+            toggled => {
+                Gfx.props-changed();
+            }
+        }
+        Hint {
+            text: Gfx.pl-width == "" ? "Работает при заданной ширине плашки: длинное имя гостя станет мельче, а не растянет плашку." : "Строки шире плашки получают меньший шрифт (если у строки не выбрано иное).";
+        }
+    }
+}
+
+component StylesTab inherits Pane {
+    Caption { text: "ГОТОВЫЕ СТИЛИ — МЕНЯЮТ ОФОРМЛЕНИЕ, ТЕКСТ СТРОК ОСТАЁТСЯ"; }
+    if Gfx.pv-on: Hint {
+        text: "Готовые стили — фигурные: видео-фон заменится фигурой.";
+    }
+    for row in [0, 1]: HorizontalLayout {
+        spacing: Theme.sp2;
+        for i in [0, 1, 2, 3]: PresetTile {
+            horizontal-stretch: 1;
+            index: row * 4 + i;
+            name: row * 4 + i < Gfx.pe-presets.length ? Gfx.pe-presets[row * 4 + i] : "";
+        }
+    }
+    Caption { text: "МОИ СТИЛИ — ОФОРМЛЕНИЕ ЭТОЙ ПЛАШКИ (С ВИДЕО) ДЛЯ ДРУГИХ"; }
+    for row in (Gfx.pe-mine.length + 2) / 3: HorizontalLayout {
+        spacing: Theme.sp2;
+        for i in [0, 1, 2]: Rectangle {
+            horizontal-stretch: 1;
+            height: 40px;
+            if row * 3 + i < Gfx.pe-mine.length: MineTile {
+                width: parent.width;
+                index: row * 3 + i;
+                name: Gfx.pe-mine[row * 3 + i];
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        TextField {
+            horizontal-stretch: 1;
+            label: "Название стиля";
+            text <=> Gfx.pe-mine-name;
+            placeholder: "Например, «Гость утреннего шоу»";
+            container-color: Theme.color.surface-container-low;
+            accepted => {
+                Gfx.plate-style-save();
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Сохранить стиль";
+                icon: Icons.save;
+                has-icon: true;
+                variant: ButtonVariant.tonal;
+                tooltip: "Фон или видео, отступы, раскладка и шрифты строк — без текста";
+                clicked => {
+                    Gfx.plate-style-save();
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Импорт…";
+                icon: Icons.upload;
+                has-icon: true;
+                variant: ButtonVariant.text;
+                tooltip: "Добавить стиль из файла .lvxstyle";
+                clicked => {
+                    Gfx.plate-style-import();
+                }
+            }
+        }
+    }
+}
+
+component ShowTab inherits Pane {
+    property <bool> new-layer;
+    Caption { text: "СЛОЙ"; }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Select {
+            horizontal-stretch: 1;
+            label: "Слой эфира";
+            options: Gfx.layer-names;
+            current-index <=> Gfx.p-layer;
+            container-color: Theme.color.surface-container-low;
+            selected => {
+                Gfx.props-changed();
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Новый слой…";
+                variant: ButtonVariant.outlined;
+                clicked => {
+                    root.new-layer = !root.new-layer;
+                    Gfx.new-layer-name = "";
+                    Gfx.new-layer-exclusive = false;
+                }
+            }
+        }
+    }
+    if root.new-layer: HorizontalLayout {
+        spacing: Theme.sp2;
+        TextField {
+            horizontal-stretch: 1;
+            label: "Название слоя";
+            placeholder: "Гости, Анонсы, Срочно…";
+            text <=> Gfx.new-layer-name;
+        }
+        VerticalLayout {
+            alignment: center;
+            Checkbox {
+                text: "В эфире одна плашка слоя";
+                checked <=> Gfx.new-layer-exclusive;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Создать";
+                enabled: Gfx.new-layer-name != "";
+                clicked => {
+                    Gfx.plate-layer-new();
+                    root.new-layer = false;
+                }
+            }
+        }
+    }
+    Hint {
+        text: "Плашки разных слоёв идут в эфир одновременно и управляются отдельно.";
+    }
+    Caption { text: "АНИМАЦИЯ ПЛАШКИ"; }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Select {
+            horizontal-stretch: 1;
+            label: "Появление";
+            options: Gfx.anim-in-names;
+            current-index <=> Gfx.a-in;
+            container-color: Theme.color.surface-container-low;
+            selected => {
+                Gfx.props-changed();
+            }
+        }
+        Select {
+            horizontal-stretch: 1;
+            label: "Исчезновение";
+            options: Gfx.anim-out-names;
+            current-index <=> Gfx.a-out;
+            container-color: Theme.color.surface-container-low;
+            selected => {
+                Gfx.props-changed();
+            }
+        }
+        Field { width: 140px; label: "Длительность, мс"; text <=> Gfx.a-ms; mono: true; }
+    }
+    if Gfx.pv-on: Hint {
+        text: "Порядок: появление плашки, затем вход видео; при скрытии — выход видео, затем исчезновение.";
+    }
+    if Gfx.pv-on: Caption { text: "ТЕКСТ ПОВЕРХ ВИДЕО"; }
+    if Gfx.pv-on: HorizontalLayout {
+        spacing: Theme.sp2;
+        EffectSelect { horizontal-stretch: 2; label: "Появление текста"; current-index <=> Gfx.pv-text-effect; }
+        Field { min-width: 72px; horizontal-stretch: 1; label: "Задержка, мс"; text <=> Gfx.pv-text-delay; mono: true; }
+        Field { min-width: 72px; horizontal-stretch: 1; label: "Длительность, мс"; text <=> Gfx.pv-text-ms; mono: true; }
+    }
+    if Gfx.pv-on: Hint {
+        text: "Задержка — от начала видео; уходит текст тем же эффектом в начале выхода видео.";
+    }
+    Caption { text: "СТРОКИ ПО ОЧЕРЕДИ"; }
+    Switch {
+        text: "Строки появляются по одной, уходят в обратном порядке";
+        checked <=> Gfx.pl-cascade;
+        toggled => {
+            Gfx.props-changed();
+        }
+    }
+    if Gfx.pl-cascade: HorizontalLayout {
+        spacing: Theme.sp2;
+        EffectSelect { horizontal-stretch: 2; label: "Как появляется строка"; current-index <=> Gfx.pl-cascade-effect; }
+        Field { min-width: 72px; horizontal-stretch: 1; label: "Шаг, мс"; text <=> Gfx.pl-cascade-step; mono: true; }
+        Field { min-width: 72px; horizontal-stretch: 1; label: "Длительность, мс"; text <=> Gfx.pl-cascade-ms; mono: true; }
+    }
+    Caption { text: "АВТОСКРЫТИЕ"; }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Field {
+            width: 200px;
+            label: "Скрыть через, с";
+            text <=> Gfx.pl-auto-hide;
+            placeholder: "не скрывать";
+            mono: true;
+        }
+        Hint {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: "И при ручном показе, и по правилу: плашка уходит сама через столько секунд после появления.";
+        }
+    }
+}
+
+// ------------------------------------------------------------ preview
+
+// The frame under the plate: the live picture or a checkerboard.
+component FrameBack inherits Rectangle {
+    clip: true;
+    background: #ffffff;
+    if !App.has-preview: Rectangle {
+        for i in 144: Rectangle {
+            x: mod(i, 16) * parent.width / 16;
+            y: floor(i / 16) * parent.height / 9;
+            width: parent.width / 16 + 1px;
+            height: parent.height / 9 + 1px;
+            background: mod(mod(i, 16) + floor(i / 16), 2) == 0 ? #c8c8c8 : #f0f0f0;
+        }
+    }
+    if App.has-preview: Image {
+        width: parent.width;
+        height: parent.height;
+        source: App.preview;
+        image-fit: fill;
+    }
+}
+
+// A safe area: `k` of the frame, centred.
+component Safe inherits Rectangle {
+    in property <float> k;
+    in property <length> fw;
+    in property <length> fh;
+    x: self.fw * (1 - self.k) / 2;
+    y: self.fh * (1 - self.k) / 2;
+    width: self.fw * self.k;
+    height: self.fh * self.k;
+    border-width: 1px;
+    background: transparent;
 }
 
 component Preview inherits Rectangle {
     border-radius: Theme.radius-l;
     clip: true;
-    background: Gfx.pe-bg == 0 ? #1d2129 : Gfx.pe-bg == 1 ? #e9edf2 : #6b7280;
+    background: #1d2129;
+    // the image as laid out, for the text area frame
+    property <float> aspect: Gfx.pe-frame ? Gfx.frame-w / max(1, Gfx.frame-h) : Gfx.pe-preview.width / max(1, Gfx.pe-preview.height);
+    property <length> img-w: min(self.width - 24px, (self.height - 24px) * self.aspect);
+    property <length> img-h: self.img-w / max(0.01, self.aspect);
+    property <length> img-x: (self.width - self.img-w) / 2;
+    property <length> img-y: (self.height - self.img-h) / 2;
+    if Gfx.pe-frame: FrameBack {
+        x: root.img-x;
+        y: root.img-y;
+        width: root.img-w;
+        height: root.img-h;
+    }
     if Gfx.pe-has-preview: Image {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: min(parent.width - 24px, parent.height * Gfx.pe-preview.width / max(1, Gfx.pe-preview.height) - 24px);
-        height: self.width * Gfx.pe-preview.height / max(1, Gfx.pe-preview.width);
+        x: root.img-x;
+        y: root.img-y;
+        width: root.img-w;
+        height: root.img-h;
         source: Gfx.pe-preview;
         image-fit: contain;
     }
+    if Gfx.pe-frame: Rectangle {
+        x: root.img-x;
+        y: root.img-y;
+        width: root.img-w;
+        height: root.img-h;
+        Safe {
+            k: 0.93;
+            fw: parent.width;
+            fh: parent.height;
+            border-color: #f59e0b.with-alpha(0.7);
+        }
+        Safe {
+            k: 0.9;
+            fw: parent.width;
+            fh: parent.height;
+            border-color: #38bdf8.with-alpha(0.8);
+        }
+    }
+    // up close or on the frame
+    SegmentedButton {
+        x: 12px;
+        y: 12px;
+        width: 220px;
+        dense: true;
+        segments: [{ text: "Крупно" }, { text: "На кадре" }];
+        selected: Gfx.pe-frame ? 1 : 0;
+        changed(i) => {
+            Gfx.pe-frame = i == 1;
+            Gfx.pe-frame-changed();
+        }
+    }
+    // the text area of a video plate (the preview is the whole video frame)
+    if !Gfx.pe-frame && Gfx.pe-has-preview && Gfx.pv-on && Gfx.pe-tab == 2 && Gfx.pv-width > 0 && Gfx.pv-w.to-float() > 0: Rectangle {
+        property <float> k: root.img-w / 1px / Gfx.pv-width;
+        x: root.img-x + Gfx.pv-x.to-float() * self.k * 1px;
+        y: root.img-y + Gfx.pv-y.to-float() * self.k * 1px;
+        width: Gfx.pv-w.to-float() * self.k * 1px;
+        height: Gfx.pv-h.to-float() * self.k * 1px;
+        border-width: 1.5px;
+        border-color: #38bdf8;
+        background: #38bdf8.with-alpha(0.08);
+    }
     if !Gfx.pe-has-preview && !Gfx.pe-busy: Label {
-        text: "Плашка пустая: заполните строку текстом или переменной";
+        text: Gfx.pv-on && Gfx.pv-path == "" ? "Выберите видео на вкладке «Фон»" : "Плашка пустая: заполните строку текстом или переменной";
         color: #9aa3ae;
     }
     if Gfx.pe-busy: VerticalLayout {
@@ -257,88 +848,139 @@ component Preview inherits Rectangle {
     }
 }
 
+// A mark on the time line (seconds of a video `length` ms long).
+component Mark inherits Rectangle {
+    in property <float> t;
+    in property <string> name;
+    in property <float> length;
+    // width of the slider it marks
+    in property <length> track;
+    x: 10px + clamp(self.t * 1000 / self.length, 0, 1) * (self.track - 20px) - 1px;
+    y: 2px;
+    width: 2px;
+    height: 10px;
+    background: Theme.color.tertiary;
+    Label {
+        x: 4px;
+        y: -2px;
+        text: root.name;
+        type-style: Theme.label-small;
+        color: Theme.color.tertiary;
+    }
+}
+
+// Time line of a video plate: play the whole show, scrub, marks A and B.
+component VideoTime inherits HorizontalLayout {
+    property <float> length: max(1, Gfx.pv-duration);
+    spacing: Theme.sp2;
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            icon: Gfx.pe-playing ? Icons.stop : Icons.play-arrow;
+            tooltip: Gfx.pe-playing ? "Остановить" : "Проиграть: вход, удержание, выход";
+            clicked => {
+                Gfx.pe-play();
+            }
+        }
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        height: Theme.touch-target;
+        slider := Slider {
+            width: parent.width;
+            minimum: 0;
+            maximum: root.length;
+            value <=> Gfx.pe-time;
+            value-text: round(Gfx.pe-time / 100) / 10 + " с";
+            changed(v) => {
+                Gfx.pe-seek(v);
+            }
+        }
+        if Gfx.pv-mode >= 2: Mark { t: Gfx.pv-a.to-float(); name: "A"; length: root.length; track: parent.width; }
+        if Gfx.pv-mode >= 2: Mark { t: Gfx.pv-b.to-float(); name: "B"; length: root.length; track: parent.width; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Label {
+            width: 96px;
+            text: round(Gfx.pe-time / 100) / 10 + " / " + round(root.length / 100) / 10 + " с";
+            horizontal-alignment: right;
+            type-style: Theme.label-medium;
+            color: Theme.color.on-surface-variant;
+        }
+    }
+}
+
 export component PlateEditorDialog inherits Dialog {
     open: Gfx.pe-open;
-    title: "Расширенный редактор плашки";
-    dialog-width: 1180px;
+    title: "Редактор плашки";
+    fill: true;
     dismissed => {
         Gfx.pe-open = false;
     }
 
-    HorizontalLayout {
-        height: 600px;
-        spacing: Theme.sp4;
-        VerticalLayout {
-            width: 520px;
-            spacing: Theme.sp3;
-            Preview {
-                height: 220px;
-            }
-            HorizontalLayout {
-                spacing: Theme.sp2;
-                Label {
-                    horizontal-stretch: 1;
-                    text: "Точный рендер сервера; переменные — текущие значения эфира.";
-                    type-style: Theme.body-small;
-                    color: Theme.color.on-surface-variant;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                }
-                SegmentedButton {
-                    width: 320px;
-                    segments: [{ text: "Тёмный" }, { text: "Светлый" }, { text: "Серый" }];
-                    selected: Gfx.pe-bg;
-                    changed(i) => {
-                        Gfx.pe-bg = i;
-                    }
-                }
+    VerticalLayout {
+        vertical-stretch: 1;
+        spacing: Theme.sp2;
+        Preview {
+            vertical-stretch: 4;
+            min-height: 160px;
+        }
+        for w in Gfx.pe-warnings: HorizontalLayout {
+            spacing: Theme.sp2;
+            Image {
+                source: Icons.warning;
+                width: 18px;
+                height: 18px;
+                colorize: #f59e0b;
             }
             Label {
-                text: "Готовые стили — меняют оформление, текст строк остаётся";
-                type-style: Theme.title-small;
+                text: w;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
             }
-            for row in [0, 1]: HorizontalLayout {
-                spacing: Theme.sp2;
-                for i in [0, 1, 2, 3]: PresetTile {
-                    horizontal-stretch: 1;
-                    index: row * 4 + i;
-                    name: row * 4 + i < Gfx.pe-presets.length ? Gfx.pe-presets[row * 4 + i] : "";
-                }
-            }
-            sv-left := ScrollView {
-                vertical-stretch: 1;
-                content-width: self.visible-width;
-                horizontal-scrollbar-policy: always-off;
-                VerticalLayout {
-                    width: sv-left.visible-width;
-                    padding-right: Theme.sp2;
-                    spacing: Theme.sp3;
-                    alignment: start;
-                    MyStyles { }
-                    PlateSection { }
-                }
-            }
+        }
+        if Gfx.pv-on && Gfx.pv-duration > 0: VideoTime { }
+        TabStrip {
+            tabs: [{ text: "Строки" }, { text: "Текст" }, { text: "Фон" }, { text: "Раскладка" }, { text: "Стили" }, { text: "Показ" }];
+            selected <=> Gfx.pe-tab;
         }
         sv := ScrollView {
-            horizontal-stretch: 1;
+            vertical-stretch: 6;
+            min-height: 200px;
             content-width: self.visible-width;
             horizontal-scrollbar-policy: always-off;
-            VerticalLayout {
+            HorizontalLayout {
                 width: sv.visible-width;
-                padding-right: Theme.sp3;
-                spacing: Theme.sp3;
                 alignment: start;
-                TextStyleSection { }
-                PlateLayoutSection { }
-                ShapeSection { }
+                padding-top: Theme.sp2;
+                padding-right: Theme.sp3;
+                VerticalLayout {
+                    width: min(sv.visible-width - Theme.sp3, 760px);
+                    alignment: start;
+                    if Gfx.pe-tab == 0: LinesTab { }
+                    if Gfx.pe-tab == 1: TextTab { }
+                    if Gfx.pe-tab == 2: BackgroundTab { }
+                    if Gfx.pe-tab == 3: LayoutTab { }
+                    if Gfx.pe-tab == 4: StylesTab { }
+                    if Gfx.pe-tab == 5: ShowTab { }
+                }
             }
         }
-    }
-    DialogActions {
-        Button {
-            text: "Готово";
-            clicked => {
-                Gfx.pe-open = false;
+        if Gfx.prop-errors != "": Label {
+            text: Gfx.prop-errors;
+            type-style: Theme.body-small;
+            color: Theme.color.error;
+            wrap: word-wrap;
+        }
+        DialogActions {
+            Button {
+                text: "Готово";
+                clicked => {
+                    Gfx.pe-open = false;
+                }
             }
         }
     }

@@ -9,6 +9,9 @@ import { Label } from "../../components/label.slint";
 import { Icon } from "../../components/icon.slint";
 import { Interactive } from "../../components/interactive.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
+import { Select } from "../../components/select.slint";
+import { TextField } from "../../components/text-field.slint";
+import { Checkbox } from "../../components/checkbox.slint";
 import { Gfx, GfxCategory, GfxPreset } from "../../state/graphics-state.slint";
 
 component CategoryRow inherits Interactive {
@@ -163,6 +166,30 @@ export component AddGraphicDialog inherits Dialog {
                 }
             }
         }
+    }
+    // where a new plate goes on air
+    if Gfx.add-category >= 0 && Gfx.add-category < Gfx.add-categories.length && Gfx.add-categories[Gfx.add-category].id == "plate": HorizontalLayout {
+        spacing: Theme.sp2;
+        Select {
+            width: 280px;
+            label: "Слой";
+            options: Gfx.add-layer-names;
+            current-index <=> Gfx.add-layer;
+        }
+        if Gfx.add-layer == Gfx.add-layer-names.length - 1: TextField {
+            horizontal-stretch: 1;
+            label: "Название нового слоя";
+            placeholder: "Гости, Анонсы, Срочно…";
+            text <=> Gfx.new-layer-name;
+        }
+        if Gfx.add-layer == Gfx.add-layer-names.length - 1: VerticalLayout {
+            alignment: center;
+            Checkbox {
+                text: "В эфире одна плашка слоя";
+                checked <=> Gfx.new-layer-exclusive;
+            }
+        }
+        if Gfx.add-layer != Gfx.add-layer-names.length - 1: Rectangle { horizontal-stretch: 1; }
     }
     DialogActions {
         Button {

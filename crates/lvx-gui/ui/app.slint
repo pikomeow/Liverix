@@ -54,6 +54,7 @@ import { FontDialog } from "screens/graphics/font-dialog.slint";
 import { TextureDialog } from "screens/graphics/texture-dialog.slint";
 import { AddGraphicDialog } from "screens/graphics/add-dialog.slint";
 import { PlateEditorDialog } from "screens/graphics/plate-editor.slint";
+import { GuestsDialog } from "screens/graphics/guests-dialog.slint";
 import { ScheduleScreen } from "screens/schedule/schedule.slint";
 import { ExceptionsDialog } from "screens/schedule/exceptions-dialog.slint";
 import { RulesScreen } from "screens/rules/rules.slint";
@@ -252,6 +253,7 @@ export component AppWindow inherits Window {
     if Lib.folder-dialog != "": FolderDialog { }
 
     if Gfx.pe-open: PlateEditorDialog { }
+    if Gfx.guests-open: GuestsDialog { }
     if Gfx.font-open: FontDialog { }
 
     if Gfx.tex-open: TextureDialog { }

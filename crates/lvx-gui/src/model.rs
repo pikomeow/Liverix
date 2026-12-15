@@ -241,6 +241,8 @@ pub struct Model {
     pub schedules: ScheduleSet,
     pub rules: RuleSet,
     pub graphics: GraphicsConfig,
+    /// Guests of the channel, for plates.
+    pub guests: Vec<lvx_core::graphics::Guest>,
     pub automation: lvx_core::automation::Automation,
     pub log: VecDeque<LogLine>,
 }

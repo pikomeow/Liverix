@@ -41,3 +41,8 @@ pub fn active_set(cfg: &GraphicsConfig, only: Option<&[String]>, t_ms: Option<Ms
 pub fn has_web(cfg: &GraphicsConfig) -> bool {
     cfg.elements.iter().any(|e| matches!(&e.kind, ElementKind::Image { path } if crate::web::is_web(path)))
 }
+
+/// The draft has plates over video: they need FFmpeg and the video file.
+pub fn has_video(cfg: &GraphicsConfig) -> bool {
+    cfg.elements.iter().any(|e| matches!(&e.kind, ElementKind::Plate { video: Some(_), .. }))
+}

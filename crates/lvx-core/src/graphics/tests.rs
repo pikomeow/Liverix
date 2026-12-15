@@ -188,6 +188,9 @@ fn plate(id: &str) -> Element {
             valign: Default::default(),
             fit: false,
             icon: None,
+            video: None,
+            auto_hide_s: None,
+            cascade: None,
         },
         ..el(id, 0)
     }
@@ -318,4 +321,41 @@ fn frame_formats_place_hide_and_fold_back() {
     assert_eq!(f.placements["logo"].x, 60.0);
     assert!(matches!(&folded.elements[0].kind, ElementKind::Rect { color, .. } if color == "#000"));
     assert_eq!(SafeZone::Title.area(1920.0, 1080.0), (96.0, 54.0, 1728.0, 972.0));
+}
+
+#[test]
+fn plate_leaves_by_itself() {
+    let mut p = plate("p");
+    if let ElementKind::Plate { auto_hide_s, .. } = &mut p.kind {
+        *auto_hide_s = Some(8.0);
+    }
+    let mut r = rule("r", "p", 0);
+    r.timing.duration = Some(Dur::secs(20));
+    let cfg = GraphicsConfig { layers: vec![], elements: vec![p], rules: vec![r], vars: Default::default(), formats: vec![] };
+    let manual = HashMap::new();
+    let it = item(MediaKind::Program, "x");
+    let at = |e| {
+        evaluate(
+            &cfg,
+            &GfxContext { now: now(), item: Some(&it), elapsed_ms: e, remaining_ms: 500_000, profile: None, manual: &manual, vars: None },
+        )
+    };
+    assert_eq!(at(3_000)[0].hide_in_ms, Some(5_000), "the window ends 8 s after it appears");
+    assert!(at(8_000).is_empty());
+}
+
+#[test]
+fn plate_layers_stack_above_the_plates() {
+    let mut cfg = GraphicsConfig::default();
+    assert_eq!(cfg.new_plate_layer("Гости", false), 21);
+    assert_eq!(cfg.new_plate_layer(" Срочно ", true), 22);
+    assert!(cfg.layer_exclusive(22));
+    assert_eq!(cfg.layer_name(22), "Срочно");
+    cfg.layers.retain(|l| l.id != 21);
+    assert_eq!(cfg.new_plate_layer("Анонсы", false), 23, "above the last one made");
+    for id in 24..=29 {
+        cfg.layers.push(Layer::new(id, ""));
+    }
+    assert_eq!(cfg.new_plate_layer("Ещё", false), 21, "a free id in the range");
+    assert_eq!(cfg.new_plate_layer("И ещё", false), 19, "then below the plates");
 }

@@ -171,6 +171,34 @@ pub struct PlateField {
     /// Extra space before the line, pixels.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub gap_before: f32,
+    /// What a line too long for the plate does (with a fixed width or in
+    /// the text area of a video).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overflow: Option<Overflow>,
+    /// Speed of a running line, pixels per second.
+    #[serde(default = "marquee_speed", skip_serializing_if = "is_marquee_speed")]
+    pub marquee_speed: f32,
+}
+
+/// What a line that does not fit does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Overflow {
+    /// A smaller font.
+    #[default]
+    Shrink,
+    /// Runs: a pause at the start, scrolls to the end, a pause, back.
+    Marquee,
+    /// Cut at the edge.
+    Clip,
+}
+
+pub fn marquee_speed() -> f32 {
+    80.0
+}
+
+fn is_marquee_speed(v: &f32) -> bool {
+    *v == marquee_speed()
 }
 
 impl PlateField {
@@ -181,6 +209,8 @@ impl PlateField {
             style: TextStyle { size, color: color.into(), shadow_color: None, ..Default::default() },
             align: None,
             gap_before: 0.0,
+            overflow: None,
+            marquee_speed: marquee_speed(),
         }
     }
 }
@@ -196,4 +226,175 @@ pub(super) fn plate_pad_y() -> f32 {
 }
 pub(super) fn plate_spacing() -> f32 {
     4.0
+}
+
+/// How the text (or a line) comes in: the reverse takes it away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RevealKind {
+    #[default]
+    Fade,
+    SlideLeft,
+    SlideRight,
+    SlideUp,
+    SlideDown,
+}
+
+/// Appearance of the text over a video plate.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TextReveal {
+    #[serde(default)]
+    pub effect: RevealKind,
+    /// From the start of the video.
+    #[serde(default)]
+    pub delay_ms: u32,
+    #[serde(default = "reveal_duration")]
+    pub duration_ms: u32,
+}
+
+impl Default for TextReveal {
+    fn default() -> Self {
+        TextReveal { effect: RevealKind::Fade, delay_ms: 0, duration_ms: reveal_duration() }
+    }
+}
+
+fn reveal_duration() -> u32 {
+    400
+}
+
+/// How the video of a plate plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum VideoMode {
+    /// The whole file, round and round.
+    #[default]
+    Loop,
+    /// Once, then the last frame stays.
+    Once,
+    /// Plays to mark A and stays there; on hiding plays from B to the end.
+    IntroHoldOutro,
+    /// Plays to A, then A–B round and round; on hiding from B to the end.
+    IntroLoopOutro,
+}
+
+impl VideoMode {
+    /// The video has a part played on hiding.
+    pub fn has_outro(self) -> bool {
+        matches!(self, VideoMode::IntroHoldOutro | VideoMode::IntroLoopOutro)
+    }
+}
+
+/// A plate drawn over a video with transparency (WebM VP8/VP9 with alpha,
+/// MOV ProRes 4444 / PNG) instead of a shape.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlateVideo {
+    pub path: String,
+    /// 1.0 = the video's own size.
+    #[serde(default = "one")]
+    pub scale: f32,
+    #[serde(default)]
+    pub mode: VideoMode,
+    /// End of the intro / start of the loop.
+    #[serde(default)]
+    pub mark_a_ms: u32,
+    /// End of the loop / start of the outro.
+    #[serde(default)]
+    pub mark_b_ms: u32,
+    /// Where the text goes: x, y, width, height in pixels of the video.
+    #[serde(default)]
+    pub text_area: [f32; 4],
+    #[serde(default)]
+    pub text_in: TextReveal,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+impl PlateVideo {
+    pub fn new(path: &str) -> Self {
+        PlateVideo {
+            path: path.into(),
+            scale: 1.0,
+            mode: VideoMode::Loop,
+            mark_a_ms: 0,
+            mark_b_ms: 0,
+            text_area: [0.0; 4],
+            text_in: TextReveal::default(),
+        }
+    }
+
+    /// Length of the part played on hiding, given the file's duration.
+    pub fn outro_ms(&self, duration_ms: u32) -> u32 {
+        if self.mode.has_outro() { duration_ms.saturating_sub(self.mark_b_ms) } else { 0 }
+    }
+
+    /// Time in the file to show, `t_ms` after the video started; `hiding`:
+    /// milliseconds into the outro (modes with one).
+    pub fn frame_at(&self, t_ms: u64, hiding: Option<u64>, duration_ms: u32) -> u32 {
+        let d = duration_ms.max(1);
+        let a = self.mark_a_ms.min(d);
+        let b = self.mark_b_ms.clamp(a, d);
+        if let (true, Some(h)) = (self.mode.has_outro(), hiding) {
+            return (b as u64 + h).min(d as u64 - 1) as u32;
+        }
+        match self.mode {
+            VideoMode::Loop => (t_ms % d as u64) as u32,
+            VideoMode::Once => t_ms.min(d as u64 - 1) as u32,
+            VideoMode::IntroHoldOutro => t_ms.min(a as u64) as u32,
+            VideoMode::IntroLoopOutro => {
+                if t_ms < a as u64 || b <= a {
+                    t_ms.min(a as u64) as u32
+                } else {
+                    a + ((t_ms - a as u64) % (b - a) as u64) as u32
+                }
+            }
+        }
+    }
+}
+
+/// Lines of a plate come in one after another.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Cascade {
+    #[serde(default)]
+    pub effect: RevealKind,
+    /// Between the starts of two lines.
+    #[serde(default = "cascade_step")]
+    pub step_ms: u32,
+    /// Of one line.
+    #[serde(default = "reveal_duration")]
+    pub duration_ms: u32,
+}
+
+fn cascade_step() -> u32 {
+    150
+}
+
+impl Default for Cascade {
+    fn default() -> Self {
+        Cascade { effect: RevealKind::SlideUp, step_ms: cascade_step(), duration_ms: reveal_duration() }
+    }
+}
+
+impl Cascade {
+    /// Total time for `lines` lines to come in.
+    pub fn total_ms(&self, lines: usize) -> u32 {
+        self.step_ms * lines.saturating_sub(1) as u32 + self.duration_ms
+    }
+
+    /// Progress 0..1 of line `i` of `lines`, `t_ms` after the cascade
+    /// started; `hiding`: milliseconds since the lines began to leave
+    /// (the last line first).
+    pub fn progress(&self, i: usize, lines: usize, t_ms: u64, hiding: Option<u64>) -> f32 {
+        let d = self.duration_ms.max(1) as f32;
+        let in_p = ((t_ms as f32 - (self.step_ms as usize * i) as f32) / d).clamp(0.0, 1.0);
+        match hiding {
+            Some(h) => {
+                let order = lines.saturating_sub(1 + i);
+                let out = ((h as f32 - (self.step_ms as usize * order) as f32) / d).clamp(0.0, 1.0);
+                in_p.min(1.0 - out)
+            }
+            None => in_p,
+        }
+    }
 }

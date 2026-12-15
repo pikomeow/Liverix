@@ -169,6 +169,16 @@ pub async fn put_graphics(
     update(&s, &id, &headers, graphics_tag, move |d| d.graphics = v).await
 }
 
+/// Change the saved graphics of a channel in place.
+pub async fn update_graphics(
+    s: &AppState,
+    id: &str,
+    headers: &HeaderMap,
+    f: impl FnOnce(&mut GraphicsConfig) + Send + 'static,
+) -> ApiResult<Response> {
+    update(s, id, headers, graphics_tag, move |d| f(&mut d.graphics)).await
+}
+
 /// Macros, scenarios, action schedule, premieres, sound protection.
 pub async fn get_automation(State(s): State<AppState>, c: Caller, Path(id): Path<String>) -> ApiResult<Response> {
     c.require(Role::Viewer)?;

@@ -57,6 +57,11 @@ impl ImageCache {
         }
     }
 
+    /// Full path of a project file.
+    pub fn resolve(&self, path: &str) -> PathBuf {
+        lvx_core::project::paths::resolve(&self.root, path)
+    }
+
     pub fn begin_frame(&self) {
         self.web_active.borrow_mut().clear();
         self.substituted.set(false);

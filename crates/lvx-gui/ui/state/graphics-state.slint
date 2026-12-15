@@ -112,6 +112,12 @@ export struct TextureRow {
 }
 
 // A category of the "add graphics" dialog; `icon`: see Gfx.preset-icon.
+// A field of the guest being edited ("Имя" → "Анна Петрова").
+export struct GuestField {
+    name: string,
+    value: string,
+}
+
 export struct GfxCategory {
     id: string,
     title: string,
@@ -215,6 +221,39 @@ export global Gfx {
     in-out property <int> p-layer;
     // layers, top first: "Плашки и титры · 20"
     in property <[string]> layer-names;
+    // guests of the channel, as listed ("Анна Петрова")
+    in property <[string]> guest-names;
+    // the guest the selected plate shows (-1: none of them)
+    in property <int> plate-guest: -1;
+    // the guest at this index into the selected plate
+    callback guest-pick(int);
+    // "Гости" dialog: open, selected guest, its fields and photo
+    in-out property <bool> guests-open;
+    in property <int> guest-sel: -1;
+    in property <[GuestField]> guest-fields;
+    in property <string> guest-photo;
+    in property <string> guest-error;
+    // the selected plate (for "В плашку"): its name, empty when none
+    in property <string> guest-plate;
+    callback guests-show();
+    callback guest-select(int);
+    callback guest-add();
+    callback guest-remove();
+    // field index, new text
+    callback guest-field-edited(int, string);
+    callback guest-field-add(string);
+    callback guest-photo-pick();
+    callback guest-photo-clear();
+    callback guest-import();
+    // a new layer for plates: name, one plate at a time on air
+    in-out property <string> new-layer-name;
+    in-out property <bool> new-layer-exclusive;
+    // the selected plate onto a new layer of that name
+    callback plate-layer-new();
+    // "Добавить графику", plates: layer for the new plate (index in
+    // `add-layer-names`, the last one: a new layer)
+    in-out property <int> add-layer;
+    in property <[string]> add-layer-names;
     // layer panel: 0 all, 1 common graphics, 2 graphics of scenes
     in-out property <int> layer-filter;
     // layer being renamed (id; i32::MIN none)
@@ -327,13 +366,61 @@ export global Gfx {
     in-out property <string> pl-icon-gap;
     in-out property <string> pl-icon-radius;
     callback pick-plate-icon();
-    // advanced plate editor: open, cropped exact preview, its backdrop
-    // (0 dark, 1 light, 2 grey), ready-made styles
+    // selected line when too long for a fixed width or a video's area:
+    // 0 as the plate, 1 shrink, 2 run (marquee), 3 cut; running speed px/s
+    in-out property <int> pl-overflow;
+    in-out property <string> pl-marquee-speed;
+    // showing: hide by itself after N s ("" never); lines one by one
+    // (effect 0 fade, 1–4 slide left / right / up / down, step and length, ms)
+    in-out property <string> pl-auto-hide;
+    in-out property <bool> pl-cascade;
+    in-out property <int> pl-cascade-effect: 3;
+    in-out property <string> pl-cascade-step;
+    in-out property <string> pl-cascade-ms;
+    // plate over a transparent video (instead of a shape): file, scale %,
+    // mode (0 loop, 1 once, 2 in → hold → out, 3 in → loop A–B → out),
+    // marks A / B in seconds, text area in video pixels, how the text
+    // comes in (effect as the cascade, delay and length in ms)
+    in-out property <bool> pv-on;
+    in-out property <string> pv-path;
+    in-out property <string> pv-scale;
+    in-out property <int> pv-mode;
+    in-out property <string> pv-a;
+    in-out property <string> pv-b;
+    in-out property <string> pv-x;
+    in-out property <string> pv-y;
+    in-out property <string> pv-w;
+    in-out property <string> pv-h;
+    in-out property <int> pv-text-effect;
+    in-out property <string> pv-text-delay;
+    in-out property <string> pv-text-ms;
+    // what the server read of the file: "1920×1080 · 4,0 с · vp9", length
+    // and size in ms / video pixels (0 = not known yet), an error
+    in property <string> pv-about;
+    in property <int> pv-duration;
+    in property <int> pv-width;
+    in property <int> pv-height;
+    in property <string> pv-error;
+    callback pick-plate-video();
+    callback plate-video-area();
+    // advanced plate editor: open, open tab (0 lines, 1 text, 2 background,
+    // 3 layout, 4 styles, 5 showing), cropped exact preview, ready-made styles
     in-out property <bool> pe-open;
+    in-out property <int> pe-tab;
     in property <image> pe-preview;
     in property <bool> pe-has-preview;
     in property <bool> pe-busy;
-    in-out property <int> pe-bg;
+    // false: the plate up close; true: on the whole frame (live picture
+    // or checkerboard, safe areas); what the server warns about
+    in-out property <bool> pe-frame;
+    callback pe-frame-changed();
+    in property <[string]> pe-warnings;
+    // video plate preview: the moment shown (ms of the video's own time
+    // line; the outro is past B) and playing the whole show
+    in-out property <float> pe-time;
+    in property <bool> pe-playing;
+    callback pe-seek(float);
+    callback pe-play();
     in property <[string]> pe-presets;
     callback open-plate-editor();
     callback plate-preset(int);
@@ -343,6 +430,9 @@ export global Gfx {
     callback plate-style-save();
     callback plate-style-apply(int);
     callback plate-style-remove(int);
+    // `.lvxstyle` files: a style with its video, picture and fonts
+    callback plate-style-export(int);
+    callback plate-style-import();
     in property <[PlateFieldRow]> pl-fields;
     in-out property <int> pl-field;
     in-out property <string> pl-label;

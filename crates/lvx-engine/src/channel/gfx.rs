@@ -33,6 +33,8 @@ pub struct GfxState {
     pub program: Option<ProgramClock>,
     pub vars: HashMap<String, String>,
     pub manual: HashMap<String, Manual>,
+    /// When each manually shown element was shown (for auto-hide).
+    pub manual_since: HashMap<String, Instant>,
     /// Last evaluated active set (for status).
     pub active: Vec<ActiveGraphic>,
     /// Live figures of the output for stats elements.
@@ -108,10 +110,40 @@ pub fn evaluate(st: &GfxState, at: WallTime) -> Vec<ActiveGraphic> {
         elapsed_ms: elapsed,
         remaining_ms: remaining,
         profile: st.profile.as_deref(),
-        manual: &st.manual,
+        manual: &manual_now(st),
         vars: Some(&st.vars),
     };
     graphics::evaluate(&st.cfg, &ctx)
+}
+
+/// Manual shows whose auto-hide time has passed, by element.
+pub fn auto_hidden(st: &GfxState) -> Vec<String> {
+    st.manual
+        .iter()
+        .filter(|(id, m)| {
+            **m == Manual::Show
+                && st
+                    .cfg
+                    .element(id)
+                    .and_then(graphics::auto_hide_ms)
+                    .is_some_and(|n| st.manual_since.get(*id).is_some_and(|t| t.elapsed() >= Duration::from_millis(n.max(0) as u64)))
+        })
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+/// The manual choices still in force: a plate shown by hand leaves after
+/// its auto-hide time (the actor then hands it back to its rules).
+fn manual_now(st: &GfxState) -> std::borrow::Cow<'_, HashMap<String, Manual>> {
+    let gone = auto_hidden(st);
+    if gone.is_empty() {
+        return std::borrow::Cow::Borrowed(&st.manual);
+    }
+    let mut m = st.manual.clone();
+    for id in gone {
+        m.remove(&id);
+    }
+    std::borrow::Cow::Owned(m)
 }
 
 impl GfxThread {

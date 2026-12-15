@@ -76,7 +76,7 @@ export component PropertiesPanel inherits Rectangle {
     // 0 main (name, content), 1 look (text style, shape), 2 place, 3 animation
     property <int> tab: 0;
     // the element has text or shape settings
-    property <bool> has-look: Gfx.p-kind <= 3 || Gfx.p-kind == 5 || Gfx.p-kind == 7 || Gfx.p-kind == 8 || Gfx.p-kind == 9;
+    property <bool> has-look: Gfx.p-kind <= 3 || Gfx.p-kind == 5 || Gfx.p-kind == 8 || Gfx.p-kind == 9;
     border-radius: Theme.radius-l;
     background: Theme.color.surface-container-low;
     clip: true;
@@ -392,7 +392,7 @@ export component PropertiesPanel inherits Rectangle {
                     text <=> Gfx.p-children;
                 }
                 if Gfx.p-kind == 7: Label {
-                    text: "Плашка растёт по тексту своих строк. Строки и фон — ниже, вид выбранной строки — в разделе «Текст строки».";
+                    text: "Плашка растёт по тексту своих строк. Оформление, фон-видео и показ — в редакторе плашки.";
                     wrap: word-wrap;
                     type-style: Theme.body-small;
                     color: Theme.color.on-surface-variant;
@@ -425,11 +425,24 @@ export component PropertiesPanel inherits Rectangle {
                     }
                 }
             }
-            if root.tab == 1 && (Gfx.p-kind <= 3 || Gfx.p-kind == 7 || Gfx.p-kind == 9): TextStyleSection { }
+            if root.tab == 1 && (Gfx.p-kind <= 3 || Gfx.p-kind == 9): TextStyleSection { }
 
-            if root.tab == 1 && (Gfx.p-kind == 5 || Gfx.p-kind == 7 || Gfx.p-kind == 8): ShapeSection { }
+            if root.tab == 1 && (Gfx.p-kind == 5 || Gfx.p-kind == 8): ShapeSection { }
 
-            if root.tab == 1 && !root.has-look: Label {
+            if root.tab == 1 && Gfx.p-kind == 7: HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: "Редактор плашки…";
+                    icon: Icons.tune;
+                    has-icon: true;
+                    variant: ButtonVariant.tonal;
+                    clicked => {
+                        Gfx.open-plate-editor();
+                    }
+                }
+            }
+
+            if root.tab == 1 && !root.has-look && Gfx.p-kind != 7: Label {
                 text: "У этого элемента нет настроек вида: размер — на вкладке «Место», файл — на «Основное».";
                 wrap: word-wrap;
                 type-style: Theme.body-small;

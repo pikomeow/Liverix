@@ -594,6 +594,7 @@ impl Ctx {
             self.model.status = Default::default();
             self.model.rundown = Default::default();
             self.model.graphics = Default::default();
+            self.model.guests = Default::default();
             self.air_marks = (None, None);
             self.clear_preview();
             air::status_changed(self);
@@ -724,6 +725,16 @@ impl Ctx {
             } else {
                 Msg::Graphics(g)
             })
+        });
+        let c = ch.clone();
+        self.worker.spawn(move |api| {
+            // an older server has no guests
+            let g: Vec<lvx_core::graphics::Guest> = api.get(&format!("/channels/{c}/guests")).unwrap_or_default();
+            Ok(Msg::Apply(Box::new(move |c: &mut Ctx| {
+                if !quiet || c.model.guests != g {
+                    graphics::guests::loaded(c, g);
+                }
+            })))
         });
         let c = ch.clone();
         self.worker.spawn(move |api| {

@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use super::program::{FillDirection, ProgressTarget, TimeFormat};
 use super::shape::{
-    PlateField, PlateIcon, PlateLayout, ShapeStyle, TextAlign, VAlign, plate_color, plate_pad_x, plate_pad_y, plate_spacing,
+    Cascade, PlateField, PlateIcon, PlateLayout, PlateVideo, ShapeStyle, TextAlign, VAlign, plate_color, plate_pad_x, plate_pad_y,
+    plate_spacing,
 };
 use crate::Dur;
 use crate::media::MediaKind;
@@ -324,6 +325,17 @@ pub enum ElementKind {
         /// A picture inside the plate (logo, photo of the guest).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         icon: Option<PlateIcon>,
+        /// A video background instead of the shape (colour, width, padding
+        /// and `shape` are then not drawn).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        video: Option<PlateVideo>,
+        /// Leaves the air this many seconds after it appeared (manual and
+        /// rule shows alike).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        auto_hide_s: Option<f32>,
+        /// Lines come in one after another.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cascade: Option<Cascade>,
     },
     /// Live broadcast statistics for engineers: figures of the output
     /// (frame rate, bitrate, dropped frames, loudness, load…) and graphs of

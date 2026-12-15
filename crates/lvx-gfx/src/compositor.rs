@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use tiny_skia::{FilterQuality, IntRect, Pixmap, PixmapPaint, Transform};
 
-use lvx_core::graphics::{ActiveGraphic, Element, ElementKind, GraphicsConfig, ProgramClock, render_template};
+use lvx_core::graphics::{ActiveGraphic, AnimKind, Element, ElementKind, GraphicsConfig, ProgramClock, render_template};
 use lvx_core::{Ms, WallTime};
 
 use crate::anim;
@@ -15,6 +15,7 @@ use crate::elements::SpriteFactory;
 use crate::fonts::FontStore;
 use crate::images::ImageCache;
 use crate::layout::{Bx, place};
+use crate::plate::PlatePhase;
 
 /// Everything a frame depends on.
 pub struct FrameContext<'a> {
@@ -39,6 +40,10 @@ pub struct Compositor {
     /// What is drawn: the layout of the frame format of the canvas.
     cfg: Arc<GraphicsConfig>,
     sprites: SpriteFactory,
+    /// Where each plate was drawn last (its whole picture, x y w h).
+    plate_boxes: HashMap<String, [f32; 4]>,
+    /// The plate itself (without shadow room), x y w h in frame pixels.
+    plate_frames: HashMap<String, [f32; 4]>,
     /// Whether the last frame was empty (lets callers skip work).
     empty: bool,
     /// Straight-alpha copy of the canvas handed to the encoder.
@@ -69,6 +74,8 @@ impl Compositor {
             cfg: Arc::new(cfg.for_frame(width.max(1), height.max(1)).into_owned()),
             given: Arc::new(cfg),
             sprites: SpriteFactory::new(FontStore::new(root), ImageCache::new(root)),
+            plate_boxes: HashMap::new(),
+            plate_frames: HashMap::new(),
             empty: true,
             out: vec![0; (width.max(1) * height.max(1) * 4) as usize],
             tickers: HashMap::new(),
@@ -157,6 +164,58 @@ impl Compositor {
         Ok(())
     }
 
+    /// Decode the videos of plates for an editor snapshot (at most
+    /// `timeout` in all). Live frames never wait for a video. `true`: a
+    /// video is still being read (the snapshot shows what is ready).
+    pub fn prepare_video(&self, timeout: std::time::Duration) -> bool {
+        let started = std::time::Instant::now();
+        let mut pending = false;
+        for el in &self.cfg.elements {
+            let ElementKind::Plate { video: Some(v), .. } = &el.kind else { continue };
+            let path = self.sprites.images.resolve(&v.path);
+            let Ok(info) = crate::video::probe(&path) else { continue };
+            let (w, h) = crate::plate::video_size(v, &info);
+            let clip = crate::video::VideoClip::get(&path, w, h);
+            clip.wait(timeout.saturating_sub(started.elapsed()));
+            pending |= !clip.is_done();
+        }
+        pending
+    }
+
+    /// Forget where plates were drawn (before a snapshot).
+    pub fn plate_boxes_clear(&mut self) {
+        self.plate_boxes.clear();
+        self.plate_frames.clear();
+    }
+
+    /// The plate `id` itself as last drawn, x y w h in frame pixels.
+    pub fn plate_frame(&self, id: &str) -> Option<[f32; 4]> {
+        self.plate_frames.get(id).copied()
+    }
+
+    /// Lines of plate `id` hard to read: (field index, contrast) below `min`.
+    pub fn plate_hard_to_read(&mut self, id: &str, ctx: &FrameContext, min: f32) -> Vec<(usize, f32)> {
+        let Some(el) = self.cfg.elements.iter().find(|e| e.id == id).cloned() else { return Vec::new() };
+        let ElementKind::Plate { fields, .. } = &el.kind else { return Vec::new() };
+        match self.sprites.plate_parts(&el, ctx) {
+            Some((_, parts)) => crate::plate::hard_to_read(&parts, fields, min),
+            None => Vec::new(),
+        }
+    }
+
+    /// Where plate `id` was drawn in the last frame: its whole picture
+    /// (a video plate's whole video frame), x y w h in frame pixels.
+    pub fn plate_box(&self, id: &str) -> Option<[f32; 4]> {
+        self.plate_boxes.get(id).copied()
+    }
+
+    /// How long element `id` takes to leave once hidden: the plate's own
+    /// outro (video, lines one by one) and then its out-animation.
+    pub fn leave_ms(&mut self, id: &str, ctx: &FrameContext) -> Ms {
+        let Some(el) = self.cfg.elements.iter().find(|e| e.id == id).cloned() else { return 0 };
+        out_anim_ms(&el) + self.outro_ms(&el, ctx)
+    }
+
     /// Render a frame; returns straight (non-premultiplied) RGBA bytes, as
     /// expected by ffmpeg's `overlay` filter on YUV video.
     pub fn render(&mut self, ctx: &FrameContext) -> &[u8] {
@@ -213,12 +272,20 @@ impl Compositor {
             }
         }
         if self.live {
+            // a plate leaves with its own outro before the out-animation
+            let gone: Vec<Element> = self
+                .visibility
+                .values()
+                .filter(|v| !ctx.active.iter().any(|a| a.element == v.element.id))
+                .map(|v| v.element.clone())
+                .collect();
+            let outros: HashMap<String, Ms> = gone.iter().map(|e| (e.id.clone(), self.outro_ms(e, ctx))).collect();
             self.visibility.retain(|_, v| {
                 if ctx.active.iter().any(|a| a.element == v.element.id) {
                     return true;
                 }
-                let duration = v.element.animation.duration.ms();
-                if v.element.animation.anim_out == lvx_core::graphics::AnimKind::None || duration <= 0 {
+                let duration = out_anim_ms(&v.element) + outros.get(&v.element.id).copied().unwrap_or(0);
+                if duration <= 0 {
                     return false;
                 }
                 // A scheduled out-animation already finished before this
@@ -361,6 +428,16 @@ impl Compositor {
                 );
                 self.blit_anim(&band, x, y, parent_alpha * el.opacity, &st);
             }
+            ElementKind::Plate { .. } => {
+                let phase = self.plate_phase(el, ctx, shown, hide_in);
+                let Some(sprite) = self.sprites.plate(el, ctx, phase) else { return };
+                let (x, y) = place(&el.placement, region, sprite.w, sprite.h);
+                let st = anim::state(&el.animation, shown, hide_in, sprite.w, sprite.h);
+                let (px, py) = (x - sprite.ox, y - sprite.oy);
+                self.plate_boxes.insert(el.id.clone(), [px, py, sprite.pixmap.width() as f32, sprite.pixmap.height() as f32]);
+                self.plate_frames.insert(el.id.clone(), [x, y, sprite.w, sprite.h]);
+                self.blit_anim(&sprite.pixmap, px, py, parent_alpha * el.opacity, &st);
+            }
             _ => {
                 let Some(sprite) = self.sprites.sprite(el, ctx) else { return };
                 let (x, y) = place(&el.placement, region, sprite.w, sprite.h);
@@ -368,6 +445,27 @@ impl Compositor {
                 self.blit_anim(&sprite.pixmap, x - sprite.ox, y - sprite.oy, parent_alpha * el.opacity, &st);
             }
         }
+    }
+
+    /// How long plate `el` takes to leave before its out-animation.
+    fn outro_ms(&mut self, el: &Element, ctx: &FrameContext) -> Ms {
+        let ElementKind::Plate { cascade, .. } = &el.kind else { return 0 };
+        self.sprites.plate_parts(el, ctx).map_or(0, |(_, p)| p.outro_ms(cascade.as_ref()) as Ms)
+    }
+
+    /// The moment of a plate's life: its content starts once the element
+    /// came in, and leaves (video outro, lines one by one) before the
+    /// element's out-animation.
+    fn plate_phase(&mut self, el: &Element, ctx: &FrameContext, shown: Ms, hide_in: Option<Ms>) -> PlatePhase {
+        let a = &el.animation;
+        let d_in = if a.anim_in == AnimKind::None { 0 } else { a.duration.ms().max(0) };
+        let t_ms = (shown - d_in).max(0) as u64;
+        let hiding_ms = hide_in.and_then(|left| {
+            let outro = self.outro_ms(el, ctx);
+            let before_anim = left - out_anim_ms(el);
+            (before_anim < outro).then(|| (outro - before_anim.max(0)) as u64)
+        });
+        PlatePhase { t_ms, hiding_ms }
     }
 
     /// Draw `p` at (x, y) through an animation state: offset, scale and
@@ -408,6 +506,11 @@ impl Compositor {
         let paint = PixmapPaint { opacity: alpha.min(1.0), ..Default::default() };
         self.canvas.draw_pixmap(x.round() as i32, y.round() as i32, p.as_ref(), &paint, Transform::identity(), None);
     }
+}
+
+/// Length of the element's out-animation (0 without one).
+fn out_anim_ms(el: &Element) -> Ms {
+    if el.animation.anim_out == AnimKind::None { 0 } else { el.animation.duration.ms().max(0) }
 }
 
 /// Convert premultiplied RGBA to straight alpha.
@@ -643,6 +746,56 @@ mod tests {
         assert!(px(&c, 2, 2)[3] > 0 && px(&c, 2, 2)[3] < 255, "fade out while an ad starts");
         c.render_live(&frame(lvx_core::add_ms(start, 1250), &[]));
         assert_eq!(px(&c, 2, 2)[3], 0);
+    }
+
+    #[test]
+    fn video_plate_plays_its_outro_before_it_goes() {
+        let dir = std::env::temp_dir().join(format!("lvx-video-plate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("plate.webm");
+        let made = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x32:d=2:r=10,format=rgba"])
+            .args(["-vf", "geq=r=255:g=0:b=0:a='if(between(X,8,23)*between(Y,8,15),255,0)'"])
+            .args(["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0"])
+            .arg(&file)
+            .output();
+        if !made.is_ok_and(|o| o.status.success()) {
+            eprintln!("no ffmpeg with libvpx-vp9: skipped");
+            return;
+        }
+        let mut video = lvx_core::graphics::PlateVideo::new(file.to_string_lossy().as_ref());
+        video.mode = lvx_core::graphics::VideoMode::IntroHoldOutro;
+        video.mark_a_ms = 500;
+        video.mark_b_ms = 1000;
+        let mut el = rect("plate", "#000000", Anchor::TopLeft);
+        el.kind = serde_json::from_value(serde_json::json!({ "type": "plate", "fields": [] })).unwrap();
+        if let ElementKind::Plate { video: v, .. } = &mut el.kind {
+            *v = Some(video);
+        }
+        let mut c = Compositor::new(100, 50, GraphicsConfig { elements: vec![el], ..Default::default() }, &dir);
+        assert!(!c.prepare_video(std::time::Duration::from_secs(20)), "decoded");
+        let vars = HashMap::new();
+        let start = now();
+        let show = [ActiveGraphic { shown_ms: 0, ..active("plate") }];
+        let frame = |at, active| FrameContext {
+            now: at,
+            active,
+            vars: &vars,
+            item_remaining_ms: 1000,
+            next_program_ms: None,
+            program: None,
+            stats: None,
+        };
+        c.render_live(&frame(start, &show));
+        c.render_live(&frame(lvx_core::add_ms(start, 3000), &show));
+        assert_eq!(px(&c, 10, 10)[3], 255, "held on the frame at A");
+        assert_eq!(px(&c, 2, 2)[3], 0, "transparent around the box");
+        c.render_live(&frame(lvx_core::add_ms(start, 3100), &[]));
+        c.render_live(&frame(lvx_core::add_ms(start, 3600), &[]));
+        assert_eq!(px(&c, 10, 10)[3], 255, "the outro plays after the plate is hidden");
+        c.render_live(&frame(lvx_core::add_ms(start, 4200), &[]));
+        assert_eq!(px(&c, 10, 10)[3], 0, "gone after the outro");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -28,6 +28,7 @@ pub mod download;
 pub mod edit;
 pub mod files;
 pub mod fonts;
+pub mod guests;
 pub mod jobs;
 pub mod journal;
 pub mod library;
@@ -40,6 +41,7 @@ pub mod server;
 pub mod shared;
 pub mod simulcast;
 pub mod status;
+pub mod styles;
 pub mod telegram;
 pub mod thumbs;
 pub mod transfer;
@@ -115,6 +117,11 @@ pub fn router(state: AppState) -> Router {
         .route("/graphics", get(config::get_graphics).put(config::put_graphics))
         .route("/graphics/render", post(render::render))
         .route("/graphics/live", get(render::live_state))
+        .route("/graphics/video", get(render::video))
+        .route("/graphics/style-export", post(styles::export))
+        .route("/graphics/style-import", post(styles::import))
+        .route("/guests", get(guests::list).put(guests::put))
+        .route("/guests/{guest}/apply", post(guests::apply))
         .route("/fonts", get(fonts::list).post(fonts::add))
         .route("/graphics/backgrounds", get(backgrounds::plates))
         .route("/graphics/backgrounds/{file}", get(backgrounds::plate_file))

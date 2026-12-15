@@ -272,6 +272,7 @@ fn categories(recent: &[String]) -> Vec<(&'static str, &'static str, &'static st
 pub fn show(c: &mut Ctx) {
     let Some(ui) = c.window() else { return };
     fill(&ui.global::<Gfx>(), &c.prefs.recent_graphics);
+    super::layers::show_add_layers(c);
 }
 
 /// Fill the dialog for the recent list `recent` (also the UI snapshots).

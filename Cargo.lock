@@ -3814,6 +3814,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -3864,6 +3865,7 @@ dependencies = [
  "fontdb",
  "image",
  "lvx-core",
+ "lz4_flex",
  "percent-encoding",
  "serde_json",
  "tiny-skia 0.12.0",
@@ -4001,6 +4003,15 @@ checksum = "5c463f9c428b7fc5ec885dcd39ce4aa61e29111d0e33483f6f98c74e89d8621e"
 dependencies = [
  "lyon_geom",
  "num-traits",
+]
+
+[[package]]
+name = "lz4_flex"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
+dependencies = [
+ "twox-hash",
 ]
 
 [[package]]
@@ -7250,6 +7261,12 @@ dependencies = [
  "thiserror 2.0.21",
  "webpki-roots 0.26.11",
 ]
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "typed-index-collections"

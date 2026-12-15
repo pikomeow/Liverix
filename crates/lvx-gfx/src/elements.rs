@@ -12,7 +12,7 @@ use crate::compositor::FrameContext;
 use crate::fonts::FontStore;
 use crate::images::ImageCache;
 use crate::layout::fit_size;
-use crate::plate::{PlateLook, render_plate};
+use crate::plate::{PlateLook, PlateParts, PlatePhase, compose, layout_plate};
 use crate::shape::render_shape;
 use crate::stats::{StatsLook, render_stats, stats_key};
 use crate::text::render_text;
@@ -50,17 +50,20 @@ pub struct SpriteFactory {
     pub fonts: FontStore,
     pub images: ImageCache,
     cache: HashMap<String, Sprite>,
+    /// Laid out plates (drawn per frame when they move).
+    plates: HashMap<String, Arc<PlateParts>>,
 }
 
 const CACHE_LIMIT: usize = 512;
 
 impl SpriteFactory {
     pub fn new(fonts: FontStore, images: ImageCache) -> Self {
-        SpriteFactory { fonts, images, cache: HashMap::new() }
+        SpriteFactory { fonts, images, cache: HashMap::new(), plates: HashMap::new() }
     }
 
     pub fn clear(&mut self) {
         self.cache.clear();
+        self.plates.clear();
         self.images.clear();
     }
 
@@ -75,9 +78,11 @@ impl SpriteFactory {
             if unchanged {
                 continue;
             }
-            self.cache.retain(|key, _| {
-                !["text", "rect", "plate", "progress", "stats"].iter().any(|kind| key.starts_with(&format!("{kind}|{}|", before.id)))
-            });
+            let stale = |key: &String| {
+                ["text", "rect", "plate", "progress", "stats"].iter().any(|kind| key.starts_with(&format!("{kind}|{}|", before.id)))
+            };
+            self.cache.retain(|key, _| !stale(key));
+            self.plates.retain(|key, _| !stale(key));
             if let ElementKind::Image { path } = &before.kind {
                 let same_path = after.is_some_and(|e| matches!(&e.kind, ElementKind::Image { path: next } if next == path));
                 self.images.invalidate(path, !same_path);
@@ -161,46 +166,7 @@ impl SpriteFactory {
                 let sprite = Sprite { pixmap: Arc::new(s.pixmap), ox: s.ox, oy: s.oy, w: w.max(1.0), h: h.max(1.0) };
                 self.store(key, sprite)
             }
-            ElementKind::Plate {
-                fields,
-                color,
-                radius,
-                shape,
-                width,
-                min_width,
-                padding_x,
-                padding_y,
-                spacing,
-                align,
-                layout,
-                valign,
-                fit,
-                icon,
-            } => {
-                let texts: Vec<String> = fields.iter().map(|f| render_template(&f.text, ctx.vars)).collect();
-                let key = format!("plate|{}|{}", el.id, texts.join("\u{1f}"));
-                if let Some(s) = self.cache.get(&key) {
-                    return Some(s.clone());
-                }
-                let look = PlateLook {
-                    color,
-                    radius: *radius,
-                    shape,
-                    width: el.placement.width.or(*width),
-                    min_width: *min_width,
-                    min_height: el.placement.height.unwrap_or(0.0),
-                    padding_x: *padding_x,
-                    padding_y: *padding_y,
-                    spacing: *spacing,
-                    align: *align,
-                    layout: *layout,
-                    valign: *valign,
-                    fit: *fit,
-                    icon: icon.as_ref(),
-                };
-                let p = render_plate(&look, fields, &texts, &mut self.fonts, &mut self.images)?;
-                self.store(key, Sprite { pixmap: Arc::new(p.pixmap), ox: p.ox, oy: p.oy, w: p.w, h: p.h })
-            }
+            ElementKind::Plate { .. } => self.plate(el, ctx, PlatePhase::SHOWN),
             ElementKind::Stats { width, height, fields, graphs, style, background, accent, radius, window_s } => {
                 let demo;
                 let stats = match ctx.stats {
@@ -233,6 +199,103 @@ impl SpriteFactory {
             }
             ElementKind::Ticker { .. } | ElementKind::Group { .. } => None,
         }
+    }
+
+    /// The plate `el` laid out for its current texts. `None` also while
+    /// the size of its video is not known yet.
+    pub fn plate_parts(&mut self, el: &Element, ctx: &FrameContext) -> Option<(String, Arc<PlateParts>)> {
+        let ElementKind::Plate {
+            fields,
+            color,
+            radius,
+            shape,
+            width,
+            min_width,
+            padding_x,
+            padding_y,
+            spacing,
+            align,
+            layout,
+            valign,
+            fit,
+            icon,
+            video,
+            ..
+        } = &el.kind
+        else {
+            return None;
+        };
+        let texts: Vec<String> = fields.iter().map(|f| render_template(&f.text, ctx.vars)).collect();
+        // the video's size and length (ffprobe runs in the background)
+        let info = match video {
+            // a video plate whose file is not chosen yet: its text alone
+            Some(v) if v.path.trim().is_empty() => None,
+            Some(v) => match crate::video::info(&self.images.resolve(&v.path))? {
+                Ok(i) => Some(i),
+                Err(e) => {
+                    let key = format!("plate|{}|error", el.id);
+                    if !self.plates.contains_key(&key) {
+                        tracing::warn!(element = %el.id, error = %e, "plate video unavailable, drawing the text only");
+                    }
+                    None
+                }
+            },
+            None => None,
+        };
+        let key = format!(
+            "plate|{}|{}|{}",
+            el.id,
+            texts.join("\u{1f}"),
+            info.as_ref().map_or(String::new(), |i| format!("{}x{}x{}", i.width, i.height, i.duration_ms))
+        );
+        if let Some(p) = self.plates.get(&key) {
+            return Some((key, p.clone()));
+        }
+        // without its video a video plate is its text alone
+        let plain = ShapeStyle::default();
+        let bare = video.is_some() && info.is_none();
+        let look = PlateLook {
+            color: if bare { "#00000000" } else { color },
+            radius: *radius,
+            shape: if bare { &plain } else { shape },
+            width: el.placement.width.or(*width),
+            min_width: *min_width,
+            min_height: el.placement.height.unwrap_or(0.0),
+            padding_x: *padding_x,
+            padding_y: *padding_y,
+            spacing: *spacing,
+            align: *align,
+            layout: *layout,
+            valign: *valign,
+            fit: *fit,
+            icon: icon.as_ref(),
+        };
+        let with_video = video.as_ref().zip(info.as_ref());
+        let parts = Arc::new(layout_plate(&look, fields, &texts, with_video, &mut self.fonts, &mut self.images)?);
+        if self.plates.len() > CACHE_LIMIT {
+            self.plates.clear();
+        }
+        if bare {
+            self.plates.insert(format!("plate|{}|error", el.id), parts.clone());
+        }
+        self.plates.insert(key.clone(), parts.clone());
+        Some((key, parts))
+    }
+
+    /// The plate `el` at a moment of its life: still plates are drawn once.
+    pub fn plate(&mut self, el: &Element, ctx: &FrameContext, phase: PlatePhase) -> Option<Sprite> {
+        let (key, parts) = self.plate_parts(el, ctx)?;
+        let ElementKind::Plate { cascade, .. } = &el.kind else { return None };
+        let sprite = |pm: Pixmap| Sprite { pixmap: Arc::new(pm), ox: parts.ox, oy: parts.oy, w: parts.w, h: parts.h };
+        if !parts.is_static(cascade.as_ref()) {
+            return compose(&parts, cascade.as_ref(), phase).map(sprite);
+        }
+        let key = format!("{key}|still");
+        if let Some(s) = self.cache.get(&key) {
+            return Some(s.clone());
+        }
+        let s = sprite(compose(&parts, None, PlatePhase::SHOWN)?);
+        self.store(key, s)
     }
 
     /// Rendered text (cached by element, style size and content).

@@ -1,0 +1,219 @@
+// "Гости": the channel's guests (name, role… and a photo), put into plates
+// in one click. A guest's fields go into the plate lines of the same name;
+// the photo becomes the plate's picture. The list is saved as it is edited.
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Label } from "../../components/label.slint";
+import { Interactive } from "../../components/interactive.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { IconButton } from "../../components/icon-button.slint";
+import { TextField } from "../../components/text-field.slint";
+import { Dialog, DialogActions } from "../../components/dialog.slint";
+import { Gfx } from "../../state/graphics-state.slint";
+
+component GuestRow inherits Interactive {
+    in property <string> title;
+    in property <bool> selected;
+    height: 40px;
+    radius: Theme.radius-s;
+    state-tint: Theme.color.on-surface;
+    background: selected ? Theme.color.secondary-container : transparent;
+    accessible-role: list-item;
+    accessible-label: title;
+    accessible-item-selectable: true;
+    accessible-item-selected: selected;
+    Label {
+        x: Theme.sp3;
+        width: parent.width - 2 * Theme.sp3;
+        height: parent.height;
+        text: root.title;
+        type-style: Theme.label-large;
+        color: root.selected ? Theme.color.on-secondary-container : Theme.color.on-surface;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component GuestsDialog inherits Dialog {
+    open: Gfx.guests-open;
+    title: "Гости";
+    dialog-width: 880px;
+    dismissed => {
+        Gfx.guests-open = false;
+    }
+
+    property <string> new-field;
+
+    HorizontalLayout {
+        spacing: Theme.sp3;
+        min-height: 360px;
+        // the list
+        VerticalLayout {
+            width: 260px;
+            spacing: Theme.sp2;
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-m;
+                background: Theme.color.surface-container-low;
+                if Gfx.guest-names.length == 0: Label {
+                    width: parent.width - 2 * Theme.sp3;
+                    text: "Гостей пока нет: добавьте или загрузите из CSV.";
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    color: Theme.color.on-surface-variant;
+                }
+                Flickable {
+                    VerticalLayout {
+                        alignment: start;
+                        padding: Theme.sp2;
+                        spacing: 2px;
+                        for n[i] in Gfx.guest-names: GuestRow {
+                            title: n;
+                            selected: i == Gfx.guest-sel;
+                            clicked => {
+                                Gfx.guest-select(i);
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Theme.sp2;
+                Button {
+                    horizontal-stretch: 1;
+                    text: "Добавить";
+                    icon: Icons.add;
+                    variant: ButtonVariant.tonal;
+                    clicked => {
+                        Gfx.guest-add();
+                    }
+                }
+                Button {
+                    text: "CSV…";
+                    variant: ButtonVariant.outlined;
+                    clicked => {
+                        Gfx.guest-import();
+                    }
+                }
+            }
+        }
+        // the guest
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.sp2;
+            if Gfx.guest-sel < 0: Label {
+                vertical-stretch: 1;
+                text: "Выберите гостя слева.";
+                color: Theme.color.on-surface-variant;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+            if Gfx.guest-sel >= 0: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: Theme.sp2;
+                    padding-top: Theme.sp2;
+                    padding-right: Theme.sp3;
+                    for f[i] in Gfx.guest-fields: TextField {
+                        label: f.name;
+                        text: f.value;
+                        edited(t) => {
+                            Gfx.guest-field-edited(i, t);
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.sp2;
+                        TextField {
+                            horizontal-stretch: 1;
+                            label: "Новое поле";
+                            placeholder: "Например, «Город»";
+                            text <=> root.new-field;
+                            accepted => {
+                                Gfx.guest-field-add(root.new-field);
+                                root.new-field = "";
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: "Добавить поле";
+                                variant: ButtonVariant.outlined;
+                                enabled: root.new-field != "";
+                                clicked => {
+                                    Gfx.guest-field-add(root.new-field);
+                                    root.new-field = "";
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.sp2;
+                        TextField {
+                            horizontal-stretch: 1;
+                            label: "Фото (картинка в плашке)";
+                            text: Gfx.guest-photo;
+                            read-only: true;
+                            placeholder: "нет";
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: "Обзор…";
+                                variant: ButtonVariant.outlined;
+                                clicked => {
+                                    Gfx.guest-photo-pick();
+                                }
+                            }
+                        }
+                        if Gfx.guest-photo != "": VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                icon: Icons.close;
+                                tooltip: "Убрать фото";
+                                clicked => {
+                                    Gfx.guest-photo-clear();
+                                }
+                            }
+                        }
+                    }
+                    Label {
+                        text: "Поля попадают в строки плашки с тем же названием («Имя», «Должность»…).";
+                        type-style: Theme.body-small;
+                        color: Theme.color.on-surface-variant;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            if Gfx.guest-error != "": Label {
+                text: Gfx.guest-error;
+                color: Theme.color.error;
+                wrap: word-wrap;
+            }
+        }
+    }
+    DialogActions {
+        if Gfx.guest-sel >= 0: Button {
+            text: "Удалить гостя";
+            variant: ButtonVariant.text;
+            clicked => {
+                Gfx.guest-remove();
+            }
+        }
+        if Gfx.guest-sel >= 0 && Gfx.guest-plate != "": Button {
+            text: "В плашку «" + Gfx.guest-plate + "»";
+            variant: ButtonVariant.tonal;
+            clicked => {
+                Gfx.guest-pick(Gfx.guest-sel);
+            }
+        }
+        Button {
+            text: "Готово";
+            clicked => {
+                Gfx.guests-open = false;
+            }
+        }
+    }
+}

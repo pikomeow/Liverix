@@ -4,7 +4,10 @@
 
 use slint::{ComponentHandle, SharedString};
 
-use lvx_core::graphics::{Accent, ElementKind, PlateField, PlateIcon, PlateLayout, ShapeStyle, Side, TextAlign, TextStyle, VAlign};
+use lvx_core::graphics::{
+    Accent, Cascade, ElementKind, Overflow, PlateField, PlateIcon, PlateLayout, PlateVideo, RevealKind, ShapeStyle, Side, TextAlign,
+    TextReveal, TextStyle, VAlign, VideoMode,
+};
 
 use super::{color_of, fmt_num, mutate, props, s, update_item, with};
 use crate::bridge::{Ctx, vec_model};
@@ -13,6 +16,15 @@ use crate::shell::{AppWindow, Gfx, PlateFieldRow};
 const SIDES: [Side; 4] = [Side::Left, Side::Top, Side::Right, Side::Bottom];
 const ALIGNS: [TextAlign; 3] = [TextAlign::Left, TextAlign::Center, TextAlign::Right];
 const VALIGNS: [VAlign; 3] = [VAlign::Top, VAlign::Center, VAlign::Bottom];
+const OVERFLOWS: [Overflow; 3] = [Overflow::Shrink, Overflow::Marquee, Overflow::Clip];
+const REVEALS: [RevealKind; 5] =
+    [RevealKind::Fade, RevealKind::SlideLeft, RevealKind::SlideRight, RevealKind::SlideUp, RevealKind::SlideDown];
+const MODES: [VideoMode; 4] = [VideoMode::Loop, VideoMode::Once, VideoMode::IntroHoldOutro, VideoMode::IntroLoopOutro];
+
+/// Seconds as typed in the editor, from milliseconds.
+fn secs(ms: u32) -> String {
+    fmt_num((ms as f32 / 100.0).round() / 10.0)
+}
 
 pub fn connect(ui: &AppWindow) {
     let g = ui.global::<Gfx>();
@@ -120,10 +132,21 @@ pub fn show_plate(c: &Ctx, g: &Gfx, kind: &ElementKind) -> Option<TextStyle> {
         valign,
         fit,
         icon,
+        video,
+        auto_hide_s,
+        cascade,
     } = kind
     else {
         return None;
     };
+    g.set_pl_auto_hide(s(auto_hide_s.map(fmt_num).unwrap_or_default()));
+    let cs = cascade.clone().unwrap_or_default();
+    g.set_pl_cascade(cascade.is_some());
+    g.set_pl_cascade_effect(REVEALS.iter().position(|r| *r == cs.effect).unwrap_or(3) as i32);
+    g.set_pl_cascade_step(s(cs.step_ms.to_string()));
+    g.set_pl_cascade_ms(s(cs.duration_ms.to_string()));
+    let id = c.gfx.selected.and_then(|i| c.gfx.draft.as_ref()?.elements.get(i)).map(|e| e.id.clone()).unwrap_or_default();
+    show_video(g, &id, video.as_ref());
     g.set_p_color(s(color.clone()));
     g.set_sw_p_color(color_of(color));
     g.set_p_radius(s(fmt_num(*radius)));
@@ -152,7 +175,74 @@ pub fn show_plate(c: &Ctx, g: &Gfx, kind: &ElementKind) -> Option<TextStyle> {
     g.set_p_text(s(f.text.clone()));
     g.set_pl_line_align(f.align.and_then(|a| ALIGNS.iter().position(|x| *x == a)).map_or(0, |i| i as i32 + 1));
     g.set_pl_gap(s(fmt_num(f.gap_before)));
+    g.set_pl_overflow(f.overflow.and_then(|o| OVERFLOWS.iter().position(|x| *x == o)).map_or(0, |i| i as i32 + 1));
+    g.set_pl_marquee_speed(s(fmt_num(f.marquee_speed)));
     Some(f.style.clone())
+}
+
+thread_local! {
+    /// The video of a plate switched to a shape in this session (by
+    /// element id): switching back brings it back.
+    static PUT_AWAY: std::cell::RefCell<std::collections::HashMap<String, PlateVideo>> = Default::default();
+}
+
+/// Video fields of a plate (`None`: a shape plate).
+fn show_video(g: &Gfx, id: &str, video: Option<&PlateVideo>) {
+    g.set_pv_on(video.is_some());
+    let away = PUT_AWAY.with(|p| p.borrow().get(id).cloned());
+    let blank = PlateVideo::new("");
+    let v = video.or(away.as_ref()).unwrap_or(&blank);
+    g.set_pv_path(s(v.path.clone()));
+    g.set_pv_scale(s(fmt_num((v.scale * 1000.0).round() / 10.0)));
+    g.set_pv_mode(MODES.iter().position(|m| *m == v.mode).unwrap_or(0) as i32);
+    g.set_pv_a(s(secs(v.mark_a_ms)));
+    g.set_pv_b(s(secs(v.mark_b_ms)));
+    let [x, y, w, h] = v.text_area;
+    g.set_pv_x(s(fmt_num(x)));
+    g.set_pv_y(s(fmt_num(y)));
+    g.set_pv_w(s(fmt_num(w)));
+    g.set_pv_h(s(fmt_num(h)));
+    g.set_pv_text_effect(REVEALS.iter().position(|r| *r == v.text_in.effect).unwrap_or(0) as i32);
+    g.set_pv_text_delay(s(v.text_in.delay_ms.to_string()));
+    g.set_pv_text_ms(s(v.text_in.duration_ms.to_string()));
+}
+
+/// The video of a plate as typed (`None` when switched to a shape; a
+/// video plate may have no file yet).
+fn read_video(g: &Gfx, id: &str, old: Option<PlateVideo>, num: &mut Num) -> Option<PlateVideo> {
+    let path = g.get_pv_path().trim().to_string();
+    if !g.get_pv_on() {
+        if let Some(v) = old {
+            PUT_AWAY.with(|p| p.borrow_mut().insert(id.to_string(), v));
+        }
+        return None;
+    }
+    let old = old.or_else(|| PUT_AWAY.with(|p| p.borrow_mut().remove(id))).unwrap_or_else(|| PlateVideo::new(&path));
+    let ms = |v: f32| (v.max(0.0) * 1000.0).round() as u32;
+    let mut int = |label: &str, t: slint::SharedString, old: u32| num(label, t, old as f32).max(0.0).round() as u32;
+    let delay = int("Задержка текста", g.get_pv_text_delay(), old.text_in.delay_ms);
+    let dur = int("Длительность текста", g.get_pv_text_ms(), old.text_in.duration_ms);
+    let a = ms(num("Отметка A", g.get_pv_a(), old.mark_a_ms as f32 / 1000.0));
+    let b = ms(num("Отметка B", g.get_pv_b(), old.mark_b_ms as f32 / 1000.0)).max(a);
+    let [ox, oy, ow, oh] = old.text_area;
+    Some(PlateVideo {
+        path,
+        scale: (num("Масштаб", g.get_pv_scale(), old.scale * 100.0) / 100.0).clamp(0.05, 4.0),
+        mode: MODES.get(g.get_pv_mode().max(0) as usize).copied().unwrap_or_default(),
+        mark_a_ms: a,
+        mark_b_ms: b,
+        text_area: [
+            num("Область X", g.get_pv_x(), ox).max(0.0),
+            num("Область Y", g.get_pv_y(), oy).max(0.0),
+            num("Ширина области", g.get_pv_w(), ow).max(0.0),
+            num("Высота области", g.get_pv_h(), oh).max(0.0),
+        ],
+        text_in: TextReveal {
+            effect: REVEALS.get(g.get_pv_text_effect().max(0) as usize).copied().unwrap_or_default(),
+            delay_ms: delay,
+            duration_ms: dur,
+        },
+    })
 }
 
 /// Plate with its layout and the selected line read from the panel.
@@ -177,6 +267,9 @@ pub fn read_plate(
         spacing,
         align: _,
         icon,
+        video,
+        auto_hide_s,
+        cascade,
         ..
     } = old
     else {
@@ -188,7 +281,25 @@ pub fn read_plate(
         f.style = style(&f.style);
         f.align = usize::try_from(g.get_pl_line_align() - 1).ok().and_then(|i| ALIGNS.get(i)).copied();
         f.gap_before = num("Отступ перед строкой", g.get_pl_gap(), f.gap_before).max(0.0);
+        f.overflow = usize::try_from(g.get_pl_overflow() - 1).ok().and_then(|i| OVERFLOWS.get(i)).copied();
+        f.marquee_speed = num("Скорость бегущей строки", g.get_pl_marquee_speed(), f.marquee_speed).clamp(5.0, 2000.0);
     }
+    let id = c.gfx.selected.and_then(|i| c.gfx.draft.as_ref()?.elements.get(i)).map(|e| e.id.clone()).unwrap_or_default();
+    let video = read_video(g, &id, video, num);
+    let hide = g.get_pl_auto_hide();
+    let auto_hide_s = if hide.trim().is_empty() {
+        None
+    } else {
+        Some(num("Скрыть через", hide, auto_hide_s.unwrap_or(10.0)).clamp(0.5, 86_400.0))
+    };
+    let cascade = g.get_pl_cascade().then(|| {
+        let old = cascade.unwrap_or_default();
+        Cascade {
+            effect: REVEALS.get(g.get_pl_cascade_effect().max(0) as usize).copied().unwrap_or_default(),
+            step_ms: num("Шаг строк", g.get_pl_cascade_step(), old.step_ms as f32).clamp(0.0, 10_000.0) as u32,
+            duration_ms: num("Длительность строки", g.get_pl_cascade_ms(), old.duration_ms as f32).clamp(0.0, 10_000.0) as u32,
+        }
+    });
     let path = g.get_pl_icon().trim().to_string();
     let old_icon = icon.unwrap_or(PlateIcon { path: String::new(), size: 64.0, side: Side::Left, gap: 16.0, radius: 0.0 });
     let icon = (!path.is_empty()).then(|| PlateIcon {
@@ -214,6 +325,9 @@ pub fn read_plate(
         valign: VALIGNS.get(g.get_pl_valign().max(0) as usize).copied().unwrap_or_default(),
         fit: g.get_pl_fit(),
         icon,
+        video,
+        auto_hide_s,
+        cascade,
     }
 }
 
@@ -243,6 +357,9 @@ pub fn new_plate() -> ElementKind {
         valign: VAlign::Center,
         fit: false,
         icon: None,
+        video: None,
+        auto_hide_s: None,
+        cascade: None,
     }
 }
 
@@ -265,7 +382,13 @@ fn add_field(c: &mut Ctx) {
         let style =
             fields.last().map(|f| TextStyle { size: (f.style.size * 0.8).round().max(12.0), ..f.style.clone() }).unwrap_or_default();
         fields.push(PlateField {
-            label: format!("Строка {}", fields.len() + 1), text: String::new(), style, align: None, gap_before: 0.0
+            label: format!("Строка {}", fields.len() + 1),
+            text: String::new(),
+            style,
+            align: None,
+            gap_before: 0.0,
+            overflow: None,
+            marquee_speed: lvx_core::graphics::marquee_speed(),
         });
         *sel = fields.len() - 1;
     });

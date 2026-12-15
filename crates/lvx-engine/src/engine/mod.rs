@@ -34,6 +34,8 @@ impl Engine {
         let project = Project::load(root)?;
         // an FFmpeg Liverix downloaded itself (crate::ffmpeg_tool)
         lvx_media::process::set_installed_dir(crate::ffmpeg_tool::installed_dir(&project.root));
+        // plates over transparent video are decoded by the same FFmpeg
+        lvx_gfx::video::set_tools(&project.app.ffmpeg.ffmpeg, &project.app.ffmpeg.ffprobe, lvx_media::process::bundled_program);
         let mut channels = BTreeMap::new();
         for ch in project.channels {
             if !ch.config.enabled {

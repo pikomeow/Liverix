@@ -274,14 +274,11 @@ impl GraphicsConfig {
         let mut own = std::collections::BTreeMap::new();
         for e in &mut out.elements {
             let main = self.element(&e.id).map(|m| m.placement.clone());
-            match main {
-                Some(m) => {
-                    if e.placement != m {
-                        own.insert(e.id.clone(), std::mem::replace(&mut e.placement, m));
-                    }
-                }
-                // added while editing the format: the same place in both
-                None => {}
+            // added while editing the format (no main one): the same place in both
+            if let Some(m) = main
+                && e.placement != m
+            {
+                own.insert(e.id.clone(), std::mem::replace(&mut e.placement, m));
             }
         }
         if let Some(f) = out.formats.iter_mut().find(|f| f.id == id) {
@@ -307,6 +304,20 @@ impl GraphicsConfig {
     /// Name of layer `id` ("Слой N" without an entry or a name).
     pub fn layer_name(&self, id: i32) -> String {
         self.layer(id).map(|l| l.name.trim()).filter(|n| !n.is_empty()).map(str::to_string).unwrap_or_else(|| format!("Слой {id}"))
+    }
+
+    /// Add a layer for plates and give its id: above the plate preset
+    /// (21…29, over the last one made there), else the highest free id
+    /// below 30.
+    pub fn new_plate_layer(&mut self, name: &str, exclusive: bool) -> i32 {
+        let used = self.layer_ids();
+        let top = used.iter().copied().filter(|id| (21..=29).contains(id)).max().unwrap_or(20);
+        let id = (top + 1..=29)
+            .chain((1..=29).rev())
+            .find(|id| !used.contains(id) && *id != LAYER_PRESETS[1].0)
+            .unwrap_or_else(|| used.iter().copied().max().unwrap_or(0) + 1);
+        self.layers.push(Layer { exclusive, ..Layer::new(id, name.trim()) });
+        id
     }
 
     /// Ids of every layer: listed ones and those only elements use, top

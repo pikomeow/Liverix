@@ -662,9 +662,21 @@ fn demo_air(ui: &AppWindow) {
         },
     ]));
     a.set_graphics(model(vec![
-        GfxRow { id: "logo".into(), name: "Логотип".into(), kind: "изображение".into(), layer: "10".into(), on: true },
         GfxRow {
-            id: "ticker".into(), name: "Бегущая строка".into(), kind: "бегущая строка".into(), layer: "20".into(), on: false
+            id: "logo".into(),
+            name: "Логотип".into(),
+            kind: "изображение".into(),
+            layer: "10".into(),
+            on: true,
+            ..Default::default()
+        },
+        GfxRow {
+            id: "ticker".into(),
+            name: "Бегущая строка".into(),
+            kind: "бегущая строка".into(),
+            layer: "20".into(),
+            on: false,
+            ..Default::default()
         },
     ]));
 }
@@ -775,6 +787,22 @@ fn prepare_live(section: &str) {
             if std::env::var("LVX_SNAPSHOT_PLATE_EDITOR").is_ok() {
                 crate::bridge::graphics::plate_editor::demo_styles(c, &["Утреннее шоу", "Гость студии", "Погода"]);
                 crate::bridge::graphics::plate_editor::open(c);
+                // `LVX_SNAPSHOT_PE_TAB=i`: the editor's tab, `LVX_SNAPSHOT_PE_FRAME`:
+                // the plate on the whole frame
+                if let Some(ui) = c.window() {
+                    let g = ui.global::<crate::shell::Gfx>();
+                    if let Some(t) = std::env::var("LVX_SNAPSHOT_PE_TAB").ok().and_then(|t| t.parse().ok()) {
+                        g.set_pe_tab(t);
+                    }
+                    g.set_pe_frame(std::env::var("LVX_SNAPSHOT_PE_FRAME").is_ok());
+                }
+                crate::bridge::graphics::plate_editor::preview(c);
+            }
+            // `LVX_SNAPSHOT_GUESTS`: the guests dialog
+            if std::env::var("LVX_SNAPSHOT_GUESTS").is_ok()
+                && let Some(ui) = c.window()
+            {
+                ui.global::<crate::shell::Gfx>().invoke_guests_show();
             }
         });
     }
