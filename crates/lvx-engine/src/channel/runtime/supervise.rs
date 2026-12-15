@@ -56,8 +56,7 @@ impl Runtime {
             let d = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
             match &d.shared {
                 Some(link) => link.changed_on_disk(),
-                None => lvx_core::project::project_root_of(&d.dir)
-                    .is_some_and(|r| lvx_core::media::shared::path(&r).is_file()),
+                None => lvx_core::project::project_root_of(&d.dir).is_some_and(|r| lvx_core::media::shared::path(&r).is_file()),
             }
         };
         if changed {

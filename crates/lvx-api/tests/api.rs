@@ -895,13 +895,19 @@ async fn approvals_keep_operator_changes_until_a_producer_decides() {
     assert_eq!((first["who"].as_str(), first["status"].as_str()), (Some("editor"), Some("pending")));
     let id = first["id"].as_i64().unwrap();
     // an editor cannot approve
-    assert_eq!(call(&app, "POST", &format!("/api/v1/channels/main/proposals/{id}/approve"), Some("e-token"), None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        call(&app, "POST", &format!("/api/v1/channels/main/proposals/{id}/approve"), Some("e-token"), None).await.0,
+        StatusCode::FORBIDDEN
+    );
     let (st, res) = call(&app, "POST", &format!("/api/v1/channels/main/proposals/{id}/approve"), Some("p-token"), Some("{}")).await;
     assert_eq!(st, StatusCode::OK, "{res}");
     assert!(pl.exists(), "applied on approval");
     assert!(res.contains("\"approved\""), "{res}");
     // decided once
-    assert_eq!(call(&app, "POST", &format!("/api/v1/channels/main/proposals/{id}/approve"), Some("p-token"), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(&app, "POST", &format!("/api/v1/channels/main/proposals/{id}/approve"), Some("p-token"), None).await.0,
+        StatusCode::NOT_FOUND
+    );
 
     let oid = other["proposal"].as_i64().unwrap();
     let (st, _) =
@@ -957,7 +963,14 @@ async fn shared_library_with_access_and_rights() {
     assert!(!third.contains("\"s1\""), "{third}");
 
     // second may air it but not change it
-    let (st, body) = call(&app, "PUT", "/api/v1/channels/second/media/s1", None, Some(r#"{"id":"s1","path":"media/s1.mp4","kind":"program","duration":60000,"title":"Чужой","folder":"Общая медиатека/Фильмы"}"#)).await;
+    let (st, body) = call(
+        &app,
+        "PUT",
+        "/api/v1/channels/second/media/s1",
+        None,
+        Some(r#"{"id":"s1","path":"media/s1.mp4","kind":"program","duration":60000,"title":"Чужой","folder":"Общая медиатека/Фильмы"}"#),
+    )
+    .await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
     assert!(body.contains("только эфир"), "{body}");
     let (_, after) = call(&app, "GET", "/api/v1/channels/second/media/s1", None, None).await;
@@ -966,8 +979,12 @@ async fn shared_library_with_access_and_rights() {
     let (_, body) = call(&app, "GET", "/api/v1/shared", None, None).await;
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["items"], 1);
-    let by: std::collections::BTreeMap<String, String> =
-        v["channels"].as_array().unwrap().iter().map(|c| (c["id"].as_str().unwrap().into(), c["access"].as_str().unwrap().into())).collect();
+    let by: std::collections::BTreeMap<String, String> = v["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["id"].as_str().unwrap().into(), c["access"].as_str().unwrap().into()))
+        .collect();
     assert_eq!(by["main"], "edit");
     assert_eq!(by["second"], "use");
     assert_eq!(by["third"], "none");
@@ -996,7 +1013,11 @@ async fn simulcast_premiere_shows_on_each_target() {
     assert_eq!(st, StatusCode::OK, "{body}");
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     let inc = &v["incoming"][0];
-    assert_eq!((inc["origin"].as_str(), inc["id"].as_str(), inc["media_found"].as_bool()), (Some("main"), Some("premiere-1"), Some(true)), "{body}");
+    assert_eq!(
+        (inc["origin"].as_str(), inc["id"].as_str(), inc["media_found"].as_bool()),
+        (Some("main"), Some("premiere-1"), Some(true)),
+        "{body}"
+    );
     assert_eq!(inc["countdown_element"], "second-count");
     let names: Vec<&str> = v["channels"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
     assert_eq!(names, vec!["main", "third"]);

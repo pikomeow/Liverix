@@ -246,7 +246,11 @@ pub async fn plan_preview(
 }
 
 /// The newest morning report of the nightly check (`null`: none yet).
-pub async fn night_report(State(s): State<AppState>, c: Caller, Path(id): Path<String>) -> ApiResult<Json<Option<lvx_engine::night::Report>>> {
+pub async fn night_report(
+    State(s): State<AppState>,
+    c: Caller,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Option<lvx_engine::night::Report>>> {
     c.require(Role::Viewer)?;
     let dir = channel(&s, &id)?.read(|d| d.dir.clone());
     Ok(Json(tokio::task::spawn_blocking(move || lvx_engine::night::latest(&dir)).await.unwrap_or_default()))

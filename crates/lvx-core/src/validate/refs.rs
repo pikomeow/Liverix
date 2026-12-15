@@ -29,7 +29,10 @@ fn automation(ch: &ChannelData, r: &mut Report) {
         let problem = match act {
             Action::PlayNow { media } | Action::Queue { media } if !ch.library.contains(media) => Some(format!("unknown media '{media}'")),
             Action::AdBreak { ad_break, .. } if ch.rules.ad_break(ad_break).is_none() => Some(format!("unknown ad break '{ad_break}'")),
-            Action::ShowGraphic { element: e } | Action::HideGraphic { element: e } | Action::AutoGraphic { element: e } | Action::SetImage { element: e, .. }
+            Action::ShowGraphic { element: e }
+            | Action::HideGraphic { element: e }
+            | Action::AutoGraphic { element: e }
+            | Action::SetImage { element: e, .. }
                 if !element(e) =>
             {
                 Some(format!("unknown graphics element '{e}'"))
@@ -68,9 +71,6 @@ fn automation(ch: &ChannelData, r: &mut Report) {
         if !p.countdown_element.is_empty() && !element(&p.countdown_element) {
             r.warn(format!("automation/premiere/{}", p.id), format!("unknown graphics element '{}'", p.countdown_element));
         }
-    }
-    if !a.audio_guard.fallback.is_empty() && !ch.library.contains(&a.audio_guard.fallback) {
-        r.warn("automation/audio", format!("unknown media '{}'", a.audio_guard.fallback));
     }
 }
 

@@ -1,0 +1,105 @@
+// Health of the channel at a glance, above the monitor: broadcast,
+// encoding, stream, plan. A chip shows the state in colour; hover gives the
+// detail, a click opens the section to fix it.
+
+import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Interactive } from "../../components/interactive.slint";
+import { Icon } from "../../components/icon.slint";
+import { Label } from "../../components/label.slint";
+import { Tooltip } from "../../components/tooltip.slint";
+import { Tone, StatusTone } from "../../components/indicators.slint";
+import { StateTone } from "../../shell/app-bar.slint";
+import { App } from "../../state/app-state.slint";
+import { Air } from "../../state/air-state.slint";
+
+component HealthChip inherits Interactive {
+    in property <string> title;
+    in property <string> value;
+    in property <string> detail;
+    in property <StatusTone> tone;
+    in property <image> icon: Tone.icon(self.tone);
+    in property <string> target;
+    horizontal-stretch: 1;
+    min-width: 0;
+    height: Theme.dense(36px, 40px);
+    radius: Theme.radius-s;
+    background: Tone.container(self.tone);
+    state-tint: Tone.on-container(self.tone);
+    enabled: self.target != "";
+    accessible-role: button;
+    accessible-label: self.title + ": " + self.value;
+    accessible-description: self.detail;
+    clicked => {
+        App.navigate(root.target);
+    }
+    HorizontalLayout {
+        padding-left: Theme.sp2;
+        padding-right: Theme.sp3;
+        spacing: Theme.sp2;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                size: Theme.icon-small;
+                tint: Tone.on-container(root.tone);
+            }
+        }
+        Label {
+            text: root.title;
+            vertical-alignment: center;
+            type-style: Theme.label-medium;
+            color: Tone.on-container(root.tone).with-alpha(0.8);
+        }
+        Label {
+            horizontal-stretch: 1;
+            min-width: 0;
+            text: root.value;
+            vertical-alignment: center;
+            overflow: elide;
+            type-style: Theme.label-large;
+            color: Tone.on-container(root.tone);
+        }
+    }
+    Tooltip {
+        text: root.detail;
+        hovered: root.hovered && root.detail != "";
+        anchor-height: root.height;
+    }
+}
+
+export component HealthStrip inherits HorizontalLayout {
+    // narrow column: values only, titles in the tooltips
+    spacing: Theme.sp2;
+    HealthChip {
+        title: "Вещание";
+        value: App.status.state-text;
+        tone: StateTone.of(App.status.state);
+        detail: App.status.manual ? "Ручной режим: расписание приостановлено" : (App.status.force-schedule != "" ? "Расписание: " + App.status.force-schedule : "По расписанию");
+        target: "schedule";
+    }
+    HealthChip {
+        title: "Кодирование";
+        value: App.status.encoder-text;
+        tone: !App.online ? StatusTone.idle : App.status.encoder-ok ? StatusTone.success : StatusTone.error;
+        icon: Icons.speed;
+        detail: App.status.last-error != "" ? App.status.last-error : App.status.encoder-detail;
+        target: "sources";
+    }
+    HealthChip {
+        title: "Поток";
+        value: App.status.stream-text;
+        tone: !App.online ? StatusTone.error : App.status.stream-ok ? StatusTone.success : StatusTone.warning;
+        icon: App.status.stream-ok ? Icons.cloud-done : Icons.cloud-off;
+        detail: App.status.stream-detail;
+        target: "sources";
+    }
+    HealthChip {
+        title: "План";
+        value: App.status.plan-warnings == 0 ? "без замечаний" : "замечаний: " + App.status.plan-warnings;
+        tone: App.status.plan-warnings == 0 ? StatusTone.success : StatusTone.warning;
+        icon: Icons.view-timeline;
+        detail: Air.warnings.length > 0 ? Air.warnings[0] : "Пустот и пересечений нет";
+        target: "schedule";
+    }
+}

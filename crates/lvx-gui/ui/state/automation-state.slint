@@ -1,6 +1,7 @@
-// Data contract of the control panel (src/bridge/panel.rs): macro buttons,
-// "if — then" scenarios, the action schedule, premieres and the sound
-// protection of the channel (automation.json).
+// Data contract of the channel automation (src/bridge/automation/,
+// automation.json): macro buttons (Air › Кнопки), "if — then" scenarios
+// (Выход и запись › Сценарии), the action schedule and premieres
+// (Сетка вещания › Действия / Премьеры), one editor for all of them.
 
 export struct MacroTile {
     index: int,
@@ -8,7 +9,6 @@ export struct MacroTile {
     name: string,
     color: color,
     keys: string,
-    midi: string,
     summary: string,
     // the last run of this button (a short flash)
     fired: bool,
@@ -50,9 +50,7 @@ export struct SimRow {
     element: int,
 }
 
-export global Panel {
-    // 0 buttons, 1 scenarios, 2 schedule, 3 premieres, 4 sound
-    in-out property <int> tab;
+export global Auto {
     in property <bool> can-edit;
     in property <[MacroTile]> macros;
     in property <[AutoRow]> scenarios;
@@ -60,15 +58,10 @@ export global Panel {
     in property <[AutoRow]> premieres;
     // premieres of other channels shown here too (read-only)
     in property <[AutoRow]> incoming;
+    // scenarios, the action schedule and premieres do not fire
     in property <bool> paused;
-    in property <string> midi-status;
-    // sound protection
-    in property <bool> silence-switch;
-    in property <string> silence-secs;
+    // clips the premiere editor offers
     in property <[string]> media-options;
-    in property <int> fallback-index: -1;
-    in property <bool> log-clipping;
-    in property <string> stream-deck-url;
 
     callback run-macro(int);
     // kind: "macro", "scenario", "timer", "premiere"
@@ -77,8 +70,6 @@ export global Panel {
     callback remove(string, int);
     callback toggle(string, int, bool);
     callback paused-changed(bool);
-    callback guard-edited(string, string);
-    callback copy-url(int);
 
     // editor
     in-out property <bool> editor-open;
@@ -89,8 +80,6 @@ export global Panel {
     in property <int> color-index;
     in property <string> hotkey;
     in-out property <bool> capturing;
-    in property <string> midi;
-    in property <bool> learning;
     // scenario
     in property <[string]> triggers;
     in property <int> trigger-index;
@@ -124,7 +113,6 @@ export global Panel {
 
     callback field-edited(string, string);
     callback key-captured(string, bool, bool, bool);
-    callback learn-midi();
     // list: 0 actions, 1 "after" (scenario end)
     callback action-edited(int, int, string, string);
     callback action-add(int);

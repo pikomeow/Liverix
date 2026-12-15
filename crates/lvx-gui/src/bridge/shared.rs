@@ -129,7 +129,14 @@ fn save(c: &mut Ctx) {
                     if let Some(ui) = c.window() {
                         ui.global::<Lib>().set_shared_open(false);
                     }
-                    c.toast(if created { "Общая медиатека создана" } else { "Доступ к общей медиатеке сохранён" }, false);
+                    c.toast(
+                        if created {
+                            "Общая медиатека создана"
+                        } else {
+                            "Доступ к общей медиатеке сохранён"
+                        },
+                        false,
+                    );
                     // the channel reloads its library with the shared part
                     c.load_all();
                 }

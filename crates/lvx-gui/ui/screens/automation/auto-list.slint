@@ -1,0 +1,305 @@
+// Pieces of the channel automation shown where they belong: the macro
+// buttons (Air › Кнопки), lists of scenarios, timed actions and premieres
+// (Сетка вещания, Выход и запись). One editor opens for all of them
+// (editor-dialog.slint).
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Label } from "../../components/label.slint";
+import { Icon } from "../../components/icon.slint";
+import { Button } from "../../components/button.slint";
+import { IconButton } from "../../components/icon-button.slint";
+import { Switch } from "../../components/switch.slint";
+import { Interactive } from "../../components/interactive.slint";
+import { StatusChip, StatusTone } from "../../components/indicators.slint";
+import { EmptyState } from "../../components/feedback.slint";
+import { Auto, MacroTile, AutoRow } from "../../state/automation-state.slint";
+
+component Tile inherits Interactive {
+    in property <MacroTile> data;
+    in property <bool> can-edit;
+    radius: Theme.radius-m;
+    height: 76px;
+    background: data.color.mix(Theme.color.surface-container, 0.82);
+    border-width: data.fired ? 2px : 1px;
+    border-color: data.fired ? data.color : data.color.mix(Theme.color.outline-variant, 0.45);
+    accessible-role: button;
+    accessible-label: "Кнопка " + data.name;
+    accessible-description: data.summary;
+    clicked => {
+        Auto.run-macro(data.index);
+    }
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 5px;
+        height: parent.height;
+        border-top-left-radius: Theme.radius-m;
+        border-bottom-left-radius: Theme.radius-m;
+        background: data.color;
+    }
+    HorizontalLayout {
+        padding: Theme.sp2;
+        padding-left: Theme.sp3;
+        spacing: Theme.sp1;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0;
+            alignment: center;
+            spacing: 2px;
+            Label {
+                text: data.name;
+                type-style: Theme.title-small;
+                overflow: elide;
+            }
+            Label {
+                text: data.summary;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+                overflow: elide;
+            }
+            if data.keys != "": HorizontalLayout {
+                Rectangle {
+                    border-radius: Theme.radius-xs;
+                    background: Theme.color.surface-container-highest;
+                    width: keys.preferred-width + 10px;
+                    height: 18px;
+                    keys := Label {
+                        text: data.keys;
+                        type-style: Theme.label-small;
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        if root.can-edit: VerticalLayout {
+            alignment: start;
+            IconButton {
+                width: 32px;
+                height: 32px;
+                icon: Icons.edit;
+                tooltip: "Изменить";
+                clicked => {
+                    Auto.edit("macro", data.index);
+                }
+            }
+        }
+    }
+}
+
+// The macro buttons in a grid of equal cells, the add button last.
+export component MacroGrid inherits Rectangle {
+    property <length> gap: Theme.sp2;
+    // room for the scroll bar: the tiles never go under it
+    property <length> inner: self.width - 14px;
+    property <int> columns: max(1, floor((self.inner + self.gap) / (180px + self.gap)));
+    property <length> cell: (self.inner - (self.columns - 1) * self.gap) / self.columns;
+    property <int> count: Auto.macros.length + (Auto.can-edit ? 1 : 0);
+    sv := ScrollView {
+        viewport-height: max(sv.visible-height, ceil(root.count / root.columns) * (76px + root.gap));
+        // compact: the quick actions panel is low
+        if Auto.macros.length == 0: Label {
+            x: Auto.can-edit ? root.cell + root.gap : 0;
+            y: 0;
+            width: sv.visible-width - self.x;
+            height: 76px;
+            vertical-alignment: center;
+            horizontal-alignment: Auto.can-edit ? left : center;
+            text: "Кнопок пока нет. Кнопка выполняет цепочку действий (заставка, плашка, пауза расписания), ей можно дать сочетание клавиш.";
+            type-style: Theme.body-medium;
+            color: Theme.color.on-surface-variant;
+            wrap: word-wrap;
+        }
+        for m[i] in Auto.macros: Tile {
+            x: mod(i, root.columns) * (root.cell + root.gap);
+            y: floor(i / root.columns) * (76px + root.gap);
+            width: root.cell;
+            data: m;
+            can-edit: Auto.can-edit;
+        }
+        if Auto.can-edit: Interactive {
+            x: mod(Auto.macros.length, root.columns) * (root.cell + root.gap);
+            y: floor(Auto.macros.length / root.columns) * (76px + root.gap);
+            width: root.cell;
+            height: 76px;
+            radius: Theme.radius-m;
+            border-width: 1px;
+            border-color: Theme.color.outline-variant;
+            accessible-role: button;
+            accessible-label: "Новая кнопка";
+            clicked => {
+                Auto.add("macro");
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: Theme.sp2;
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        source: Icons.add;
+                        size: Theme.icon-small;
+                        tint: Theme.color.primary;
+                    }
+                }
+                Label {
+                    text: "Кнопка";
+                    vertical-alignment: center;
+                    type-style: Theme.label-large;
+                    color: Theme.color.primary;
+                }
+            }
+        }
+    }
+}
+
+// One list of scenarios / timed actions / premieres.
+export component AutoList inherits VerticalLayout {
+    in property <string> kind;
+    in property <[AutoRow]> rows;
+    // premieres of other channels: shown, changed on their channel
+    in property <bool> read-only;
+    for r in root.rows: Rectangle {
+        height: max(60px, row.preferred-height);
+        row := HorizontalLayout {
+            spacing: Theme.sp3;
+            padding-top: Theme.sp2;
+            padding-bottom: Theme.sp2;
+            VerticalLayout {
+                alignment: center;
+                if root.read-only: Icon {
+                    source: Icons.live-tv;
+                    size: 24px;
+                    tint: r.enabled ? Theme.color.primary : Theme.color.on-surface-variant;
+                }
+                if !root.read-only: Switch {
+                    checked: r.enabled;
+                    enabled: Auto.can-edit;
+                    toggled(on) => {
+                        Auto.toggle(root.kind, r.index, on);
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0;
+                alignment: center;
+                spacing: 2px;
+                Label {
+                    text: r.name;
+                    type-style: Theme.title-small;
+                    overflow: elide;
+                    opacity: r.enabled ? 1 : 0.6;
+                }
+                Label {
+                    text: r.detail;
+                    type-style: Theme.body-small;
+                    color: Theme.color.on-surface-variant;
+                    wrap: word-wrap;
+                }
+                if r.problem != "": Label {
+                    text: r.problem;
+                    type-style: Theme.body-small;
+                    color: Theme.color.error;
+                    wrap: word-wrap;
+                }
+            }
+            if r.next != "": VerticalLayout {
+                alignment: center;
+                Label {
+                    text: r.next;
+                    type-style: Theme.label-large;
+                    color: Theme.color.primary;
+                }
+            }
+            if Auto.can-edit && !root.read-only: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.edit;
+                    tooltip: "Изменить";
+                    clicked => {
+                        Auto.edit(root.kind, r.index);
+                    }
+                }
+            }
+            if Auto.can-edit && !root.read-only: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.delete;
+                    tooltip: "Удалить";
+                    clicked => {
+                        Auto.remove(root.kind, r.index);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.color.outline-variant;
+        }
+    }
+}
+
+// A tab with one kind of automation: a short explanation, the add button,
+// a note when the automation is paused, the list (or what it is for).
+export component AutoTab inherits VerticalLayout {
+    in property <string> kind;
+    in property <string> intro;
+    in property <string> add-text;
+    in property <[AutoRow]> rows;
+    in property <image> empty-icon;
+    in property <string> empty-title;
+    spacing: Theme.sp2;
+    HorizontalLayout {
+        spacing: Theme.sp3;
+        Label {
+            horizontal-stretch: 1;
+            min-width: 0;
+            vertical-alignment: center;
+            text: root.intro;
+            type-style: Theme.body-medium;
+            color: Theme.color.on-surface-variant;
+            wrap: word-wrap;
+        }
+        if Auto.paused: VerticalLayout {
+            alignment: center;
+            StatusChip {
+                text: "Автоматизация на паузе";
+                tone: StatusTone.warning;
+                icon: Icons.pause;
+            }
+        }
+        if Auto.can-edit: VerticalLayout {
+            alignment: center;
+            Button {
+                text: root.add-text;
+                icon: Icons.add;
+                has-icon: true;
+                clicked => {
+                    Auto.add(root.kind);
+                }
+            }
+        }
+    }
+    sv := ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            width: sv.visible-width;
+            alignment: start;
+            if root.rows.length == 0: EmptyState {
+                icon: root.empty-icon;
+                title: root.empty-title;
+                text: "";
+            }
+            AutoList {
+                kind: root.kind;
+                rows: root.rows;
+            }
+            @children
+        }
+    }
+}

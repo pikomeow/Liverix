@@ -32,6 +32,8 @@ export struct Fact {
 }
 
 export global Src {
+    // Выход и запись: 0 кодировщик, 1 точки вещания, 2 запись и резерв, 3 сценарии
+    in-out property <int> tab;
     in property <[SceneRow]> scenes;
     in property <bool> manual;
 

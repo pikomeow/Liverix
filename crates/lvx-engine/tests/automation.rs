@@ -16,11 +16,7 @@ async fn macro_chain_waits_between_actions() {
     ch.automation.macros.push(Macro {
         id: "intro".into(),
         name: "Заставка".into(),
-        actions: vec![
-            Action::Log { text: "first".into() },
-            Action::Wait { secs: 1.0 },
-            Action::RunMacro { id: "tail".into() },
-        ],
+        actions: vec![Action::Log { text: "first".into() }, Action::Wait { secs: 1.0 }, Action::RunMacro { id: "tail".into() }],
         ..Default::default()
     });
     ch.automation.macros.push(Macro { id: "tail".into(), actions: vec![Action::Log { text: "second".into() }], ..Default::default() });

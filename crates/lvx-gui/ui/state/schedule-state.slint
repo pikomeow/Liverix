@@ -58,6 +58,8 @@ export struct ExceptionRow {
 }
 
 export global Grid {
+    // 0 the grid, 1 actions by the clock, 2 premieres
+    in-out property <int> tab;
     // schedule / template selection
     in property <[string]> schedules;
     in-out property <int> schedule-index;

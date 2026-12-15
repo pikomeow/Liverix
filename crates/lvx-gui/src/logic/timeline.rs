@@ -115,9 +115,7 @@ pub fn actual(records: &[AsRunRecord], day: NaiveDate) -> Vec<Segment> {
             continue;
         }
         match out.last_mut() {
-            Some(last)
-                if (last.block_id == r.block || last.kind == kind_id(r.kind)) && s - (last.start + last.duration) < 1.0 =>
-            {
+            Some(last) if (last.block_id == r.block || last.kind == kind_id(r.kind)) && s - (last.start + last.duration) < 1.0 => {
                 last.duration = (e - last.start).max(last.duration);
             }
             _ => out.push(Segment {

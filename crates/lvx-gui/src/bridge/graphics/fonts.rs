@@ -234,7 +234,7 @@ fn gf_search(c: &mut Ctx) {
                                     }
                                     let downloaded = c.gfx.fonts.is_downloaded(&family);
                                     let ready = GF_READY.with(|r| r.borrow().contains(&family));
-                    Some(GFontRow { family: s(family), info: s(info.join(" · ")), downloaded, ready })
+                                    Some(GFontRow { family: s(family), info: s(info.join(" · ")), downloaded, ready })
                                 })
                                 .collect()
                         })

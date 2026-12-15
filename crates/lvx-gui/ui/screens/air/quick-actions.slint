@@ -17,6 +17,7 @@ import { KindTag, StatusChip, StatusTone } from "../../components/indicators.sli
 import { Thumbnail } from "../../components/thumbnail.slint";
 import { App } from "../../state/app-state.slint";
 import { Air } from "../../state/air-state.slint";
+import { MacroGrid } from "../automation/auto-list.slint";
 
 component ClipTab inherits VerticalLayout {
     spacing: Theme.sp2;
@@ -268,6 +269,7 @@ export component QuickActions inherits Rectangle {
                 { text: "Реклама", icon: Icons.campaign, has-icon: true },
                 { text: "Графика", icon: Icons.branding-watermark, has-icon: true },
                 { text: "Строка", icon: Icons.subtitles, has-icon: true },
+                { text: "Кнопки", icon: Icons.grid-view, has-icon: true },
             ];
             selected <=> Air.quick-tab;
         }
@@ -286,6 +288,10 @@ export component QuickActions inherits Rectangle {
         if Air.quick-tab == 3: TabFade {
             vertical-stretch: 1;
             TickerTab { }
+        }
+        if Air.quick-tab == 4: TabFade {
+            vertical-stretch: 1;
+            MacroGrid { }
         }
     }
 }

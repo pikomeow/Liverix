@@ -15,11 +15,11 @@ use crate::shell::{App, KeyBind, Settings};
 thread_local! {
     /// Keys in effect; read on every key press without the context.
     static MAP: RefCell<Keymap> = RefCell::new(Keymap::default());
-    /// Keys of the control panel buttons: (key, macro id, button name).
+    /// Keys of the macro buttons: (key, macro id, button name).
     static MACRO_KEYS: RefCell<Vec<(Chord, String, String)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The control panel's buttons and their keys changed.
+/// The macro buttons and their keys changed.
 pub fn set_macro_keys(c: &mut Ctx, keys: Vec<(Chord, String, String)>) {
     if MACRO_KEYS.with(|m| *m.borrow() == keys) {
         return;
@@ -28,16 +28,15 @@ pub fn set_macro_keys(c: &mut Ctx, keys: Vec<(Chord, String, String)>) {
     apply(c);
 }
 
-/// Who already has `chord`: an application action or another panel
+/// Who already has `chord`: an application action or another macro
 /// button (`except` is the button being edited).
 pub fn taken_by(c: &Ctx, chord: &Chord, except: &str) -> Option<String> {
     let map = Keymap::new(&c.prefs.keys);
     if let Some(id) = map.lookup(chord) {
         return Some(keymap::action(id).map_or(id.to_string(), |a| a.label.to_string()));
     }
-    MACRO_KEYS.with(|m| m.borrow().iter().find(|(k, id, _)| k == chord && id != except).map(|(_, _, name)| format!("кнопка пульта «{name}»")))
+    MACRO_KEYS.with(|m| m.borrow().iter().find(|(k, id, _)| k == chord && id != except).map(|(_, _, name)| format!("кнопка «{name}»")))
 }
-
 
 pub fn connect(ui: &crate::shell::AppWindow) {
     ui.global::<App>().on_key_pressed(|text, ctrl, shift, alt| {
@@ -46,8 +45,10 @@ pub fn connect(ui: &crate::shell::AppWindow) {
             super::with(move |c| run(c, id));
             return true;
         }
-        let Some(id) = MACRO_KEYS.with(|m| m.borrow().iter().find(|(k, _, _)| *k == chord).map(|(_, id, _)| id.clone())) else { return false };
-        super::with(move |c| super::panel::run_macro(c, &id));
+        let Some(id) = MACRO_KEYS.with(|m| m.borrow().iter().find(|(k, _, _)| *k == chord).map(|(_, id, _)| id.clone())) else {
+            return false;
+        };
+        super::with(move |c| super::automation::run_macro(c, &id));
         true
     });
     let g = ui.global::<Settings>();
@@ -173,7 +174,7 @@ pub fn run(c: &mut Ctx, id: &str) {
     let Some(ui) = c.window() else { return };
     let app = ui.global::<App>();
     if let Some(m) = id.strip_prefix("macro:") {
-        super::panel::run_macro(c, m);
+        super::automation::run_macro(c, m);
         return;
     }
     if let Some(section) = id.strip_prefix("nav:") {

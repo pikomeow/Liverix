@@ -130,7 +130,10 @@ fn to_cue(e: &Edit) -> Result<Cue, String> {
             if key.is_empty() {
                 return Err("Переменная: имя=значение".into());
             }
-            q.actions.push(Action::SetVar { key: key.trim_matches(['{', '}']).to_string(), value: (!value.is_empty()).then(|| value.to_string()) });
+            q.actions.push(Action::SetVar {
+                key: key.trim_matches(['{', '}']).to_string(),
+                value: (!value.is_empty()).then(|| value.to_string()),
+            });
         }
         5 => q.actions.push(Action::PlaySound { path: v, volume_db: 0.0 }),
         _ => q.actions.push(Action::Log { text: v }),
@@ -207,7 +210,12 @@ mod tests {
         assert_eq!((e.kind, e.value.as_str(), e.at.as_str()), (0, "mid", "00:12:30"));
         assert_eq!(to_cue(&e).unwrap(), ad);
 
-        let var = Cue { at: Dur::secs(5), ad_break: None, actions: vec![Action::SetVar { key: "live".into(), value: Some("1".into()) }], note: String::new() };
+        let var = Cue {
+            at: Dur::secs(5),
+            ad_break: None,
+            actions: vec![Action::SetVar { key: "live".into(), value: Some("1".into()) }],
+            note: String::new(),
+        };
         let e = from_cue(&var);
         assert_eq!((e.kind, e.value.as_str()), (4, "live=1"));
         assert_eq!(to_cue(&e).unwrap(), var);

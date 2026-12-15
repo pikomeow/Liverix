@@ -89,9 +89,7 @@ fn load_others(c: &mut Ctx) {
             .map(|p| {
                 std::thread::spawn(move || {
                     let api = crate::net::api::Api::new(&p.base, p.token.clone()).patient(4);
-                    let r = api
-                        .get::<Vec<Value>>("/channels")
-                        .map(|l| l.iter().filter_map(ChannelEntry::from_json).collect::<Vec<_>>());
+                    let r = api.get::<Vec<Value>>("/channels").map(|l| l.iter().filter_map(ChannelEntry::from_json).collect::<Vec<_>>());
                     (p, r)
                 })
             })

@@ -429,7 +429,8 @@ fn add_exception(c: &mut Ctx) {
     mutate(c, None, |set| {
         let Some(s) = set.schedules.get_mut(sched) else { return };
         // the day after the last exception, or tomorrow
-        let mut d = s.exceptions.iter().map(|e| e.until.unwrap_or(e.date)).max().map_or(today, |d| d.max(today)) + chrono::Duration::days(1);
+        let mut d =
+            s.exceptions.iter().map(|e| e.until.unwrap_or(e.date)).max().map_or(today, |d| d.max(today)) + chrono::Duration::days(1);
         while s.exceptions.iter().any(|e| e.covers(d)) {
             d += chrono::Duration::days(1);
         }

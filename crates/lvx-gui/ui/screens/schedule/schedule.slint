@@ -1,8 +1,16 @@
-// Broadcast grid screen: header, timeline / multi-day overview, blocks of
-// the day template, block properties sheet.
+// Broadcast grid screen. Tabs: the grid (header, timeline / multi-day
+// overview, blocks of the day template, block properties sheet), actions by
+// the clock and premieres of the channel automation.
 
 import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Label } from "../../components/label.slint";
+import { SegmentedButton } from "../../components/segmented-button.slint";
+import { TabFade } from "../../components/tab-fade.slint";
 import { Page } from "../../shell/page.slint";
+import { Grid } from "../../state/schedule-state.slint";
+import { Auto } from "../../state/automation-state.slint";
+import { AutoTab, AutoList } from "../automation/auto-list.slint";
 import { GridHeader } from "header.slint";
 import { TimelinePanel } from "timeline-panel.slint";
 import { BlockTable } from "block-table.slint";
@@ -15,22 +23,70 @@ export component ScheduleScreen inherits Page {
     VerticalLayout {
         x: 0;
         y: 0;
-        width: root.width - sheet.width;
+        width: root.width - (Grid.tab == 0 ? sheet.width : 0);
         height: root.height;
         padding: Theme.sp4;
         spacing: Theme.sp3;
-        GridHeader { }
-        TimelinePanel {
+        HorizontalLayout {
+            SegmentedButton {
+                width: min(480px, parent.width);
+                segments: [
+                    { text: "Сетка", icon: Icons.view-timeline, has-icon: true },
+                    { text: "Действия", icon: Icons.timer, has-icon: true },
+                    { text: "Премьеры", icon: Icons.event, has-icon: true },
+                ];
+                selected <=> Grid.tab;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+        if Grid.tab == 0: GridHeader { }
+        if Grid.tab == 0: TimelinePanel {
             vertical-stretch: 0;
         }
-        BlockTable {
+        if Grid.tab == 0: BlockTable {
             vertical-stretch: 1;
             min-height: 200px;
+        }
+        if Grid.tab == 1: TabFade {
+            vertical-stretch: 1;
+            AutoTab {
+                kind: "timer";
+                rows: Auto.timers;
+                intro: "Действия по часам: в 03:00 перезапустить кодировщик, в 06:00 сменить логотип, по пятницам в 18:00 отправить анонс в Telegram.";
+                add-text: "Действие";
+                empty-icon: Icons.timer;
+                empty-title: "Действий по расписанию нет";
+            }
+        }
+        if Grid.tab == 2: TabFade {
+            vertical-stretch: 1;
+            AutoTab {
+                kind: "premiere";
+                rows: Auto.premieres;
+                intro: "За N минут до премьеры на экране обратный отсчёт и анонс в Telegram, в назначенное время ролик выходит сам — здесь и на выбранных каналах.";
+                add-text: "Премьера";
+                empty-icon: Icons.event;
+                empty-title: "Премьер пока нет";
+                if Auto.incoming.length > 0: Label {
+                    text: "С других каналов — выйдут здесь одновременно с ними, с графикой этого канала";
+                    type-style: Theme.title-small;
+                    color: Theme.color.on-surface-variant;
+                    wrap: word-wrap;
+                }
+                if Auto.incoming.length > 0: AutoList {
+                    kind: "incoming";
+                    rows: Auto.incoming;
+                    read-only: true;
+                }
+            }
         }
     }
     sheet := BlockSheet {
         x: root.width - self.width;
         y: 0;
         height: root.height;
+        visible: Grid.tab == 0;
     }
 }

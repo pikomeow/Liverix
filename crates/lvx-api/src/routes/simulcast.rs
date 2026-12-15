@@ -146,10 +146,7 @@ pub async fn get(State(s): State<AppState>, c: Caller, Path(id): Path<String>) -
         })
         .collect();
 
-    let channels = all
-        .into_iter()
-        .filter(|o| o.id != id && c.sees(&o.id))
-        .map(|o| Other { id: o.id, name: o.name, elements: o.elements })
-        .collect();
+    let channels =
+        all.into_iter().filter(|o| o.id != id && c.sees(&o.id)).map(|o| Other { id: o.id, name: o.name, elements: o.elements }).collect();
     Ok(Json(Simulcast { channels, incoming, outgoing }))
 }

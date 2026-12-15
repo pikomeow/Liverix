@@ -193,7 +193,15 @@ impl AudioFormat {
 
 impl Default for AudioFormat {
     fn default() -> Self {
-        AudioFormat { sample_rate: Self::sr(), channels: Self::ch(), volume_db: 0.0, normalize: false, preferred_lang: None, duck: None, second_lang: None }
+        AudioFormat {
+            sample_rate: Self::sr(),
+            channels: Self::ch(),
+            volume_db: 0.0,
+            normalize: false,
+            preferred_lang: None,
+            duck: None,
+            second_lang: None,
+        }
     }
 }
 

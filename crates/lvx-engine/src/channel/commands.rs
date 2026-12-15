@@ -56,8 +56,7 @@ pub enum Command {
     SwitchSchedule { schedule: Option<String> },
     /// Configuration / data changed: reload and replan.
     Reload,
-    /// Run a macro of `automation.json` (control panel, hotkey, MIDI,
-    /// Stream Deck).
+    /// Run a macro of `automation.json` (Air › Кнопки, hotkey, the API).
     RunMacro { id: String },
     /// Run a chain of actions (a scenario test, a cue preview).
     RunActions { actions: Vec<lvx_core::automation::Action>, source: String },

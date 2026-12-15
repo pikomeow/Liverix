@@ -135,7 +135,8 @@ pub fn picked(c: &mut Ctx, i: usize) {
 
 fn remove_current(c: &mut Ctx) {
     let Some(f) = current(c).cloned() else { return };
-    let text = format!("Формат «{}» и расстановка элементов в нём будут удалены. Выход в таком формате покажет основную раскладку.", f.label());
+    let text =
+        format!("Формат «{}» и расстановка элементов в нём будут удалены. Выход в таком формате покажет основную раскладку.", f.label());
     c.ask("Удалить формат?", &text, "Удалить", move |c: &mut Ctx| {
         switch(c, None);
         let id = f.id.clone();

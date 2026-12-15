@@ -96,12 +96,7 @@ fn radio_job(data: &ChannelData, root: &Path, m: &MediaItem) -> Option<lvx_media
         return None;
     }
     let background = r.background.as_deref().map(|p| paths::resolve_str(root, p)).filter(|p| Path::new(p).exists());
-    Some(lvx_media::args::radio::RadioJob {
-        cover: r.cover && m.probe.cover,
-        background,
-        visual: r.visual,
-        color: r.color.clone(),
-    })
+    Some(lvx_media::args::radio::RadioJob { cover: r.cover && m.probe.cover, background, visual: r.visual, color: r.color.clone() })
 }
 
 /// Subtitles to burn into `m`, when the channel burns them in.

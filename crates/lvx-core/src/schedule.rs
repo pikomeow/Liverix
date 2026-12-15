@@ -211,9 +211,7 @@ impl DateException {
         // the same month/day span in `date`'s year (a span across New Year
         // is checked from the previous year as well)
         [date.year(), date.year() - 1].into_iter().any(|y| {
-            let shift = |d: NaiveDate, y: i32| {
-                d.with_year(y).or_else(|| NaiveDate::from_ymd_opt(y, d.month(), 28))
-            };
+            let shift = |d: NaiveDate, y: i32| d.with_year(y).or_else(|| NaiveDate::from_ymd_opt(y, d.month(), 28));
             let (Some(a), Some(b)) = (shift(self.date, y), shift(until, y + (until.year() - self.date.year()))) else {
                 return false;
             };

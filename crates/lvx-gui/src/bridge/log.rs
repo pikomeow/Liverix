@@ -146,8 +146,13 @@ pub fn refresh(c: &mut Ctx) {
         g.set_can_set_approvals(c.channel_config.is_some());
         g.set_approvals(c.channel_config.as_ref().and_then(|v| v["approvals"].as_bool()).unwrap_or(false));
         let q = g.get_query().trim().to_lowercase();
-        let rows: Vec<ProposalRow> =
-            c.log.proposals.iter().filter(|p| q.is_empty() || format!("{} {}", p.who, p.action).to_lowercase().contains(&q)).map(proposal_row).collect();
+        let rows: Vec<ProposalRow> = c
+            .log
+            .proposals
+            .iter()
+            .filter(|p| q.is_empty() || format!("{} {}", p.who, p.action).to_lowercase().contains(&q))
+            .map(proposal_row)
+            .collect();
         g.set_proposals(vec_model(rows));
         g.set_total(c.log.proposals.len() as i32);
         return;
@@ -448,8 +453,13 @@ fn export_journal(c: &mut Ctx) {
     }
     let name = format!("journal-{}.txt", Local::now().format("%Y%m%d-%H%M"));
     let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter("Текст", &["txt", "log"]).save_file() else { return };
-    let text: String =
-        c.log.journal.iter().rev().map(|e| format!("{}\t{}\t{}\t{}\n", e.at.format("%Y-%m-%d %H:%M:%S"), e.who, e.action, e.detail)).collect();
+    let text: String = c
+        .log
+        .journal
+        .iter()
+        .rev()
+        .map(|e| format!("{}\t{}\t{}\t{}\n", e.at.format("%Y-%m-%d %H:%M:%S"), e.who, e.action, e.detail))
+        .collect();
     match std::fs::write(&path, text) {
         Ok(()) => c.toast(format!("Сохранено: {}", path.display()), false),
         Err(e) => c.toast(format!("{}: {e}", path.display()), true),
@@ -611,10 +621,8 @@ fn show_night(c: &Ctx, g: &Log<'_>) {
         .map(|t| t.format("%d.%m.%Y %H:%M").to_string())
         .unwrap_or_default();
     let q = g.get_query().trim().to_lowercase();
-    let rows: Vec<NightRow> = night_rows(v)
-        .into_iter()
-        .filter(|r| q.is_empty() || format!("{} {}", r.title, r.message).to_lowercase().contains(&q))
-        .collect();
+    let rows: Vec<NightRow> =
+        night_rows(v).into_iter().filter(|r| q.is_empty() || format!("{} {}", r.title, r.message).to_lowercase().contains(&q)).collect();
     let problems = ["missing", "broken", "short", "config"].iter().map(|k| v[*k].as_array().map(Vec::len).unwrap_or(0)).sum::<usize>();
     g.set_night_ok(problems == 0);
     g.set_night_summary(night_summary(v).into());

@@ -23,9 +23,9 @@ pub mod rebase;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::automation::Automation;
 use crate::config::{AppConfig, ChannelConfig};
 use crate::error::{CoreError, Result};
-use crate::automation::Automation;
 use crate::graphics::GraphicsConfig;
 use crate::media::Library;
 use crate::playlist::Playlist;
@@ -204,10 +204,18 @@ impl ChannelData {
     pub fn save_library(&self) -> Result<()> {
         use crate::media::shared::{self, Access, SharedLibrary};
         let is_shared = |m: &crate::media::MediaItem| shared::shared_folder(&m.folder).is_some();
-        let own = Library::new(self.library.items.iter().filter(|m| !is_shared(m)).cloned().map(|mut m| {
-            m.shared = false;
-            m
-        }).collect());
+        let own = Library::new(
+            self.library
+                .items
+                .iter()
+                .filter(|m| !is_shared(m))
+                .cloned()
+                .map(|mut m| {
+                    m.shared = false;
+                    m
+                })
+                .collect(),
+        );
         let mut own = own;
         own.folders = self.library.folders.iter().filter(|f| shared::shared_folder(f).is_none()).cloned().collect();
         if let Some(link) = &self.shared {

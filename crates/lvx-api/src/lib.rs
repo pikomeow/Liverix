@@ -45,7 +45,15 @@ impl AppState {
     pub fn new(engine: Arc<Engine>) -> Self {
         let api = Arc::new(engine.app.api.clone());
         let uploads = Arc::new(upload::Uploads::new(&engine.project_root));
-        AppState { engine, api, authority: None, uploads, own_server_settings: false, journal: Default::default(), router: Default::default() }
+        AppState {
+            engine,
+            api,
+            authority: None,
+            uploads,
+            own_server_settings: false,
+            journal: Default::default(),
+            router: Default::default(),
+        }
     }
 
     /// Resolve callers with `authority` instead of the configured tokens.

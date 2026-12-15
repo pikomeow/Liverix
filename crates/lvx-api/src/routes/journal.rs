@@ -71,7 +71,7 @@ pub(crate) fn describe(method: &Method, rest: &str) -> Option<&'static str> {
         ("POST", ["skip"]) => "Пропуск ролика",
         ("POST", ["command"]) => "Команда эфира",
         ("POST", ["macros", _, "run"]) => "Макрос",
-        ("PUT", ["automation"]) => "Пульт и автоматизация",
+        ("PUT", ["automation"]) => "Автоматизация",
         ("POST", ["media"]) => "Добавление в медиатеку",
         ("POST", ["media", "import"]) => "Импорт в медиатеку",
         ("POST", ["media", "check"]) => "Проверка медиатеки",
@@ -109,9 +109,12 @@ fn command_detail(body: &[u8]) -> String {
         "restart" => "Ролик сначала".into(),
         "restart_encoder" => "Перезапуск кодировщика".into(),
         "seek" => "Перемотка".into(),
-        "manual" => {
-            if v.get("enabled").and_then(|x| x.as_bool()).unwrap_or(false) { "Ручной режим" } else { "Возврат к расписанию" }.into()
+        "manual" => if v.get("enabled").and_then(|x| x.as_bool()).unwrap_or(false) {
+            "Ручной режим"
+        } else {
+            "Возврат к расписанию"
         }
+        .into(),
         "standby" => "Заставка".into(),
         "play_now" => format!("Сразу в эфир: {}", s("media")),
         "play_item" => "Ролик из эфирного листа сейчас".into(),
@@ -345,7 +348,15 @@ mod tests {
     #[test]
     fn handover_counts_the_shift() {
         let at = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(8, 0, 0).unwrap();
-        let e = |who: &str, kind, action: &str| Entry { id: 0, at, who: who.into(), kind, action: action.into(), detail: String::new(), files: vec![] };
+        let e = |who: &str, kind, action: &str| Entry {
+            id: 0,
+            at,
+            who: who.into(),
+            kind,
+            action: action.into(),
+            detail: String::new(),
+            files: vec![],
+        };
         let list = vec![
             e("Ольга", EntryKind::Action, "Расписание"),
             e("Ольга", EntryKind::Note, HANDOVER),

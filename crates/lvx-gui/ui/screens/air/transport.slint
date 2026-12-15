@@ -10,6 +10,8 @@ import { Button, ButtonVariant } from "../../components/button.slint";
 import { IconButton, IconButtonVariant } from "../../components/icon-button.slint";
 import { Select } from "../../components/select.slint";
 import { Menu } from "../../components/menu.slint";
+import { Auto } from "../../state/automation-state.slint";
+import { StatusChip, StatusTone } from "../../components/indicators.slint";
 import { App } from "../../state/app-state.slint";
 import { Air } from "../../state/air-state.slint";
 
@@ -149,6 +151,13 @@ export component TransportBar inherits Rectangle {
             }
         }
 
+        if Auto.paused: VerticalLayout {
+            alignment: center;
+            StatusChip {
+                text: "Автоматизация на паузе";
+                tone: StatusTone.warning;
+            }
+        }
         VerticalLayout {
             alignment: center;
             more := IconButton {
@@ -164,6 +173,7 @@ export component TransportBar inherits Rectangle {
                         { id: "ads", text: "Рекламный блок…", icon: Icons.campaign, has-icon: true, enabled: true, divider: true },
                         { id: "graphics", text: "Графика…", icon: Icons.branding-watermark, has-icon: true, enabled: true },
                         { id: "ticker", text: "Бегущая строка…", icon: Icons.subtitles, has-icon: true, enabled: true },
+                        { id: "automation", text: Auto.paused ? "Возобновить автоматизацию" : "Приостановить автоматизацию", icon: Auto.paused ? Icons.play-arrow : Icons.pause, has-icon: true, enabled: Auto.can-edit, divider: true },
                         { id: "fullscreen", text: "Монитор во весь экран", icon: Icons.fullscreen, has-icon: true, enabled: true, shortcut: "F11", divider: true },
                     ];
                     activated(id) => {
@@ -178,6 +188,8 @@ export component TransportBar inherits Rectangle {
                         } else if id == "ticker" {
                             Air.quick-tab = 3;
                             Air.action-dialog = 3;
+                        } else if id == "automation" {
+                            Auto.paused-changed(!Auto.paused);
                         } else if id == "fullscreen" {
                             App.toggle-fullscreen();
                         }

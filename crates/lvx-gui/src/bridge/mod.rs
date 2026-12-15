@@ -13,9 +13,11 @@
 
 pub mod air;
 pub mod archive;
+pub mod automation;
 pub mod avatars;
 mod bulk;
 pub mod channels;
+pub mod cues;
 pub mod download;
 pub mod editor;
 pub mod encoder;
@@ -28,10 +30,8 @@ pub mod jobs;
 pub mod library;
 pub mod listen;
 pub mod log;
-pub mod cues;
 pub mod media_display;
 pub mod notifications;
-pub mod panel;
 pub mod picker;
 pub mod playlists;
 pub mod record;
@@ -41,6 +41,7 @@ pub mod schedule;
 pub mod server_files;
 pub mod settings;
 mod settings_search;
+pub mod shared;
 pub mod shell;
 pub mod sources;
 pub mod sponsor;
@@ -51,7 +52,6 @@ pub mod system;
 mod telegram;
 pub mod thumbs;
 pub mod update;
-pub mod shared;
 pub mod watch;
 
 use std::cell::RefCell;
@@ -224,7 +224,7 @@ pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
     jobs::connect(ui);
     server_files::connect(ui);
     air::connect(ui);
-    panel::connect(ui);
+    automation::connect(ui);
     playlists::connect(ui);
     library::connect(ui);
     watch::connect(ui);
@@ -646,23 +646,47 @@ impl Ctx {
         let c = ch.clone();
         self.worker.spawn(move |api| {
             let s: lvx_core::schedule::ScheduleSet = api.get(&format!("/channels/{c}/schedules"))?;
-            Ok(if quiet { Msg::Apply(Box::new(move |c: &mut Ctx| if c.model.schedules != s { c.apply(Msg::Schedules(s)) })) } else { Msg::Schedules(s) })
+            Ok(if quiet {
+                Msg::Apply(Box::new(move |c: &mut Ctx| {
+                    if c.model.schedules != s {
+                        c.apply(Msg::Schedules(s))
+                    }
+                }))
+            } else {
+                Msg::Schedules(s)
+            })
         });
         let c = ch.clone();
         self.worker.spawn(move |api| {
             let r: lvx_core::rules::RuleSet = api.get(&format!("/channels/{c}/rules"))?;
-            Ok(if quiet { Msg::Apply(Box::new(move |c: &mut Ctx| if c.model.rules != r { c.apply(Msg::Rules(r)) })) } else { Msg::Rules(r) })
+            Ok(if quiet {
+                Msg::Apply(Box::new(move |c: &mut Ctx| {
+                    if c.model.rules != r {
+                        c.apply(Msg::Rules(r))
+                    }
+                }))
+            } else {
+                Msg::Rules(r)
+            })
         });
         let c = ch.clone();
         self.worker.spawn(move |api| {
             let g: lvx_core::graphics::GraphicsConfig = api.get(&format!("/channels/{c}/graphics"))?;
-            Ok(if quiet { Msg::Apply(Box::new(move |c: &mut Ctx| if c.model.graphics != g { c.apply(Msg::Graphics(g)) })) } else { Msg::Graphics(g) })
+            Ok(if quiet {
+                Msg::Apply(Box::new(move |c: &mut Ctx| {
+                    if c.model.graphics != g {
+                        c.apply(Msg::Graphics(g))
+                    }
+                }))
+            } else {
+                Msg::Graphics(g)
+            })
         });
         let c = ch.clone();
         self.worker.spawn(move |api| {
-            // an older server has no automation: the panel stays empty
+            // an older server has no automation: nothing to show
             let a: Option<lvx_core::automation::Automation> = api.get(&format!("/channels/{c}/automation")).ok();
-            Ok(Msg::Apply(Box::new(move |c: &mut Ctx| panel::loaded(c, a.unwrap_or_default()))))
+            Ok(Msg::Apply(Box::new(move |c: &mut Ctx| automation::loaded(c, a.unwrap_or_default()))))
         });
         // needs the admin role; without it the GUI falls back to defaults
         let c = ch;

@@ -14,8 +14,8 @@ use crate::prefs::ThemeMode as PrefTheme;
 use crate::shell::{App, AppWindow, StatusInfo, Theme, ThemeMode};
 
 /// Section ids in navigation order (Ctrl+1…0 follow it as well).
-pub const SECTIONS: [&str; 14] =
-    ["home", "air", "panel", "playlists", "library", "scenes", "schedule", "jingles", "ads", "graphics", "sources", "stats", "log", "settings"];
+pub const SECTIONS: [&str; 13] =
+    ["home", "air", "playlists", "library", "scenes", "schedule", "jingles", "ads", "graphics", "sources", "stats", "log", "settings"];
 
 thread_local! {
     static CLOCK: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
@@ -212,6 +212,11 @@ pub fn navigate(c: &mut Ctx, id: &str) {
     let Some(ui) = c.window() else { return };
     // the component gallery is for development only
     let dev = cfg!(any(feature = "dev-ui", feature = "snapshot")) && id == "gallery";
+    // sections that were merged into others
+    let id = match id {
+        "panel" => "air",
+        id => id,
+    };
     let id = if SECTIONS.contains(&id) || dev { id } else { "home" };
     ui.global::<App>().set_section(id.into());
     c.prefs.section = id.to_string();
@@ -242,8 +247,8 @@ pub fn navigate(c: &mut Ctx, id: &str) {
     if id == "sources" {
         super::sources::refresh(c);
     }
-    if id == "panel" {
-        super::panel::refresh(c);
+    if matches!(id, "air" | "schedule" | "sources") {
+        super::automation::refresh(c);
     }
     if id == "scenes" {
         super::scenes::refresh(c);

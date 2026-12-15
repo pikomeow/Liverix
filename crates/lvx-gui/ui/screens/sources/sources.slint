@@ -15,6 +15,10 @@ import { Switch } from "../../components/switch.slint";
 import { ListRow } from "../../components/list-row.slint";
 import { StatusChip, StatusTone } from "../../components/indicators.slint";
 import { Page, PageHeader } from "../../shell/page.slint";
+import { SegmentedButton } from "../../components/segmented-button.slint";
+import { TabFade } from "../../components/tab-fade.slint";
+import { AutoTab } from "../automation/auto-list.slint";
+import { Auto } from "../../state/automation-state.slint";
 import { App } from "../../state/app-state.slint";
 import { Src, SceneRow, OutRow, StreamRow, Fact } from "../../state/sources-state.slint";
 
@@ -252,198 +256,153 @@ component StreamView inherits ListRow {
 }
 
 export component SourcesScreen inherits Page {
-    sv := ScrollView {
-        VerticalLayout {
-            width: sv.visible-width;
-            padding: Theme.sp4;
-            spacing: Theme.sp3;
-            alignment: start;
+    VerticalLayout {
+        padding: Theme.sp4;
+        padding-bottom: 0;
+        spacing: Theme.sp3;
 
-            PageHeader {
-                title: "Источники и сцены";
-                subtitle: "Обзор: сцены — это расписания эфира, источник — один выход кодировщика с точками вещания";
-            }
-
-            HorizontalLayout {
-                spacing: Theme.sp3;
-                alignment: stretch;
-
-                Card {
-                    horizontal-stretch: 3;
-                    preferred-width: 0;
-                    min-width: 360px;
-                    card-style: CardStyle.low;
-                    CardHeader {
-                        title: "Сцены";
-                        subtitle: "Переключение меняет программу эфира, как «Расписание» на экране «Эфир»";
-                    }
-                    VerticalLayout {
-                        for s in Src.scenes: SceneView {
-                            item: s;
-                        }
-                    }
-                    if Src.manual: HorizontalLayout {
-                        spacing: Theme.sp2;
-                        Icon {
-                            size: 18px;
-                            source: Icons.warning;
-                            tint: Theme.status.warning;
-                        }
-                        Label {
-                            horizontal-stretch: 1;
-                            text: "Включён ручной режим: расписание на паузе, сцена вступит в силу после его выключения.";
-                            type-style: Theme.body-small;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-
-                Card {
-                    horizontal-stretch: 2;
-                    preferred-width: 0;
-                    min-width: 320px;
-                    card-style: CardStyle.low;
-                    CardHeader {
-                        title: "Выход кодировщика";
-                        StatusChip {
-                            text: Src.state-text;
-                            tone: Src.running ? StatusTone.live : StatusTone.idle;
-                            strong: Src.running;
-                        }
-                        if Src.has-config: Button {
-                            text: "Настроить";
-                            icon: Icons.tune;
-                            has-icon: true;
-                            variant: ButtonVariant.tonal;
-                            tooltip: "Кодек, битрейт, ключевые кадры, звук, формат кадра";
-                            clicked => {
-                                Src.encoder-edit();
-                            }
-                        }
-                    }
-                    Facts {
-                        facts: Src.encoder;
-                    }
-                    if Src.last-error != "": HorizontalLayout {
-                        spacing: Theme.sp2;
-                        Icon {
-                            size: 18px;
-                            source: Icons.error;
-                            tint: Theme.color.error;
-                        }
-                        Label {
-                            horizontal-stretch: 1;
-                            text: Src.last-error;
-                            type-style: Theme.body-small;
-                            color: Theme.color.error;
-                            wrap: word-wrap;
-                        }
-                    }
-                    if Src.has-config: Facts {
-                        facts: Src.format;
-                    }
+        PageHeader {
+            title: "Выход и запись";
+            subtitle: root.width < 1200px ? "" : "куда и как уходит эфир";
+            if Src.state-text != "": VerticalLayout {
+                alignment: center;
+                StatusChip {
+                    text: Src.state-text;
+                    tone: Src.running ? StatusTone.live : StatusTone.idle;
+                    strong: Src.running;
                 }
             }
-
-            HorizontalLayout {
-                spacing: Theme.sp3;
-
-                Card {
-                    horizontal-stretch: 3;
-                    preferred-width: 0;
-                    min-width: 360px;
-                    card-style: CardStyle.low;
-                    CardHeader {
-                        title: "Точки вещания";
-                        subtitle: "Ключи трансляции скрыты";
-                        if Src.has-config: Button {
-                            text: "Добавить";
-                            icon: Icons.add;
-                            has-icon: true;
-                            variant: ButtonVariant.tonal;
-                            clicked => {
-                                Src.output-edit(-1);
-                            }
-                        }
-                    }
-                    if Src.has-config && Src.outputs.length == 0: Label {
-                        text: "Точек вещания нет — эфир никуда не отправляется. Добавьте RTMP-сервер (YouTube, Twitch, VK…) или другой адрес.";
-                        type-style: Theme.body-medium;
-                        color: Theme.color.on-surface-variant;
-                        wrap: word-wrap;
-                    }
-                    if !Src.has-config && Src.active-targets.length > 0: VerticalLayout {
-                        for t in Src.active-targets: OutputView {
-                            item: { index: -1, name: t, url: "", format: "", enabled: true };
-                            live: true;
-                        }
-                    }
-                    if Src.has-config: VerticalLayout {
-                        for o in Src.outputs: OutputView {
-                            item: o;
-                            live: Src.running && o.enabled;
-                        }
-                    }
-                    if !Src.has-config: AdminNote { }
-                }
-
-                Card {
-                    horizontal-stretch: 2;
-                    preferred-width: 0;
-                    min-width: 320px;
-                    card-style: CardStyle.low;
-                    CardHeader {
-                        title: "Запись эфира и резерв";
-                        if Src.has-config: Button {
-                            text: "Запись";
-                            icon: Icons.radio-button-checked;
-                            has-icon: true;
-                            variant: ButtonVariant.tonal;
-                            tooltip: "Формат, папка, длина и размер файлов, хранение";
-                            clicked => {
-                                Src.record-edit();
-                            }
-                        }
-                    }
-                    if Src.has-config: Facts {
-                        facts: Src.recording;
-                    }
-                    if !Src.has-config: AdminNote { }
-                }
+        }
+        HorizontalLayout {
+            SegmentedButton {
+                width: min(640px, parent.width);
+                segments: [
+                    { text: "Кодировщик", icon: Icons.tune, has-icon: true },
+                    { text: "Точки вещания" },
+                    { text: "Запись и резерв" },
+                    { text: "Сценарии" },
+                ];
+                selected <=> Src.tab;
             }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
 
-            Card {
-                card-style: CardStyle.low;
-                CardHeader {
-                    title: "Потоки в медиатеке";
-                    subtitle: "Сетевые источники (http, rtmp, srt, udp…) выходят в эфир как обычные элементы плейлиста";
-                    Button {
-                        text: "Медиатека";
-                        variant: ButtonVariant.text;
-                        icon: Icons.video-library;
-                        has-icon: true;
-                        clicked => {
-                            Src.open-library();
-                        }
-                    }
-                    Button {
-                        text: "Добавить поток";
-                        icon: Icons.add;
-                        has-icon: true;
-                        variant: ButtonVariant.tonal;
-                        clicked => {
-                            Src.stream-edit(-1);
-                        }
-                    }
-                }
-                if Src.streams.length == 0: Label {
-                    text: "Потоков нет. Нажмите «Добавить поток» и укажите адрес (rtmp, srt, http, udp…).";
-                    type-style: Theme.body-medium;
-                    color: Theme.color.on-surface-variant;
-                }
+        if Src.tab == 3: TabFade {
+            vertical-stretch: 1;
+            AutoTab {
+                kind: "scenario";
+                rows: Auto.scenarios;
+                intro: "Правила «если — то»: «если начался прямой эфир — показать плашку LIVE», «если перегрузка звука — записать в журнал и включить резервный ролик».";
+                add-text: "Сценарий";
+                empty-icon: Icons.rule;
+                empty-title: "Сценариев пока нет";
+            }
+        }
+        if Src.tab < 3: TabFade {
+            vertical-stretch: 1;
+            sv := ScrollView {
                 VerticalLayout {
-                    for st in Src.streams: StreamView {
-                        item: st;
+                    width: sv.visible-width;
+                    padding-bottom: Theme.sp4;
+                    spacing: Theme.sp3;
+                    alignment: start;
+
+                    if Src.tab == 0: Card {
+                        card-style: CardStyle.low;
+                        CardHeader {
+                            title: "Выход кодировщика";
+                            if Src.has-config: Button {
+                                text: "Настроить";
+                                icon: Icons.tune;
+                                has-icon: true;
+                                variant: ButtonVariant.tonal;
+                                tooltip: "Кодек, битрейт, ключевые кадры, звук, формат кадра";
+                                clicked => {
+                                    Src.encoder-edit();
+                                }
+                            }
+                        }
+                        Facts {
+                            facts: Src.encoder;
+                        }
+                        if Src.last-error != "": HorizontalLayout {
+                            spacing: Theme.sp2;
+                            Icon {
+                                size: 18px;
+                                source: Icons.error;
+                                tint: Theme.color.error;
+                            }
+                            Label {
+                                horizontal-stretch: 1;
+                                text: Src.last-error;
+                                type-style: Theme.body-small;
+                                color: Theme.color.error;
+                                wrap: word-wrap;
+                            }
+                        }
+                        if Src.has-config: Facts {
+                            facts: Src.format;
+                        }
+                        if !Src.has-config: AdminNote { }
+                    }
+
+                    if Src.tab == 1: Card {
+                        card-style: CardStyle.low;
+                        CardHeader {
+                            title: "Точки вещания";
+                            subtitle: "Ключи трансляции скрыты";
+                            if Src.has-config: Button {
+                                text: "Добавить";
+                                icon: Icons.add;
+                                has-icon: true;
+                                variant: ButtonVariant.tonal;
+                                clicked => {
+                                    Src.output-edit(-1);
+                                }
+                            }
+                        }
+                        if Src.has-config && Src.outputs.length == 0: Label {
+                            text: "Точек вещания нет — эфир никуда не отправляется. Добавьте RTMP-сервер (YouTube, Twitch, VK…) или другой адрес.";
+                            type-style: Theme.body-medium;
+                            color: Theme.color.on-surface-variant;
+                            wrap: word-wrap;
+                        }
+                        if !Src.has-config && Src.active-targets.length > 0: VerticalLayout {
+                            for t in Src.active-targets: OutputView {
+                                item: { index: -1, name: t, url: "", format: "", enabled: true };
+                                live: true;
+                            }
+                        }
+                        if Src.has-config: VerticalLayout {
+                            for o in Src.outputs: OutputView {
+                                item: o;
+                                live: Src.running && o.enabled;
+                            }
+                        }
+                        if !Src.has-config: AdminNote { }
+                    }
+
+                    if Src.tab == 2: Card {
+                        card-style: CardStyle.low;
+                        CardHeader {
+                            title: "Запись эфира и резерв";
+                            if Src.has-config: Button {
+                                text: "Настроить";
+                                icon: Icons.radio-button-checked;
+                                has-icon: true;
+                                variant: ButtonVariant.tonal;
+                                tooltip: "Формат, папка, длина и размер файлов, хранение";
+                                clicked => {
+                                    Src.record-edit();
+                                }
+                            }
+                        }
+                        if Src.has-config: Facts {
+                            facts: Src.recording;
+                        }
+                        if !Src.has-config: AdminNote { }
                     }
                 }
             }

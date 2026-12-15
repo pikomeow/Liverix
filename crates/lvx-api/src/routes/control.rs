@@ -45,8 +45,8 @@ pub async fn skip(State(s): State<AppState>, c: Caller, Path(id): Path<String>) 
     run(&s, &c, &id, Command::Skip).await
 }
 
-/// `POST /channels/{id}/macros/{macro}/run`: one button of the control
-/// panel (also for a Stream Deck "web request" key).
+/// `POST /channels/{id}/macros/{macro}/run`: one macro button: the
+/// buttons of Air › Кнопки and any external button that can send a request.
 pub async fn run_macro(State(s): State<AppState>, c: Caller, Path((id, m)): Path<(String, String)>) -> ApiResult<Reply> {
     run(&s, &c, &id, Command::RunMacro { id: m }).await
 }

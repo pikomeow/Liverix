@@ -117,6 +117,18 @@ pub fn snapshot(out: &Path, section: &str, width: u32, height: u32, scale: f32, 
             demo_overlay(&ui, name);
         }
     }
+    if live.is_none() && matches!(name, "air" | "schedule" | "sources") {
+        demo_automation(&ui);
+    }
+    // the tab of a screen that shows a part of the automation
+    if let Some(tab) = std::env::var("LVX_SNAPSHOT_TAB").ok().and_then(|t| t.parse().ok()) {
+        match name {
+            "air" => ui.global::<crate::shell::Air>().set_quick_tab(tab),
+            "schedule" => ui.global::<crate::shell::Grid>().set_tab(tab),
+            "sources" => ui.global::<crate::shell::Src>().set_tab(tab),
+            _ => {}
+        }
+    }
     // `LVX_SNAPSHOT_CLICKS="x,y;x,y,2"`: logical-pixel clicks before rendering
     // (menus and popups only exist after a click); `,2` double-clicks
     for p in std::env::var("LVX_SNAPSHOT_CLICKS").unwrap_or_default().split(';') {
@@ -285,6 +297,48 @@ fn demo_state(ui: &AppWindow) {
 }
 
 /// Dialog "sections" (`channels`, `channel-form`) over the home screen.
+/// Buttons, scenarios, timed actions and premieres without a channel.
+fn demo_automation(ui: &AppWindow) {
+    use crate::shell::{Auto, AutoRow, MacroTile};
+    let g = ui.global::<Auto>();
+    g.set_can_edit(true);
+    let tile = |i: i32, name: &str, color: u32, keys: &str, summary: &str| MacroTile {
+        index: i,
+        id: name.into(),
+        name: name.into(),
+        color: slint::Color::from_argb_encoded(0xff00_0000 | color),
+        keys: keys.into(),
+        summary: summary.into(),
+        fired: i == 1,
+    };
+    g.set_macros(model(vec![
+        tile(0, "Реклама сейчас", 0xd32f2f, "F6", "рекламный блок «main» сейчас"),
+        tile(1, "LIVE", 0x1976d2, "Ctrl+L", "показать плашку LIVE"),
+        tile(2, "Убрать графику", 0x388e3c, "", "скрыть все элементы"),
+        tile(3, "Срочно: новости", 0xf57c00, "F8", "заставка, затем «Новости»"),
+        tile(4, "Пауза расписания", 0x7b1fa2, "", "ручной режим"),
+    ]));
+    let row = |i: i32, name: &str, detail: &str, next: &str, problem: &str| AutoRow {
+        index: i,
+        name: name.into(),
+        detail: detail.into(),
+        next: next.into(),
+        enabled: i != 2,
+        problem: problem.into(),
+    };
+    g.set_scenarios(model(vec![
+        row(0, "Плашка LIVE", "если начался прямой эфир → показать «LIVE»; по окончании убрать", "", ""),
+        row(1, "Перегрузка звука", "если перегрузка звука → резервный ролик «Заставка»", "", ""),
+        row(2, "Ночной перезапуск", "если 03:00 → перезапустить кодировщик", "", "ролик «Заставка» не найден"),
+    ]));
+    g.set_timers(model(vec![
+        row(0, "Перезапуск кодировщика", "каждый день в 03:00", "через 17 ч", ""),
+        row(1, "Анонс в Telegram", "пт в 18:00 · отправить сообщение", "пт 18:00", ""),
+    ]));
+    g.set_premieres(model(vec![row(0, "Концерт", "31.12 20:00 · «concert» · отсчёт за 10 мин", "через 16 дн", "")]));
+    g.set_incoming(model(vec![row(0, "Детский: Мультфильм", "1.01 10:00 · с канала «Детский»", "через 17 дн", "")]));
+}
+
 fn demo_overlay(ui: &AppWindow, name: &str) {
     use crate::shell::{Chan, ChannelRow};
     let c = ui.global::<Chan>();
@@ -303,8 +357,22 @@ fn demo_overlay(ui: &AppWindow, name: &str) {
         "channels" => c.set_open(true),
         "graphics-fonts" | "graphics-fonts-installed" => {
             let g = ui.global::<crate::shell::Gfx>();
-            let row = |f: &str, d: bool| crate::shell::GFontRow { family: f.into(), info: "Без засечек · кириллица · жирный, курсив".into(), downloaded: d, ready: false };
-            g.set_gf_list(model(vec![row("Roboto", false), row("Open Sans", true), row("Montserrat", false), row("PT Sans", false), row("Inter", false), row("Lato", false), row("Noto Sans", false), row("Rubik", false)]));
+            let row = |f: &str, d: bool| crate::shell::GFontRow {
+                family: f.into(),
+                info: "Без засечек · кириллица · жирный, курсив".into(),
+                downloaded: d,
+                ready: false,
+            };
+            g.set_gf_list(model(vec![
+                row("Roboto", false),
+                row("Open Sans", true),
+                row("Montserrat", false),
+                row("PT Sans", false),
+                row("Inter", false),
+                row("Lato", false),
+                row("Noto Sans", false),
+                row("Rubik", false),
+            ]));
             g.set_font_tab(if name.ends_with("installed") { 0 } else { 1 });
             g.set_font_open(true);
             return;
@@ -721,17 +789,14 @@ fn prepare_live(section: &str) {
             crate::bridge::system::opened(c);
         });
     }
-    if section == "panel" {
+    if matches!(section, "air" | "schedule" | "sources") {
         crate::bridge::with(|c| {
             // a live channel with its own automation shows it as it is
             if c.model.automation == lvx_core::automation::Automation::default() {
-                crate::bridge::panel::demo(c);
+                crate::bridge::automation::demo(c);
             }
             if let Some(ui) = c.window() {
-                let g = ui.global::<crate::shell::Panel>();
-                if let Ok(tab) = std::env::var("LVX_SNAPSHOT_TAB") {
-                    g.set_tab(tab.parse().unwrap_or(0));
-                }
+                let g = ui.global::<crate::shell::Auto>();
                 if let Ok(edit) = std::env::var("LVX_SNAPSHOT_EDIT")
                     && let Some((kind, i)) = edit.split_once(':')
                 {

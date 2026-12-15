@@ -49,7 +49,10 @@ pub fn quality(p: &lvx_core::media::ProbeInfo, w: u32, h: u32) -> Vec<(&'static 
         out.push(("sync", format!("звук {s} картинки на {:.1} с", d.abs() as f64 / 1000.0)));
     }
     let Some(v) = p.video.as_ref().filter(|_| !p.cover) else { return out };
-    if w > 0 && h > 0 && let Some(a) = v.aspect() {
+    if w > 0
+        && h > 0
+        && let Some(a) = v.aspect()
+    {
         let frame = w as f64 / h as f64;
         if (a / frame - 1.0).abs() > 0.03 {
             out.push(("picture", format!("соотношение сторон {} при кадре канала {}", ratio(a), ratio(frame))));
@@ -311,11 +314,7 @@ pub async fn run(h: &ChannelHandle) -> Report {
                     && p.duration_ms > 0
                     && p.duration_ms + 1000 < need
                 {
-                    r.short.push(problem(format!(
-                        "файл {} с, а в плане {} с",
-                        p.duration_ms / 1000,
-                        need / 1000
-                    )));
+                    r.short.push(problem(format!("файл {} с, а в плане {} с", p.duration_ms / 1000, need / 1000)));
                 }
                 look(&p.info, &mut r);
                 probed.push((m.id.clone(), Ok(p)));
@@ -424,7 +423,10 @@ mod tests {
         let q = quality(&late, 1920, 1080);
         assert_eq!(q.iter().filter(|(k, _)| *k == "sync").count(), 2, "{q:?}");
         assert!(q[0].1.contains("отстаёт") && q[1].1.contains("короче картинки на 5.0 с"), "{q:?}");
-        let r = Report { sync: vec![Problem { media: "a".into(), title: "A".into(), message: String::new(), airs: None }], ..Default::default() };
+        let r = Report {
+            sync: vec![Problem { media: "a".into(), title: "A".into(), message: String::new(), airs: None }],
+            ..Default::default()
+        };
         assert!(r.summary().contains("звук не в такт: 1"), "{}", r.summary());
         assert_eq!(r.problems(), 0);
     }

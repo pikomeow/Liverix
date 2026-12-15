@@ -1,5 +1,5 @@
 //! Automation of a channel (`automation.json`): operator macros for the
-//! control panel, "if — then" scenarios, the action schedule and premieres.
+//! Air › Кнопки, "if — then" scenarios, the action schedule and premieres.
 //!
 //! Everything is built from one list of [`Action`]s, which the engine runs in
 //! order (`wait` pauses the chain without blocking the channel).
@@ -24,9 +24,13 @@ fn is_false(v: &bool) -> bool {
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Action {
     /// Interrupt and play a media item (a screensaver, a live input).
-    PlayNow { media: String },
+    PlayNow {
+        media: String,
+    },
     /// Play a media item after the current one.
-    Queue { media: String },
+    Queue {
+        media: String,
+    },
     /// Ad break; `now` interrupts the current item.
     AdBreak {
         ad_break: String,
@@ -39,10 +43,16 @@ pub enum Action {
     /// Pause the schedule (the current item plays on, then the queue).
     PauseSchedule,
     ResumeSchedule,
-    ShowGraphic { element: String },
-    HideGraphic { element: String },
+    ShowGraphic {
+        element: String,
+    },
+    HideGraphic {
+        element: String,
+    },
     /// Rules decide about the element again.
-    AutoGraphic { element: String },
+    AutoGraphic {
+        element: String,
+    },
     /// Template variable (`{ticker}`, `{live}`); `None` removes it.
     SetVar {
         key: String,
@@ -51,7 +61,10 @@ pub enum Action {
     },
     /// Replace the picture of an image element (a logo change), saved in
     /// the channel's graphics.
-    SetImage { element: String, path: String },
+    SetImage {
+        element: String,
+        path: String,
+    },
     /// Operator-selected schedule; `None` = by activation time.
     SwitchSchedule {
         #[serde(default)]
@@ -61,15 +74,21 @@ pub enum Action {
     StartAir,
     StopAir,
     /// Message to the channel's Telegram chats (`{variables}` allowed).
-    Telegram { text: String },
+    Telegram {
+        text: String,
+    },
     /// Pause the chain.
-    Wait { secs: f64 },
+    Wait {
+        secs: f64,
+    },
     RunMacro {
         #[serde(rename = "macro")]
         id: String,
     },
     /// A line in the event log.
-    Log { text: String },
+    Log {
+        text: String,
+    },
     /// A sound over the programme (a jingle, a voice-over): mixed in, the
     /// programme ducked under it when the channel ducks (`audio.duck`).
     PlaySound {
@@ -137,45 +156,7 @@ impl Cue {
     }
 }
 
-/// A MIDI control bound to a macro: a note (pad) or a controller (knob,
-/// button sending CC). `channel` 1–16, `None` = any.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub struct MidiBinding {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<u8>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cc: Option<u8>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel: Option<u8>,
-}
-
-impl MidiBinding {
-    /// Whether a raw MIDI message presses this control (note on with a
-    /// velocity, or a controller rising above the middle).
-    pub fn matches(&self, msg: &[u8]) -> bool {
-        let [status, data1, data2, ..] = *msg else { return false };
-        let ch = (status & 0x0f) + 1;
-        if self.channel.is_some_and(|c| c != ch) {
-            return false;
-        }
-        match status & 0xf0 {
-            0x90 => data2 > 0 && self.note == Some(data1),
-            0xb0 => data2 >= 64 && self.cc == Some(data1),
-            _ => false,
-        }
-    }
-
-    pub fn label(&self) -> String {
-        let ch = self.channel.map(|c| format!(" · кан. {c}")).unwrap_or_default();
-        match (self.note, self.cc) {
-            (Some(n), _) => format!("нота {n}{ch}"),
-            (None, Some(c)) => format!("CC {c}{ch}"),
-            _ => String::new(),
-        }
-    }
-}
-
-/// A button of the control panel: one key runs the whole chain.
+/// A macro button (Air › Кнопки): one key runs the whole chain.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Macro {
     pub id: String,
@@ -187,8 +168,6 @@ pub struct Macro {
     /// Keyboard shortcut (`Ctrl+Alt+1`), global while Liverix runs.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub hotkey: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub midi: Option<MidiBinding>,
     #[serde(default)]
     pub actions: Vec<Action>,
 }
@@ -468,26 +447,6 @@ pub fn countdown_text(ms: i64) -> String {
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m:02}:{s:02}") }
 }
 
-/// Protection of the sound: silence and overload.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct AudioGuard {
-    /// Silence longer than `silence_secs` switches to `fallback` (or the
-    /// standby slate when empty).
-    pub switch_on_silence: bool,
-    pub silence_secs: u32,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub fallback: String,
-    /// Log peaks above 0 dBFS (clipping).
-    pub log_clipping: bool,
-}
-
-impl Default for AudioGuard {
-    fn default() -> Self {
-        AudioGuard { switch_on_silence: false, silence_secs: 10, fallback: String::new(), log_clipping: true }
-    }
-}
-
 /// `automation.json` of a channel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -496,7 +455,6 @@ pub struct Automation {
     pub scenarios: Vec<Scenario>,
     pub timers: Vec<TimedAction>,
     pub premieres: Vec<Premiere>,
-    pub audio_guard: AudioGuard,
     /// Pause the whole automation (scenarios, schedule) without deleting it.
     #[serde(skip_serializing_if = "is_false")]
     pub paused: bool,
@@ -542,7 +500,10 @@ impl Automation {
     /// Premieres of `others` simulcast to `channel`.
     pub fn incoming<'a>(channel: &'a str, others: &'a [(String, Automation)]) -> impl Iterator<Item = Showing<'a>> + 'a {
         others.iter().filter(move |(id, _)| id != channel).flat_map(move |(id, a)| {
-            a.premieres.iter().filter(move |p| p.channels.iter().any(|c| c == channel)).map(move |p| Showing { origin: Some(id.as_str()), premiere: p })
+            a.premieres
+                .iter()
+                .filter(move |p| p.channels.iter().any(|c| c == channel))
+                .map(move |p| Showing { origin: Some(id.as_str()), premiere: p })
         })
     }
 
@@ -630,17 +591,6 @@ mod tests {
         assert!(t.due(at(fri, 18, 0, 0), at(fri, 18, 0, 1)).is_none());
         let thu = fri.pred_opt().unwrap();
         assert!(t.due(at(thu, 17, 59, 59), at(thu, 18, 0, 0)).is_none());
-    }
-
-    #[test]
-    fn midi_matching() {
-        let b = MidiBinding { note: Some(36), cc: None, channel: Some(10) };
-        assert!(b.matches(&[0x99, 36, 100]));
-        assert!(!b.matches(&[0x99, 36, 0]));
-        assert!(!b.matches(&[0x90, 36, 100]));
-        let cc = MidiBinding { note: None, cc: Some(20), channel: None };
-        assert!(cc.matches(&[0xb3, 20, 127]));
-        assert!(!cc.matches(&[0xb3, 20, 10]));
     }
 
     #[test]

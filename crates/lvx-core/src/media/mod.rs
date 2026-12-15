@@ -182,23 +182,23 @@ pub fn lang_tag(langs: &str) -> Option<String> {
 }
 
 const LANG_PAIRS: &[(&str, &[&str])] = &[
-        ("ru", &["rus"]),
-        ("en", &["eng"]),
-        ("uk", &["ukr"]),
-        ("be", &["bel"]),
-        ("kk", &["kaz"]),
-        ("de", &["deu", "ger"]),
-        ("fr", &["fra", "fre"]),
-        ("es", &["spa"]),
-        ("it", &["ita"]),
-        ("pt", &["por"]),
-        ("ja", &["jpn"]),
-        ("zh", &["zho", "chi"]),
-        ("ko", &["kor"]),
-        ("tr", &["tur"]),
-        ("pl", &["pol"]),
-        ("ar", &["ara"]),
-    ];
+    ("ru", &["rus"]),
+    ("en", &["eng"]),
+    ("uk", &["ukr"]),
+    ("be", &["bel"]),
+    ("kk", &["kaz"]),
+    ("de", &["deu", "ger"]),
+    ("fr", &["fra", "fre"]),
+    ("es", &["spa"]),
+    ("it", &["ita"]),
+    ("pt", &["por"]),
+    ("ja", &["jpn"]),
+    ("zh", &["zho", "chi"]),
+    ("ko", &["kor"]),
+    ("tr", &["tur"]),
+    ("pl", &["pol"]),
+    ("ar", &["ara"]),
+];
 
 /// Link from a promo to the programme it advertises.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

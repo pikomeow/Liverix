@@ -192,8 +192,7 @@ pub fn queue_changed(c: &mut Ctx) {
     let skip = cur.as_ref().and_then(|u| r.items.iter().position(|i| &i.uid == u)).unwrap_or(0);
     let mut last_block = None;
     // looked up once, not per row: the queue is rebuilt every few seconds
-    let scene_ids: std::collections::HashSet<&str> =
-        c.model.library.iter().filter(|m| m.is_scene()).map(|m| m.id.as_str()).collect();
+    let scene_ids: std::collections::HashSet<&str> = c.model.library.iter().filter(|m| m.is_scene()).map(|m| m.id.as_str()).collect();
     let rows: Vec<QueueRow> = r
         .items
         .iter()

@@ -51,7 +51,8 @@ pub(crate) async fn propose(_s: &AppState, id: &str, dir: &FsPath, parts: &Parts
     let full = parts.uri.path();
     let rest = full.split_once(&format!("/channels/{id}")).map_or("", |(_, r)| r);
     // the query without a token: the approver's own is used
-    let query: Vec<&str> = parts.uri.query().unwrap_or_default().split('&').filter(|kv| !kv.is_empty() && !kv.starts_with("token=")).collect();
+    let query: Vec<&str> =
+        parts.uri.query().unwrap_or_default().split('&').filter(|kv| !kv.is_empty() && !kv.starts_with("token=")).collect();
     let path = if query.is_empty() { rest.to_string() } else { format!("{rest}?{}", query.join("&")) };
     let p = Proposal {
         id: 0,
@@ -108,15 +109,16 @@ pub struct DecideBody {
 }
 
 /// `POST …/proposals/{p}/approve`: the request is made now, by the approver.
-pub async fn approve(State(s): State<AppState>, c: Caller, Path((id, pid)): Path<(String, i64)>, req: Request) -> ApiResult<Json<Proposal>> {
+pub async fn approve(
+    State(s): State<AppState>,
+    c: Caller,
+    Path((id, pid)): Path<(String, i64)>,
+    req: Request,
+) -> ApiResult<Json<Proposal>> {
     c.require(Role::Admin)?;
     let (parts, body) = req.into_parts();
-    let note = axum::body::to_bytes(body, 1 << 16)
-        .await
-        .ok()
-        .and_then(|b| serde_json::from_slice::<DecideBody>(&b).ok())
-        .unwrap_or_default()
-        .note;
+    let note =
+        axum::body::to_bytes(body, 1 << 16).await.ok().and_then(|b| serde_json::from_slice::<DecideBody>(&b).ok()).unwrap_or_default().note;
     let dir = channel(&s, &id)?.read(|d| d.dir.clone());
     let p = proposals::pending(&dir, pid)?;
     let router = s.router.get().cloned().ok_or_else(|| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "router not ready"))?;
@@ -145,13 +147,21 @@ pub async fn approve(State(s): State<AppState>, c: Caller, Path((id, pid)): Path
             .ok()
             .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))
             .unwrap_or_else(|| String::from_utf8_lossy(&bytes).into_owned());
-        return Err(ApiError::new(if status.is_server_error() { status } else { StatusCode::BAD_REQUEST }, format!("не применилось: {msg}")));
+        return Err(ApiError::new(
+            if status.is_server_error() { status } else { StatusCode::BAD_REQUEST },
+            format!("не применилось: {msg}"),
+        ));
     }
     Ok(Json(proposals::decide(&dir, pid, Status::Approved, &c.name, note.trim(), now())?))
 }
 
 /// `POST …/proposals/{p}/reject` `{"note": "why"}`.
-pub async fn reject(State(s): State<AppState>, c: Caller, Path((id, pid)): Path<(String, i64)>, Json(b): Json<DecideBody>) -> ApiResult<Json<Proposal>> {
+pub async fn reject(
+    State(s): State<AppState>,
+    c: Caller,
+    Path((id, pid)): Path<(String, i64)>,
+    Json(b): Json<DecideBody>,
+) -> ApiResult<Json<Proposal>> {
     c.require(Role::Admin)?;
     let dir = channel(&s, &id)?.read(|d| d.dir.clone());
     let p = proposals::decide(&dir, pid, Status::Rejected, &c.name, b.note.trim(), now())?;

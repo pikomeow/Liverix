@@ -48,8 +48,6 @@ pub(crate) struct AutoState {
     cues_done: HashSet<(String, usize)>,
     cue_media: String,
     live_on_air: bool,
-    silence_since: Option<Instant>,
-    silence_switched: bool,
     clipped_seen: u64,
     clip_reported: Option<Instant>,
     others: Option<(Instant, Vec<(String, Automation)>)>,
@@ -71,7 +69,7 @@ impl Runtime {
         self.shared.data.read().unwrap_or_else(|e| e.into_inner()).automation.clone()
     }
 
-    /// Run a macro (control panel, hotkey, MIDI, Stream Deck).
+    /// Run a macro (Air › Кнопки, hotkey, the API).
     pub(super) fn run_macro(&mut self, id: &str) -> Result<String, String> {
         let auto = self.automation();
         let m = auto.macro_(id).ok_or_else(|| format!("unknown macro '{id}'"))?;
@@ -100,10 +98,11 @@ impl Runtime {
             self.timed_actions(&auto, prev, t);
             self.premieres(&auto, t).await;
             self.cues(t).await;
-            self.audio_guard(&auto).await;
         } else if let Some(rx) = &mut self.auto.events {
             while rx.try_recv().is_ok() {}
         }
+        // overload is reported even while the automation is paused
+        self.clipping();
         self.run_chains().await;
     }
 
@@ -243,7 +242,9 @@ impl Runtime {
                     if !self.has_media(&p.media) {
                         self.emit(
                             Level::Warning,
-                            EventKind::Message { text: format!("Премьера «{}»{from}: ролика «{}» нет в медиатеке канала", p.title, p.media) },
+                            EventKind::Message {
+                                text: format!("Премьера «{}»{from}: ролика «{}» нет в медиатеке канала", p.title, p.media),
+                            },
                         );
                     }
                 }
@@ -263,7 +264,9 @@ impl Runtime {
                 if !self.has_media(&p.media) {
                     self.emit(
                         Level::Critical,
-                        EventKind::Message { text: format!("Премьера «{}»{from} не вышла: ролика «{}» нет в медиатеке канала", p.title, p.media) },
+                        EventKind::Message {
+                            text: format!("Премьера «{}»{from} не вышла: ролика «{}» нет в медиатеке канала", p.title, p.media),
+                        },
                     );
                     continue;
                 }
@@ -271,12 +274,17 @@ impl Runtime {
                 if let Some(e) = element {
                     actions.push(Action::AutoGraphic { element: e.clone() });
                 }
-                actions.push(if p.interrupt { Action::PlayNow { media: p.media.clone() } } else { Action::Queue { media: p.media.clone() } });
+                actions.push(if p.interrupt {
+                    Action::PlayNow { media: p.media.clone() }
+                } else {
+                    Action::Queue { media: p.media.clone() }
+                });
                 self.emit(Level::Info, EventKind::Message { text: format!("Премьера «{}»{from}", p.title) });
                 self.push_chain(format!("премьера «{}»", p.title), actions);
             }
         }
-        let vars = [("premiere_countdown", countdown.as_ref().map(|(l, _)| countdown_text(*l))), ("premiere_title", countdown.map(|(_, t)| t))];
+        let vars =
+            [("premiere_countdown", countdown.as_ref().map(|(l, _)| countdown_text(*l))), ("premiere_title", countdown.map(|(_, t)| t))];
         let mut changed = false;
         for (k, v) in vars {
             if self.user_vars.get(k) != v.as_ref() {
@@ -364,7 +372,12 @@ impl Runtime {
             self.sched.ad_break_items(&data, ad_break, now())
         };
         if items.is_empty() {
-            self.emit(Level::Warning, EventKind::Message { text: format!("Рекламный разрыв «{ad_break}»: нет подходящих роликов") });
+            self.emit(
+                Level::Warning,
+                EventKind::Message {
+                    text: format!("Рекламный разрыв «{ad_break}»: нет подходящих роликов")
+                },
+            );
             return;
         }
         let Some(cur) = self.interrupt_current("mid-roll ad break") else { return };
@@ -380,54 +393,34 @@ impl Runtime {
         self.start_next().await;
     }
 
-    // ------------------------------------------------------ sound guard
+    // --------------------------------------------------------- overload
 
-    async fn audio_guard(&mut self, auto: &Automation) {
-        let g = &auto.audio_guard;
+    /// True peaks above 0 dBTP: a warning in the journal with the clip's
+    /// title (at most once a minute) and the "signal problem: overload"
+    /// scenarios.
+    fn clipping(&mut self) {
         if !self.running || !self.output.running() {
-            self.auto.silence_since = None;
             return;
         }
         let levels = self.output.stats().signal;
-        if g.log_clipping && levels.clipped_frames > self.auto.clipped_seen {
-            let n = levels.clipped_frames - self.auto.clipped_seen;
-            self.auto.clipped_seen = levels.clipped_frames;
-            if self.auto.clip_reported.is_none_or(|t| t.elapsed() >= CLIP_REPORT_EVERY) {
-                self.auto.clip_reported = Some(Instant::now());
-                let title = self.on_air.as_ref().map(|a| a.item.title.clone()).unwrap_or_default();
-                self.emit(
-                    Level::Warning,
-                    EventKind::Message { text: format!("Перегрузка звука: {n} кадр(ов) выше 0 dBTP · «{title}»") },
-                );
-                let auto = self.automation();
-                self.scenarios_on(&auto, &Trigger::SignalProblem { problem: Some(SignalKind::Clipping) }, None);
-            }
-        }
         if levels.clipped_frames < self.auto.clipped_seen {
             // the encoder was restarted
             self.auto.clipped_seen = levels.clipped_frames;
         }
-        let stream_or_slate = self.on_air.as_ref().is_some_and(|a| a.item.kind == MediaKind::Image);
-        if !g.switch_on_silence || !levels.monitored || stream_or_slate {
-            self.auto.silence_since = None;
+        if levels.clipped_frames == self.auto.clipped_seen {
             return;
         }
-        // the encoder's silence detector already waited its own time
-        if levels.silence {
-            let since = *self.auto.silence_since.get_or_insert_with(Instant::now);
-            if !self.auto.silence_switched && since.elapsed() >= Duration::from_secs(g.silence_secs.max(1) as u64) {
-                self.auto.silence_switched = true;
-                let title = self.on_air.as_ref().map(|a| a.item.title.clone()).unwrap_or_default();
-                self.emit(
-                    Level::Critical,
-                    EventKind::Message { text: format!("Тишина {} с в «{title}»: переключение на резерв", g.silence_secs) },
-                );
-                let action = if g.fallback.is_empty() { Action::Standby } else { Action::PlayNow { media: g.fallback.clone() } };
-                self.push_chain("защита от тишины".into(), vec![action]);
-            }
-        } else {
-            self.auto.silence_since = None;
-            self.auto.silence_switched = false;
+        let n = levels.clipped_frames - self.auto.clipped_seen;
+        self.auto.clipped_seen = levels.clipped_frames;
+        if self.auto.clip_reported.is_some_and(|t| t.elapsed() < CLIP_REPORT_EVERY) {
+            return;
+        }
+        self.auto.clip_reported = Some(Instant::now());
+        let title = self.on_air.as_ref().map(|a| a.item.title.clone()).unwrap_or_default();
+        self.emit(Level::Warning, EventKind::Message { text: format!("Перегрузка звука: {n} кадр(ов) выше 0 dBTP · «{title}»") });
+        let auto = self.automation();
+        if !auto.paused {
+            self.scenarios_on(&auto, &Trigger::SignalProblem { problem: Some(SignalKind::Clipping) }, None);
         }
     }
 
@@ -543,7 +536,12 @@ impl Runtime {
             (data.config.telegram.clone(), self.shared.root.clone())
         };
         if !cfg.active() {
-            self.emit(Level::Warning, EventKind::Message { text: "Telegram не настроен: сообщение автоматизации не отправлено".into() });
+            self.emit(
+                Level::Warning,
+                EventKind::Message {
+                    text: "Telegram не настроен: сообщение автоматизации не отправлено".into()
+                },
+            );
             return;
         }
         let vars = crate::telegram::message_vars(&self.shared, &self.status_tx.borrow(), None);

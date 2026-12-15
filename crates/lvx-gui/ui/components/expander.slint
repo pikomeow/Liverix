@@ -1,0 +1,70 @@
+// Header of a collapsible group for rarely changed settings: a chevron,
+// the title and a short summary of what is inside ("ru · нет",
+// "до 31.12.2026"). The body goes right after it under `if header.open:`
+// (Slint has no conditional @children), so a closed group costs nothing:
+//
+//   sound := Expander { title: "Звук"; summary: "ru"; }
+//   if sound.open: ExpanderBody { ... }
+
+import { Theme } from "../theme/tokens.slint";
+import { Icons } from "../theme/icons.slint";
+import { Interactive } from "interactive.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+
+export component Expander inherits Interactive {
+    in property <string> title;
+    in property <string> summary;
+    // the summary is a problem (shown in the error colour)
+    in property <bool> alert;
+    in-out property <bool> open;
+    callback toggled(bool);
+
+    height: Theme.dense(36px, 40px);
+    radius: Theme.radius-s;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-expanded: root.open;
+    accessible-action-default => {
+        self.clicked();
+    }
+    clicked => {
+        root.open = !root.open;
+        root.toggled(root.open);
+    }
+    HorizontalLayout {
+        padding-left: Theme.sp1;
+        padding-right: Theme.sp2;
+        spacing: Theme.sp2;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.open ? Icons.expand-more : Icons.chevron-right;
+                size: Theme.icon-small;
+                tint: Theme.color.on-surface-variant;
+            }
+        }
+        Label {
+            text: root.title;
+            vertical-alignment: center;
+            type-style: Theme.title-small;
+        }
+        Label {
+            horizontal-stretch: 1;
+            min-width: 0;
+            text: root.summary;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+            type-style: Theme.body-small;
+            color: root.alert ? Theme.color.error : Theme.color.on-surface-variant;
+        }
+    }
+}
+
+// The body of an open group: indented under the header.
+export component ExpanderBody inherits VerticalLayout {
+    padding-left: Theme.sp6;
+    padding-bottom: Theme.sp2;
+    spacing: Theme.sp3;
+}

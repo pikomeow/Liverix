@@ -1,0 +1,75 @@
+// M3 secondary tabs: a row of equal-width labels with an underline under
+// the selected one. For sheets and dialogs, where a segmented button is too
+// wide; the bodies go under `if tab == n:` so only the open one exists.
+
+import { Theme } from "../theme/tokens.slint";
+import { Interactive } from "interactive.slint";
+import { Label } from "label.slint";
+
+export struct TabItem {
+    text: string,
+    // a small count or mark after the label ("3", "!"); empty = none
+    badge: string,
+}
+
+export component TabStrip inherits Rectangle {
+    in property <[TabItem]> tabs;
+    in-out property <int> selected: 0;
+    callback changed(int);
+
+    height: Theme.dense(40px, 44px);
+    accessible-role: tab-list;
+
+    HorizontalLayout {
+        for t[i] in root.tabs: Interactive {
+            horizontal-stretch: 1;
+            min-width: 0;
+            radius: 0;
+            state-tint: root.selected == i ? Theme.color.primary : Theme.color.on-surface;
+            accessible-role: tab;
+            accessible-label: t.text;
+            accessible-checked: root.selected == i;
+            accessible-action-default => {
+                self.clicked();
+            }
+            clicked => {
+                if root.selected != i {
+                    root.selected = i;
+                    root.changed(i);
+                }
+            }
+            HorizontalLayout {
+                padding-left: Theme.sp1;
+                padding-right: Theme.sp1;
+                spacing: Theme.sp1;
+                alignment: center;
+                Label {
+                    min-width: 0;
+                    text: t.text;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    type-style: Theme.title-small;
+                    color: root.selected == i ? Theme.color.primary : Theme.color.on-surface-variant;
+                }
+                if t.badge != "": Label {
+                    text: t.badge;
+                    vertical-alignment: center;
+                    type-style: Theme.label-small;
+                    color: t.badge == "!" ? Theme.color.error : Theme.color.on-surface-variant;
+                }
+            }
+            if root.selected == i: Rectangle {
+                y: parent.height - 3px;
+                height: 3px;
+                border-top-left-radius: 3px;
+                border-top-right-radius: 3px;
+                background: Theme.color.primary;
+            }
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.color.outline-variant;
+    }
+}
