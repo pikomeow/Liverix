@@ -2,9 +2,10 @@
 // of the selected plate (server render, cropped to the plate; for a video
 // plate a time line with the marks A and B and «Проиграть»), under it six
 // tabs: lines, text of the selected line, background (shape or video),
-// layout, styles, showing. Rarely changed fields are in a collapsed
-// «Дополнительно» group of their tab. It edits the same element as the
-// properties panel.
+// layout, styles, showing. A tab is two columns: the list of lines (or what
+// is chosen) on the left, its fields on the right. Explanations are behind
+// an «i» mark; rarely changed fields are in a collapsed «Дополнительно».
+// It edits the same element as the properties panel.
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme/tokens.slint";
@@ -20,13 +21,14 @@ import { IconButton } from "../../components/icon-button.slint";
 import { TextField } from "../../components/text-field.slint";
 import { Slider } from "../../components/slider.slint";
 import { TabStrip } from "../../components/tab-strip.slint";
-import { Expander, ExpanderBody } from "../../components/expander.slint";
+import { Expander } from "../../components/expander.slint";
 import { CircularProgress } from "../../components/feedback.slint";
 import { Dialog, DialogActions } from "../../components/dialog.slint";
 import { Gfx } from "../../state/graphics-state.slint";
 import { App } from "../../state/app-state.slint";
 import { Field, ColorField } from "prop-fields.slint";
-import { PlateLines } from "plate-props.slint";
+import { PlateLineList } from "plate-props.slint";
+import { Tooltip } from "../../components/tooltip.slint";
 
 // A small caption over a group of fields.
 component Caption inherits Label {
@@ -34,14 +36,44 @@ component Caption inherits Label {
     color: Theme.color.on-surface-variant;
 }
 
-// An explanation under fields.
-component Hint inherits Label {
-    wrap: word-wrap;
-    type-style: Theme.body-small;
-    color: Theme.color.on-surface-variant;
+// An «i» mark: the explanation shows on hover, so it does not stretch the
+// form.
+component InfoTip inherits Rectangle {
+    in property <string> text;
+    width: 24px;
+    height: 24px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    ta := TouchArea { }
+    Image {
+        source: Icons.info;
+        width: 18px;
+        height: 18px;
+        colorize: ta.has-hover ? Theme.color.primary : Theme.color.on-surface-variant;
+    }
+    Tooltip {
+        text: root.text;
+        hovered: ta.has-hover;
+        anchor-height: root.height;
+    }
 }
 
-// The column of a tab: fields keep a readable width on a wide window.
+// The caption of a group of fields, with its explanation behind «i».
+component Head inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> tip;
+    spacing: Theme.sp1;
+    alignment: start;
+    height: 24px;
+    Caption {
+        text: root.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.tip != "": InfoTip { text: root.tip; }
+}
+
+// A column of a tab.
 component Pane inherits VerticalLayout {
     spacing: Theme.sp3;
     alignment: start;
@@ -115,15 +147,34 @@ component MineTile inherits Interactive {
 }
 
 // ------------------------------------------------------------ tabs
+//
+// Each tab is two columns on a wide dialog: on the left what is chosen (the
+// lines, the background kind, the ready styles…), on the right its fields.
+// On a narrow dialog the columns stand one under the other.
 
-component LinesTab inherits Pane {
-    PlateLines { }
-    Caption { text: "ВЫБРАННАЯ СТРОКА"; }
+// The lines of the plate (select, reorder, remove, add): the left column
+// of «Строки» and «Текст».
+component LinesColumn inherits Pane {
+    Head { text: "СТРОКИ"; tip: "Строки идут в плашке в этом порядке. Пустая строка в эфир не выводится."; }
+    PlateLineList { }
+}
+
+component LinesDetail inherits Pane {
+    Head {
+        text: "СТРОКА «" + (Gfx.pl-label != "" ? Gfx.pl-label : "Строка " + (Gfx.pl-field + 1)) + "»";
+        tip: "Название — для оператора и базы гостей, в эфир не выводится. В тексте {переменные} заменяются в эфире.";
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Field { horizontal-stretch: 1; min-width: 120px; label: "Название"; text <=> Gfx.pl-label; placeholder: "Имя, Должность…"; }
+        Field { horizontal-stretch: 2; min-width: 160px; label: "Текст строки"; text <=> Gfx.p-text; }
+    }
     HorizontalLayout {
         spacing: Theme.sp2;
         Select {
-            horizontal-stretch: 1;
-            label: "Выравнивание строки";
+            horizontal-stretch: 2;
+            min-width: 140px;
+            label: "Выравнивание";
             options: ["Как у плашки", "По левому краю", "По центру", "По правому краю"];
             current-index <=> Gfx.pl-line-align;
             container-color: Theme.color.surface-container-low;
@@ -131,12 +182,13 @@ component LinesTab inherits Pane {
                 Gfx.props-changed();
             }
         }
-        Field { width: 140px; label: "Отступ перед"; text <=> Gfx.pl-gap; mono: true; }
+        Field { horizontal-stretch: 1; min-width: 80px; label: "Отступ перед"; text <=> Gfx.pl-gap; mono: true; }
     }
     HorizontalLayout {
         spacing: Theme.sp2;
         Select {
-            horizontal-stretch: 1;
+            horizontal-stretch: 2;
+            min-width: 140px;
             label: "Если не влезает";
             options: ["Как у плашки", "Ужимать", "Бегущая строка", "Обрезать"];
             current-index <=> Gfx.pl-overflow;
@@ -145,22 +197,26 @@ component LinesTab inherits Pane {
                 Gfx.props-changed();
             }
         }
-        if Gfx.pl-overflow == 2: Field { width: 140px; label: "Скорость, пикс/с"; text <=> Gfx.pl-marquee-speed; mono: true; }
-    }
-    Hint {
-        text: Gfx.pv-on || Gfx.pl-width != ""
-            ? "Бегущая строка стоит 1,5 с, доезжает до конца, стоит и возвращается к началу."
-            : "Работает при заданной ширине плашки (вкладка «Раскладка») или в области текста видео.";
+        if Gfx.pl-overflow == 2: Field { horizontal-stretch: 1; min-width: 80px; label: "Скорость, пикс/с"; text <=> Gfx.pl-marquee-speed; mono: true; }
+        VerticalLayout {
+            alignment: center;
+            InfoTip {
+                text: Gfx.pv-on || Gfx.pl-width != ""
+                    ? "Бегущая строка стоит 1,5 с, доезжает до конца, стоит и возвращается к началу."
+                    : "Ужимание и бегущая строка работают при заданной ширине плашки (вкладка «Раскладка») или в области текста видео.";
+            }
+        }
     }
 }
 
-component TextTab inherits Pane {
-    if Gfx.pl-fields.length > 1: Hint {
-        text: "Вид строки «" + (Gfx.pl-label != "" ? Gfx.pl-label : "Строка " + (Gfx.pl-field + 1)) + "» — другую строку выберите на вкладке «Строки».";
+component TextDetail inherits Pane {
+    Head {
+        text: "ВИД СТРОКИ «" + (Gfx.pl-label != "" ? Gfx.pl-label : "Строка " + (Gfx.pl-field + 1)) + "»";
+        tip: "Шрифт и цвет у каждой строки свои: выберите строку в списке слева.";
     }
     HorizontalLayout {
         spacing: Theme.sp2;
-        Field { horizontal-stretch: 2; label: "Шрифт"; text <=> Gfx.s-font; placeholder: "по умолчанию"; }
+        Field { horizontal-stretch: 1; label: "Шрифт"; text <=> Gfx.s-font; placeholder: "по умолчанию"; }
         VerticalLayout {
             alignment: start;
             padding-top: 4px;
@@ -174,7 +230,8 @@ component TextTab inherits Pane {
         }
     }
     HorizontalLayout {
-        spacing: Theme.sp3;
+        spacing: Theme.sp4;
+        alignment: start;
         Field { width: 96px; label: "Размер"; text <=> Gfx.s-size; mono: true; }
         VerticalLayout {
             alignment: center;
@@ -196,9 +253,22 @@ component TextTab inherits Pane {
                 }
             }
         }
-        Rectangle { }
+        VerticalLayout {
+            alignment: center;
+            Checkbox {
+                text: "ВСЕ ЗАГЛАВНЫЕ";
+                checked <=> Gfx.s-upper;
+                toggled => {
+                    Gfx.props-changed();
+                }
+            }
+        }
     }
-    ColorField { label: "Цвет текста"; value <=> Gfx.s-color; swatch: Gfx.sw-s-color; }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        ColorField { horizontal-stretch: 2; label: "Цвет текста"; value <=> Gfx.s-color; swatch: Gfx.sw-s-color; }
+        Field { min-width: 56px; horizontal-stretch: 1; label: "Межбуквенный"; text <=> Gfx.s-spacing; mono: true; }
+    }
     HorizontalLayout {
         spacing: Theme.sp2;
         ColorField { horizontal-stretch: 2; label: "Обводка"; placeholder: "нет"; value <=> Gfx.s-outline; swatch: Gfx.sw-s-outline; }
@@ -207,38 +277,23 @@ component TextTab inherits Pane {
     HorizontalLayout {
         spacing: Theme.sp2;
         ColorField { horizontal-stretch: 2; label: "Тень"; placeholder: "нет"; value <=> Gfx.s-shadow; swatch: Gfx.sw-s-shadow; }
-        Field { min-width: 56px; horizontal-stretch: 1; label: "dx"; text <=> Gfx.s-shadow-x; mono: true; }
-        Field { min-width: 56px; horizontal-stretch: 1; label: "dy"; text <=> Gfx.s-shadow-y; mono: true; }
+        Field { min-width: 48px; horizontal-stretch: 1; label: "dx"; text <=> Gfx.s-shadow-x; mono: true; }
+        Field { min-width: 48px; horizontal-stretch: 1; label: "dy"; text <=> Gfx.s-shadow-y; mono: true; }
     }
     more := Expander {
-        title: "Дополнительно";
-        summary: "подложка, межбуквенный, заглавные";
-    }
-    if more.open: ExpanderBody {
-        ColorField { label: "Подложка строки"; placeholder: "нет"; value <=> Gfx.s-bg; swatch: Gfx.sw-s-bg; }
+        title: "Подложка строки";
+        summary: Gfx.s-bg != "" ? Gfx.s-bg : "нет";
+        ColorField { label: "Цвет подложки"; placeholder: "нет"; value <=> Gfx.s-bg; swatch: Gfx.sw-s-bg; }
         HorizontalLayout {
             spacing: Theme.sp2;
-            Field { label: "Отступ подложки"; text <=> Gfx.s-padding; mono: true; }
-            Field { label: "Скругление подложки"; text <=> Gfx.s-corner; mono: true; }
-        }
-        HorizontalLayout {
-            spacing: Theme.sp3;
-            Field { width: 160px; label: "Межбуквенный"; text <=> Gfx.s-spacing; mono: true; supporting: "пикс., можно < 0"; }
-            VerticalLayout {
-                alignment: center;
-                Checkbox {
-                    text: "ВСЕ ЗАГЛАВНЫЕ";
-                    checked <=> Gfx.s-upper;
-                    toggled => {
-                        Gfx.props-changed();
-                    }
-                }
-            }
+            Field { label: "Отступ"; text <=> Gfx.s-padding; mono: true; }
+            Field { label: "Скругление"; text <=> Gfx.s-corner; mono: true; }
         }
     }
 }
 
-component ShapeFields inherits Pane {
+// «Фон», left: the kind of the background and the main fields of a shape.
+component ShapeMain inherits Pane {
     HorizontalLayout {
         spacing: Theme.sp2;
         ColorField { horizontal-stretch: 2; label: "Цвет фона"; value <=> Gfx.p-color; swatch: Gfx.sw-p-color; }
@@ -247,7 +302,7 @@ component ShapeFields inherits Pane {
     HorizontalLayout {
         spacing: Theme.sp2;
         ColorField { horizontal-stretch: 2; label: "Градиент до цвета"; placeholder: "нет"; value <=> Gfx.sh-gradient; swatch: Gfx.sw-sh-gradient; }
-        Field { min-width: 56px; horizontal-stretch: 1; label: "Угол, °"; text <=> Gfx.sh-angle; mono: true; supporting: "0 → , 90 ↓"; }
+        Field { min-width: 56px; horizontal-stretch: 1; label: "Угол, ° (0 → , 90 ↓)"; text <=> Gfx.sh-angle; mono: true; }
     }
     HorizontalLayout {
         spacing: Theme.sp2;
@@ -258,14 +313,19 @@ component ShapeFields inherits Pane {
         spacing: Theme.sp2;
         ColorField { horizontal-stretch: 2; label: "Тень"; placeholder: "нет"; value <=> Gfx.sh-shadow; swatch: Gfx.sw-sh-shadow; }
         Field { min-width: 48px; horizontal-stretch: 1; label: "Размытие"; text <=> Gfx.sh-shadow-blur; mono: true; }
-        Field { min-width: 48px; horizontal-stretch: 1; label: "dx"; text <=> Gfx.sh-shadow-x; mono: true; }
-        Field { min-width: 48px; horizontal-stretch: 1; label: "dy"; text <=> Gfx.sh-shadow-y; mono: true; }
+        Field { min-width: 40px; horizontal-stretch: 1; label: "dx"; text <=> Gfx.sh-shadow-x; mono: true; }
+        Field { min-width: 40px; horizontal-stretch: 1; label: "dy"; text <=> Gfx.sh-shadow-y; mono: true; }
     }
+}
+
+// «Фон», right: the accent stripe and the rare things of a shape.
+component ShapeMore inherits Pane {
+    Head { text: "АКЦЕНТНАЯ ПОЛОСА"; }
     HorizontalLayout {
         spacing: Theme.sp2;
         Select {
             horizontal-stretch: 1;
-            label: "Акцентная полоса";
+            label: "Сторона";
             options: ["Нет", "Слева", "Сверху", "Справа", "Снизу"];
             current-index <=> Gfx.sh-accent-side;
             container-color: Theme.color.surface-container-low;
@@ -279,28 +339,24 @@ component ShapeFields inherits Pane {
     more := Expander {
         title: "Дополнительно";
         summary: "углы, наклон, картинка-фон, готовые фоны";
-    }
-    if more.open: ExpanderBody {
         HorizontalLayout {
             spacing: Theme.sp2;
             Field {
                 horizontal-stretch: 2;
-                label: "Углы по отдельности";
+                label: "Углы: лв пв пн лн";
                 text <=> Gfx.sh-corners;
                 placeholder: "как скругление";
-                supporting: "лв пв пн лн, напр. 24 0 24 0";
                 mono: true;
             }
-            Field { min-width: 56px; horizontal-stretch: 1; label: "Наклон, °"; text <=> Gfx.sh-skew; mono: true; supporting: "−45…45"; }
+            Field { min-width: 56px; horizontal-stretch: 1; label: "Наклон, °"; text <=> Gfx.sh-skew; mono: true; }
         }
         HorizontalLayout {
             spacing: Theme.sp2;
             Field {
                 horizontal-stretch: 1;
-                label: "Картинка-фон";
+                label: "Картинка-фон (обрезается по фигуре)";
                 text <=> Gfx.sh-image;
                 placeholder: "нет";
-                supporting: "заполняет фигуру с обрезкой краёв";
             }
             VerticalLayout {
                 alignment: start;
@@ -332,7 +388,7 @@ component ShapeFields inherits Pane {
     }
 }
 
-component VideoFields inherits Pane {
+component VideoMain inherits Pane {
     HorizontalLayout {
         spacing: Theme.sp2;
         Field {
@@ -372,64 +428,78 @@ component VideoFields inherits Pane {
     }
     if Gfx.pv-mode >= 2: HorizontalLayout {
         spacing: Theme.sp2;
-        Field {
-            horizontal-stretch: 1;
-            label: "Отметка A, с";
-            text <=> Gfx.pv-a;
-            mono: true;
-            supporting: Gfx.pv-mode == 2 ? "конец входа: здесь видео стоит" : "конец входа, начало цикла";
-        }
-        Field {
-            horizontal-stretch: 1;
-            label: "Отметка B, с";
-            text <=> Gfx.pv-b;
-            mono: true;
-            supporting: Gfx.pv-mode == 2 ? "отсюда играет выход" : "конец цикла; дальше — выход";
+        Field { horizontal-stretch: 1; label: "Отметка A, с"; text <=> Gfx.pv-a; mono: true; }
+        Field { horizontal-stretch: 1; label: "Отметка B, с"; text <=> Gfx.pv-b; mono: true; }
+        VerticalLayout {
+            alignment: center;
+            InfoTip {
+                text: Gfx.pv-mode == 2
+                    ? "A — конец входа: здесь видео стоит. B — отсюда играет выход."
+                    : "A — конец входа и начало цикла. B — конец цикла, дальше выход.";
+            }
         }
     }
-    Caption { text: "ОБЛАСТЬ ТЕКСТА, ПИКСЕЛИ ВИДЕО"; }
+}
+
+component VideoArea inherits Pane {
+    Head {
+        text: "ОБЛАСТЬ ТЕКСТА, ПИКСЕЛИ ВИДЕО";
+        tip: "Строки ужимаются по ширине области; раскладка, выравнивание и картинка в плашке — внутри неё. Рамка области видна на превью.";
+    }
     HorizontalLayout {
         spacing: Theme.sp2;
         Field { min-width: 56px; label: "X"; text <=> Gfx.pv-x; mono: true; }
         Field { min-width: 56px; label: "Y"; text <=> Gfx.pv-y; mono: true; }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
         Field { min-width: 56px; label: "Ширина"; text <=> Gfx.pv-w; mono: true; }
         Field { min-width: 56px; label: "Высота"; text <=> Gfx.pv-h; mono: true; }
-        VerticalLayout {
-            alignment: start;
-            padding-top: 4px;
-            Button {
-                text: "По картинке";
-                icon: Icons.crop-square;
-                has-icon: true;
-                variant: ButtonVariant.text;
-                tooltip: "Непрозрачная часть кадра в середине видео";
-                enabled: Gfx.pv-path != "";
-                clicked => {
-                    Gfx.plate-video-area();
-                }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "По картинке";
+            icon: Icons.crop-square;
+            has-icon: true;
+            variant: ButtonVariant.text;
+            tooltip: "Непрозрачная часть кадра в середине видео";
+            enabled: Gfx.pv-path != "";
+            clicked => {
+                Gfx.plate-video-area();
             }
         }
     }
-    Hint {
-        text: "Строки ужимаются по ширине области; раскладка, выравнивание и картинка в плашке — внутри неё. Рамка области видна на превью.";
-    }
 }
 
-component BackgroundTab inherits Pane {
-    SegmentedButton {
-        segments: [{ text: "Фигура" }, { text: "Видео" }];
-        selected: Gfx.pv-on ? 1 : 0;
-        changed(i) => {
-            Gfx.pv-on = i == 1;
-            Gfx.props-changed();
+component BackgroundMain inherits Pane {
+    HorizontalLayout {
+        alignment: start;
+        SegmentedButton {
+            width: 240px;
+            segments: [{ text: "Фигура" }, { text: "Видео" }];
+            selected: Gfx.pv-on ? 1 : 0;
+            changed(i) => {
+                Gfx.pv-on = i == 1;
+                Gfx.props-changed();
+            }
         }
     }
-    if !Gfx.pv-on: ShapeFields { }
-    if Gfx.pv-on: VideoFields { }
+    if !Gfx.pv-on: ShapeMain { }
+    if Gfx.pv-on: VideoMain { }
 }
 
-component LayoutTab inherits Pane {
+component BackgroundMore inherits Pane {
+    if !Gfx.pv-on: ShapeMore { }
+    if Gfx.pv-on: VideoArea { }
+}
+
+component LayoutLines inherits Pane {
     property <bool> more-open;
+    Head {
+        text: "СТРОКИ";
+        tip: Gfx.pv-on ? "Размер видео-плашки — размер видео в масштабе, место текста — область на вкладке «Фон»." : "";
+    }
     HorizontalLayout {
         spacing: Theme.sp2;
         Select {
@@ -473,10 +543,33 @@ component LayoutTab inherits Pane {
         Field { min-width: 56px; label: "Поля ↔"; text <=> Gfx.pl-pad-x; mono: true; }
         Field { min-width: 56px; label: "Поля ↕"; text <=> Gfx.pl-pad-y; mono: true; }
     }
-    if Gfx.pv-on: Hint {
-        text: "Размер видео-плашки — размер видео в масштабе, место текста — область на вкладке «Фон».";
+    if !Gfx.pv-on: Expander {
+        title: "Дополнительно";
+        summary: "мин. ширина, ужимание";
+        open <=> root.more-open;
+        Field { width: 160px; label: "Мин. ширина"; text <=> Gfx.pl-min-width; mono: true; }
+        HorizontalLayout {
+            spacing: Theme.sp2;
+            Switch {
+                text: "Ужимать длинные строки под ширину";
+                checked <=> Gfx.pl-fit;
+                enabled: Gfx.pl-width != "";
+                toggled => {
+                    Gfx.props-changed();
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                InfoTip {
+                    text: Gfx.pl-width == "" ? "Работает при заданной ширине плашки: длинное имя гостя станет мельче, а не растянет плашку." : "Строки шире плашки получают меньший шрифт (если у строки не выбрано иное).";
+                }
+            }
+        }
     }
-    Caption { text: "КАРТИНКА В ПЛАШКЕ"; }
+}
+
+component LayoutPicture inherits Pane {
+    Head { text: "КАРТИНКА В ПЛАШКЕ"; tip: "Логотип или фото гостя рядом со строками. У гостя из базы фото подставляется само."; }
     HorizontalLayout {
         spacing: Theme.sp2;
         Field {
@@ -502,7 +595,8 @@ component LayoutTab inherits Pane {
     if Gfx.pl-icon != "": HorizontalLayout {
         spacing: Theme.sp2;
         Select {
-            width: 130px;
+            horizontal-stretch: 1;
+            min-width: 100px;
             label: "Сторона";
             options: ["Слева", "Справа"];
             current-index <=> Gfx.pl-icon-side;
@@ -511,54 +605,52 @@ component LayoutTab inherits Pane {
                 Gfx.props-changed();
             }
         }
-        Field { min-width: 56px; label: "Высота"; text <=> Gfx.pl-icon-size; mono: true; }
+        Field { min-width: 56px; horizontal-stretch: 1; label: "Высота"; text <=> Gfx.pl-icon-size; mono: true; }
+    }
+    if Gfx.pl-icon != "": HorizontalLayout {
+        spacing: Theme.sp2;
         Field { min-width: 56px; label: "Зазор"; text <=> Gfx.pl-icon-gap; mono: true; }
         Field { min-width: 56px; label: "Скругление"; text <=> Gfx.pl-icon-radius; mono: true; }
     }
-    if !Gfx.pv-on: Expander {
-        title: "Дополнительно";
-        summary: "мин. ширина, ужимание";
-        open <=> root.more-open;
+}
+
+component StylesReady inherits Pane {
+    Head {
+        text: "ГОТОВЫЕ СТИЛИ";
+        tip: Gfx.pv-on
+            ? "Меняют оформление, текст строк остаётся. Готовые стили — фигурные: видео-фон заменится фигурой."
+            : "Меняют оформление, текст строк остаётся.";
     }
-    if !Gfx.pv-on && root.more-open: ExpanderBody {
-        Field { width: 160px; label: "Мин. ширина"; text <=> Gfx.pl-min-width; mono: true; }
-        Switch {
-            text: "Ужимать длинные строки под ширину";
-            checked <=> Gfx.pl-fit;
-            enabled: Gfx.pl-width != "";
-            toggled => {
-                Gfx.props-changed();
+    for row in [0, 1, 2, 3]: HorizontalLayout {
+        spacing: Theme.sp2;
+        for i in [0, 1]: Rectangle {
+            horizontal-stretch: 1;
+            height: 40px;
+            if row * 2 + i < Gfx.pe-presets.length: PresetTile {
+                width: parent.width;
+                index: row * 2 + i;
+                name: Gfx.pe-presets[row * 2 + i];
             }
-        }
-        Hint {
-            text: Gfx.pl-width == "" ? "Работает при заданной ширине плашки: длинное имя гостя станет мельче, а не растянет плашку." : "Строки шире плашки получают меньший шрифт (если у строки не выбрано иное).";
         }
     }
 }
 
-component StylesTab inherits Pane {
-    Caption { text: "ГОТОВЫЕ СТИЛИ — МЕНЯЮТ ОФОРМЛЕНИЕ, ТЕКСТ СТРОК ОСТАЁТСЯ"; }
-    if Gfx.pv-on: Hint {
-        text: "Готовые стили — фигурные: видео-фон заменится фигурой.";
+component StylesMine inherits Pane {
+    Head { text: "МОИ СТИЛИ"; tip: "Оформление этой плашки (с видео) для других плашек: фон, отступы, раскладка и шрифты строк — без текста."; }
+    if Gfx.pe-mine.length == 0: Label {
+        text: "Пока нет: сохраните оформление этой плашки под именем.";
+        type-style: Theme.body-small;
+        color: Theme.color.on-surface-variant;
     }
-    for row in [0, 1]: HorizontalLayout {
+    for row in (Gfx.pe-mine.length + 1) / 2: HorizontalLayout {
         spacing: Theme.sp2;
-        for i in [0, 1, 2, 3]: PresetTile {
-            horizontal-stretch: 1;
-            index: row * 4 + i;
-            name: row * 4 + i < Gfx.pe-presets.length ? Gfx.pe-presets[row * 4 + i] : "";
-        }
-    }
-    Caption { text: "МОИ СТИЛИ — ОФОРМЛЕНИЕ ЭТОЙ ПЛАШКИ (С ВИДЕО) ДЛЯ ДРУГИХ"; }
-    for row in (Gfx.pe-mine.length + 2) / 3: HorizontalLayout {
-        spacing: Theme.sp2;
-        for i in [0, 1, 2]: Rectangle {
+        for i in [0, 1]: Rectangle {
             horizontal-stretch: 1;
             height: 40px;
-            if row * 3 + i < Gfx.pe-mine.length: MineTile {
+            if row * 2 + i < Gfx.pe-mine.length: MineTile {
                 width: parent.width;
-                index: row * 3 + i;
-                name: Gfx.pe-mine[row * 3 + i];
+                index: row * 2 + i;
+                name: Gfx.pe-mine[row * 2 + i];
             }
         }
     }
@@ -577,7 +669,7 @@ component StylesTab inherits Pane {
         VerticalLayout {
             alignment: center;
             Button {
-                text: "Сохранить стиль";
+                text: "Сохранить";
                 icon: Icons.save;
                 has-icon: true;
                 variant: ButtonVariant.tonal;
@@ -587,25 +679,25 @@ component StylesTab inherits Pane {
                 }
             }
         }
-        VerticalLayout {
-            alignment: center;
-            Button {
-                text: "Импорт…";
-                icon: Icons.upload;
-                has-icon: true;
-                variant: ButtonVariant.text;
-                tooltip: "Добавить стиль из файла .lvxstyle";
-                clicked => {
-                    Gfx.plate-style-import();
-                }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Импорт из файла…";
+            icon: Icons.upload;
+            has-icon: true;
+            variant: ButtonVariant.text;
+            tooltip: "Добавить стиль из файла .lvxstyle";
+            clicked => {
+                Gfx.plate-style-import();
             }
         }
     }
 }
 
-component ShowTab inherits Pane {
+component ShowMain inherits Pane {
     property <bool> new-layer;
-    Caption { text: "СЛОЙ"; }
+    Head { text: "СЛОЙ"; tip: "Плашки разных слоёв идут в эфир одновременно и управляются отдельно."; }
     HorizontalLayout {
         spacing: Theme.sp2;
         Select {
@@ -631,16 +723,16 @@ component ShowTab inherits Pane {
             }
         }
     }
+    if root.new-layer: TextField {
+        label: "Название слоя";
+        placeholder: "Гости, Анонсы, Срочно…";
+        text <=> Gfx.new-layer-name;
+    }
     if root.new-layer: HorizontalLayout {
         spacing: Theme.sp2;
-        TextField {
-            horizontal-stretch: 1;
-            label: "Название слоя";
-            placeholder: "Гости, Анонсы, Срочно…";
-            text <=> Gfx.new-layer-name;
-        }
         VerticalLayout {
             alignment: center;
+            horizontal-stretch: 1;
             Checkbox {
                 text: "В эфире одна плашка слоя";
                 checked <=> Gfx.new-layer-exclusive;
@@ -658,10 +750,10 @@ component ShowTab inherits Pane {
             }
         }
     }
-    Hint {
-        text: "Плашки разных слоёв идут в эфир одновременно и управляются отдельно.";
+    Head {
+        text: "АНИМАЦИЯ ПЛАШКИ";
+        tip: Gfx.pv-on ? "Порядок: появление плашки, затем вход видео; при скрытии — выход видео, затем исчезновение." : "";
     }
-    Caption { text: "АНИМАЦИЯ ПЛАШКИ"; }
     HorizontalLayout {
         spacing: Theme.sp2;
         Select {
@@ -684,22 +776,33 @@ component ShowTab inherits Pane {
                 Gfx.props-changed();
             }
         }
-        Field { width: 140px; label: "Длительность, мс"; text <=> Gfx.a-ms; mono: true; }
     }
-    if Gfx.pv-on: Hint {
-        text: "Порядок: появление плашки, затем вход видео; при скрытии — выход видео, затем исчезновение.";
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Field { horizontal-stretch: 1; label: "Длительность, мс"; text <=> Gfx.a-ms; mono: true; }
+        Field {
+            horizontal-stretch: 1;
+            label: "Скрыть через, с";
+            text <=> Gfx.pl-auto-hide;
+            placeholder: "не скрывать";
+            mono: true;
+        }
+        VerticalLayout {
+            alignment: center;
+            InfoTip { text: "Автоскрытие — и при ручном показе, и по правилу: плашка уходит сама через столько секунд после появления."; }
+        }
     }
-    if Gfx.pv-on: Caption { text: "ТЕКСТ ПОВЕРХ ВИДЕО"; }
+}
+
+component ShowText inherits Pane {
+    if Gfx.pv-on: Head { text: "ТЕКСТ ПОВЕРХ ВИДЕО"; tip: "Задержка — от начала видео; уходит текст тем же эффектом в начале выхода видео."; }
+    if Gfx.pv-on: EffectSelect { label: "Появление текста"; current-index <=> Gfx.pv-text-effect; }
     if Gfx.pv-on: HorizontalLayout {
         spacing: Theme.sp2;
-        EffectSelect { horizontal-stretch: 2; label: "Появление текста"; current-index <=> Gfx.pv-text-effect; }
         Field { min-width: 72px; horizontal-stretch: 1; label: "Задержка, мс"; text <=> Gfx.pv-text-delay; mono: true; }
         Field { min-width: 72px; horizontal-stretch: 1; label: "Длительность, мс"; text <=> Gfx.pv-text-ms; mono: true; }
     }
-    if Gfx.pv-on: Hint {
-        text: "Задержка — от начала видео; уходит текст тем же эффектом в начале выхода видео.";
-    }
-    Caption { text: "СТРОКИ ПО ОЧЕРЕДИ"; }
+    Head { text: "СТРОКИ ПО ОЧЕРЕДИ"; }
     Switch {
         text: "Строки появляются по одной, уходят в обратном порядке";
         checked <=> Gfx.pl-cascade;
@@ -707,27 +810,52 @@ component ShowTab inherits Pane {
             Gfx.props-changed();
         }
     }
+    if Gfx.pl-cascade: EffectSelect { label: "Как появляется строка"; current-index <=> Gfx.pl-cascade-effect; }
     if Gfx.pl-cascade: HorizontalLayout {
         spacing: Theme.sp2;
-        EffectSelect { horizontal-stretch: 2; label: "Как появляется строка"; current-index <=> Gfx.pl-cascade-effect; }
         Field { min-width: 72px; horizontal-stretch: 1; label: "Шаг, мс"; text <=> Gfx.pl-cascade-step; mono: true; }
         Field { min-width: 72px; horizontal-stretch: 1; label: "Длительность, мс"; text <=> Gfx.pl-cascade-ms; mono: true; }
     }
-    Caption { text: "АВТОСКРЫТИЕ"; }
-    HorizontalLayout {
-        spacing: Theme.sp2;
-        Field {
-            width: 200px;
-            label: "Скрыть через, с";
-            text <=> Gfx.pl-auto-hide;
-            placeholder: "не скрывать";
-            mono: true;
-        }
-        Hint {
-            horizontal-stretch: 1;
-            vertical-alignment: center;
-            text: "И при ручном показе, и по правилу: плашка уходит сама через столько секунд после появления.";
-        }
+}
+
+// The open tab: its two parts side by side on a wide dialog (the left one
+// narrower on «Строки» and «Текст», where it is the list of lines), one
+// under the other on a narrow one.
+component TabBody inherits VerticalLayout {
+    in property <bool> wide;
+    property <length> gap: Theme.sp6;
+    property <length> list-w: clamp(self.width * 0.32, 260px, 380px);
+    property <length> half: (self.width - gap) / 2;
+    alignment: start;
+    if wide: HorizontalLayout {
+        spacing: root.gap;
+        if Gfx.pe-tab == 0: LinesColumn { width: root.list-w; }
+        if Gfx.pe-tab == 0: LinesDetail { horizontal-stretch: 1; }
+        if Gfx.pe-tab == 1: LinesColumn { width: root.list-w; }
+        if Gfx.pe-tab == 1: TextDetail { horizontal-stretch: 1; }
+        if Gfx.pe-tab == 2: BackgroundMain { width: root.half; }
+        if Gfx.pe-tab == 2: BackgroundMore { width: root.half; }
+        if Gfx.pe-tab == 3: LayoutLines { width: root.half; }
+        if Gfx.pe-tab == 3: LayoutPicture { width: root.half; }
+        if Gfx.pe-tab == 4: StylesReady { width: root.half; }
+        if Gfx.pe-tab == 4: StylesMine { width: root.half; }
+        if Gfx.pe-tab == 5: ShowMain { width: root.half; }
+        if Gfx.pe-tab == 5: ShowText { width: root.half; }
+    }
+    if !wide: VerticalLayout {
+        spacing: Theme.sp4;
+        if Gfx.pe-tab == 0: LinesColumn { }
+        if Gfx.pe-tab == 0: LinesDetail { }
+        if Gfx.pe-tab == 1: LinesColumn { }
+        if Gfx.pe-tab == 1: TextDetail { }
+        if Gfx.pe-tab == 2: BackgroundMain { }
+        if Gfx.pe-tab == 2: BackgroundMore { }
+        if Gfx.pe-tab == 3: LayoutLines { }
+        if Gfx.pe-tab == 3: LayoutPicture { }
+        if Gfx.pe-tab == 4: StylesReady { }
+        if Gfx.pe-tab == 4: StylesMine { }
+        if Gfx.pe-tab == 5: ShowMain { }
+        if Gfx.pe-tab == 5: ShowText { }
     }
 }
 
@@ -809,8 +937,17 @@ component Preview inherits Rectangle {
             border-color: #38bdf8.with-alpha(0.8);
         }
     }
-    // up close or on the frame
-    SegmentedButton {
+    // up close or on the frame; on a surface of the theme: the preview is
+    // dark in a light theme too
+    Rectangle {
+        x: 12px;
+        y: 12px;
+        width: 220px;
+        height: seg.height;
+        border-radius: self.height / 2;
+        background: Theme.color.surface-container-highest;
+    }
+    seg := SegmentedButton {
         x: 12px;
         y: 12px;
         width: 220px;
@@ -944,6 +1081,7 @@ export component PlateEditorDialog inherits Dialog {
         }
         if Gfx.pv-on && Gfx.pv-duration > 0: VideoTime { }
         TabStrip {
+            fit: true;
             tabs: [{ text: "Строки" }, { text: "Текст" }, { text: "Фон" }, { text: "Раскладка" }, { text: "Стили" }, { text: "Показ" }];
             selected <=> Gfx.pe-tab;
         }
@@ -952,20 +1090,14 @@ export component PlateEditorDialog inherits Dialog {
             min-height: 200px;
             content-width: self.visible-width;
             horizontal-scrollbar-policy: always-off;
-            HorizontalLayout {
+            VerticalLayout {
                 width: sv.visible-width;
                 alignment: start;
-                padding-top: Theme.sp2;
-                padding-right: Theme.sp3;
-                VerticalLayout {
-                    width: min(sv.visible-width - Theme.sp3, 760px);
-                    alignment: start;
-                    if Gfx.pe-tab == 0: LinesTab { }
-                    if Gfx.pe-tab == 1: TextTab { }
-                    if Gfx.pe-tab == 2: BackgroundTab { }
-                    if Gfx.pe-tab == 3: LayoutTab { }
-                    if Gfx.pe-tab == 4: StylesTab { }
-                    if Gfx.pe-tab == 5: ShowTab { }
+                padding-top: Theme.sp3;
+                padding-right: Theme.sp4;
+                padding-bottom: Theme.sp2;
+                TabBody {
+                    wide: sv.visible-width >= 760px;
                 }
             }
         }

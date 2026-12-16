@@ -15,14 +15,19 @@ export struct TabItem {
 export component TabStrip inherits Rectangle {
     in property <[TabItem]> tabs;
     in-out property <int> selected: 0;
+    // labels as wide as their text, from the left edge (a wide dialog:
+    // equal-width tabs across it drift apart)
+    in property <bool> fit;
     callback changed(int);
 
     height: Theme.dense(40px, 44px);
     accessible-role: tab-list;
 
     HorizontalLayout {
+        alignment: root.fit ? LayoutAlignment.start : LayoutAlignment.stretch;
+        spacing: root.fit ? Theme.sp1 : 0;
         for t[i] in root.tabs: Interactive {
-            horizontal-stretch: 1;
+            horizontal-stretch: root.fit ? 0 : 1;
             min-width: 0;
             radius: 0;
             state-tint: root.selected == i ? Theme.color.primary : Theme.color.on-surface;
@@ -39,8 +44,8 @@ export component TabStrip inherits Rectangle {
                 }
             }
             HorizontalLayout {
-                padding-left: Theme.sp1;
-                padding-right: Theme.sp1;
+                padding-left: root.fit ? Theme.sp4 : Theme.sp1;
+                padding-right: root.fit ? Theme.sp4 : Theme.sp1;
                 spacing: Theme.sp1;
                 alignment: center;
                 Label {

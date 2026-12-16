@@ -75,10 +75,9 @@ component FieldLine inherits ListRow {
     }
 }
 
-// The plate's lines: the list (select, reorder, remove), a new line, the
-// name and text of the selected one. In the side panel and in the editor.
-export component PlateLines inherits VerticalLayout {
-    spacing: Theme.sp3;
+// The list of the plate's lines (select, reorder, remove) and a new line.
+export component PlateLineList inherits VerticalLayout {
+    spacing: Theme.sp1;
     Rectangle {
         border-radius: Theme.radius-m;
         background: Theme.color.surface-container;
@@ -103,6 +102,12 @@ export component PlateLines inherits VerticalLayout {
             }
         }
     }
+}
+
+// The lines and the name and text of the selected one: the side panel.
+export component PlateLines inherits VerticalLayout {
+    spacing: Theme.sp3;
+    PlateLineList { }
     Field {
         label: "Название строки";
         text <=> Gfx.pl-label;
