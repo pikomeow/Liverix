@@ -3,6 +3,8 @@
 // (Выход и запись › Сценарии), the action schedule and premieres
 // (Сетка вещания › Действия / Премьеры), one editor for all of them.
 
+import { DateValue } from "../components/date-field.slint";
+
 export struct MacroTile {
     index: int,
     id: string,
@@ -28,7 +30,8 @@ export struct AutoRow {
 // One action of a chain in the editor.
 export struct ActionRow {
     kind: int,
-    // "" no argument, "select" one of `options`, "text", "secs"
+    // "" no argument, "select" one of `options`, "media" (a clip of `options`,
+    // chosen in the library picker), "text", "secs"
     arg-kind: string,
     arg-label: string,
     options: [string],
@@ -92,8 +95,15 @@ export global Auto {
     in property <string> cooldown;
     // schedule
     in property <string> at;
+    // `at` for the time picker (-1: not a time)
+    in property <int> at-hour: -1;
+    in property <int> at-minute: -1;
     in property <[bool]> days;
     in property <string> date;
+    // `date` / `premiere-date` for the calendar (year 0: none), and today
+    in property <DateValue> date-value;
+    in property <DateValue> premiere-date-value;
+    in property <DateValue> today;
     // premiere
     in property <string> premiere-date;
     in property <int> premiere-media;
@@ -118,6 +128,9 @@ export global Auto {
     callback action-add(int);
     callback action-remove(int, int);
     callback action-move(int, int, int);
+    // the library picker for a clip: list 0 / 1 and the action's index;
+    // list -1: the clip of the premiere
+    callback pick-media(int, int);
     callback editor-save();
     callback editor-test();
 }

@@ -13,6 +13,7 @@ import { CircularProgress } from "../../components/feedback.slint";
 import { Timeline, MultiDayStrip } from "../../components/timeline.slint";
 import { Grid } from "../../state/schedule-state.slint";
 import { App } from "../../state/app-state.slint";
+import { Auto } from "../../state/automation-state.slint";
 
 export component TimelinePanel inherits Rectangle {
     // own width: the block sheet takes part of the screen
@@ -140,6 +141,7 @@ export component TimelinePanel inherits Rectangle {
         if Grid.mode == 0: Timeline {
             height: 150px;
             segments: Grid.segments;
+            markers: Grid.markers;
             view-start <=> Grid.view-start;
             view-span <=> Grid.view-span;
             now: Grid.now;
@@ -156,6 +158,9 @@ export component TimelinePanel inherits Rectangle {
             }
             view-changed => {
                 Grid.view-changed();
+            }
+            marker-clicked(m) => {
+                Auto.edit(m.kind, m.index);
             }
         }
         if Grid.mode == 1: MultiDayStrip {

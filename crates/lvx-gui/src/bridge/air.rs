@@ -194,26 +194,35 @@ pub fn queue_changed(c: &mut Ctx) {
     let mut last_block = None;
     // looked up once, not per row: the queue is rebuilt every few seconds
     let scene_ids: std::collections::HashSet<&str> = c.model.library.iter().filter(|m| m.is_scene()).map(|m| m.id.as_str()).collect();
-    let rows: Vec<QueueRow> = r
-        .items
-        .iter()
-        .skip(skip)
-        .take(300)
-        .map(|it| {
-            let block_start = it.block_key != last_block;
-            last_block = it.block_key.clone();
-            let scene = !it.media.is_empty() && scene_ids.contains(it.media.as_str());
-            let why = why_of(&c.model, it, scene);
-            let mut row = queue_row(it, why, block_start, cur.as_deref() == Some(it.uid.as_str()), nxt.as_deref() == Some(it.uid.as_str()));
-            if scene {
-                row.kind = "scene".into();
-            }
-            row
-        })
-        .collect();
+    // timed actions and premieres run by the clock, apart from the plan:
+    // their marks go between the items, from now to the end of the plan
+    let now = chrono::Local::now().naive_local();
+    let shown = r.items.iter().skip(skip).take(300);
+    let until = shown.clone().next_back().map_or(now, |it| it.end()).max(now + chrono::Duration::hours(24));
+    let marks = super::automation::marks(c, now, until);
+    let mut marks = marks.iter().peekable();
+    let mut item_row = |it: &RundownItem| {
+        let block_start = it.block_key != last_block;
+        last_block = it.block_key.clone();
+        let scene = !it.media.is_empty() && scene_ids.contains(it.media.as_str());
+        let why = why_of(&c.model, it, scene);
+        let mut row = queue_row(it, why, block_start, cur.as_deref() == Some(it.uid.as_str()), nxt.as_deref() == Some(it.uid.as_str()));
+        if scene {
+            row.kind = "scene".into();
+        }
+        row
+    };
+    let mut rows: Vec<QueueRow> = Vec::new();
+    for it in shown {
+        while let Some(m) = marks.next_if(|m| m.at <= it.start) {
+            rows.push(mark_row(m));
+        }
+        rows.push(item_row(it));
+    }
+    rows.extend(marks.map(mark_row));
     // same length (the usual case): changed rows only, the list keeps its place
     let current = a.get_queue();
-    if current.row_count() == rows.len() && rows.len() > 0 {
+    if current.row_count() == rows.len() && !rows.is_empty() {
         for (i, r) in rows.into_iter().enumerate() {
             if current.row_data(i).as_ref() != Some(&r) {
                 current.set_row_data(i, r);
@@ -255,6 +264,9 @@ fn is_scene(m: &crate::model::Model, it: &RundownItem) -> bool {
 
 /// Context menu of a queue row.
 fn queue_action(c: &mut Ctx, uid: &str, action: &str) {
+    if open_mark(c, uid) {
+        return;
+    }
     let Some(it) = c.model.rundown.items.iter().find(|it| it.uid == uid).cloned() else { return };
     match action {
         "details" => inspect_queue(c, uid),
@@ -309,6 +321,9 @@ fn time_until(ms: i64) -> String {
 /// The "Подробности" window of a queue item: timing, place in the plan,
 /// the file and its streams, tags and the fields of the item.
 fn inspect_queue(c: &mut Ctx, uid: &str) {
+    if open_mark(c, uid) {
+        return;
+    }
     let Some(it) = c.model.rundown.items.iter().find(|it| it.uid == uid).cloned() else { return };
     let Some(ui) = c.window() else { return };
     let m = c.model.library.iter().find(|m| m.id == it.media).cloned();
@@ -485,6 +500,42 @@ pub fn detail_thumb(c: &mut Ctx, media: &str) {
         d.has_thumb = true;
         air.set_detail(d);
     }
+}
+
+/// Uid of a queue row standing for a timed action or a premiere.
+const MARK_UID: &str = "auto:";
+
+/// A timed action or a premiere in the queue: its time and name, what it
+/// does; it has no length.
+fn mark_row(m: &super::automation::Mark) -> QueueRow {
+    QueueRow {
+        uid: format!("{MARK_UID}{}:{}", m.kind, m.index).into(),
+        media: SharedString::new(),
+        start: m.at.format("%H:%M:%S").to_string().into(),
+        end: m.at.format("%H:%M:%S").to_string().into(),
+        duration: SharedString::new(),
+        title: m.name.as_str().into(),
+        kind: if m.kind == "premiere" { "premiere" } else { "action" }.into(),
+        block: SharedString::new(),
+        note: m.detail.as_str().into(),
+        block_start: false,
+        current: false,
+        next: false,
+        main: false,
+    }
+}
+
+/// The automation item a mark row stands for: (kind, index).
+fn mark_of(uid: &str) -> Option<(String, usize)> {
+    let (kind, i) = uid.strip_prefix(MARK_UID)?.split_once(':')?;
+    Some((kind.to_string(), i.parse().ok()?))
+}
+
+/// A mark row clicked: its editor.
+fn open_mark(c: &mut Ctx, uid: &str) -> bool {
+    let Some((kind, i)) = mark_of(uid) else { return false };
+    super::automation::edit(c, &kind, i);
+    true
 }
 
 pub fn queue_row(it: &RundownItem, why: Option<String>, block_start: bool, current: bool, next: bool) -> QueueRow {

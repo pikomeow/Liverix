@@ -1,6 +1,6 @@
 // Data contract of the Broadcast grid screen (src/bridge/schedule.rs).
 
-import { TimelineSegment, DayRow } from "../components/timeline.slint";
+import { TimelineSegment, TimelineMarker, DayRow } from "../components/timeline.slint";
 
 export struct BlockRow {
     index: int,
@@ -86,6 +86,8 @@ export global Grid {
 
     // timeline
     in property <[TimelineSegment]> segments;
+    // timed actions and premieres of the day (run by the clock, not planned)
+    in property <[TimelineMarker]> markers;
     in-out property <float> view-start: 0;
     in-out property <float> view-span: 1440;
     in property <float> now: -1;

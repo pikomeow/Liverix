@@ -13,6 +13,8 @@ import { Air, QueueRow } from "../../state/air-state.slint";
 export component QueueRowView inherits ListRow {
     in property <QueueRow> item;
     in property <bool> show-block: true;
+    // a timed action or a premiere: run by the clock, not an item of the plan
+    property <bool> mark: item.kind == "action" || item.kind == "premiere";
     height: Theme.dense(52px, 72px);
 
     current: item.current;
@@ -29,8 +31,8 @@ export component QueueRowView inherits ListRow {
         text: root.item.start;
         mono: true;
         type-style: Theme.body-small;
-        color: root.item.block-start ? Theme.color.on-surface : Theme.color.on-surface-variant;
-        font-weight: root.item.block-start ? 600 : 400;
+        color: root.mark ? Theme.color.tertiary : root.item.block-start ? Theme.color.on-surface : Theme.color.on-surface-variant;
+        font-weight: root.item.block-start || root.mark ? 600 : 400;
     }
     VerticalLayout {
         alignment: center;
@@ -49,13 +51,14 @@ export component QueueRowView inherits ListRow {
             color: root.item.kind == "gap" ? Theme.color.error : Theme.color.on-surface;
         }
         Label {
-            text: (root.item.current ? "● В эфире · " : root.item.next ? "Следующий · " : "") + Kinds.name-of(root.item.kind)
+            text: root.mark ? Kinds.name-of(root.item.kind) + " · " + root.item.note
+                : (root.item.current ? "● В эфире · " : root.item.next ? "Следующий · " : "") + Kinds.name-of(root.item.kind)
                 + (!root.show-block && root.item.block != "" ? " · " + root.item.block : "");
             overflow: elide;
             type-style: Theme.label-small;
             color: Kinds.color-of(root.item.kind);
         }
-        if root.item.note != "" && Theme.compact == false: Label {
+        if !root.mark && root.item.note != "" && Theme.compact == false: Label {
             text: root.item.note;
             type-style: Theme.label-small;
             color: Theme.color.on-surface-variant;
@@ -78,7 +81,9 @@ export component QueueRowView inherits ListRow {
 
     menu := Menu {
         menu-width: 260px;
-        entries: root.item.current ? [
+        entries: root.mark ? [
+            { id: "edit", text: "Изменить…", icon: Icons.edit, has-icon: true, enabled: true },
+        ] : root.item.current ? [
             { id: "skip", text: "Пропустить…", icon: Icons.skip-next, has-icon: true, enabled: true },
             { id: "restart", text: "Начать заново…", icon: Icons.replay, has-icon: true, enabled: root.item.media != "" },
             { id: "queue-again", text: "Повторить после текущего", icon: Icons.queue-music, has-icon: true, enabled: root.item.media != "", divider: true },

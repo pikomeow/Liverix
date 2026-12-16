@@ -17,7 +17,7 @@ use super::picker::{self, Target};
 use super::{Ctx, vec_model, with};
 use crate::logic::timeline::{self, Segment};
 use crate::logic::undo::History;
-use crate::shell::{AppWindow, BlockDetails, BlockRow, DayChip, DayRow, ExceptionRow, Grid, TimelineSegment};
+use crate::shell::{AppWindow, BlockDetails, BlockRow, DayChip, DayRow, ExceptionRow, Grid, TimelineMarker, TimelineSegment};
 
 const WEEK: [(Weekday, &str); 7] = [
     (Weekday::Mon, "Пн"),
@@ -1043,6 +1043,30 @@ fn to_ui(s: &Segment, lane: i32, selected: bool, movable: bool) -> TimelineSegme
     }
 }
 
+/// Timed actions and premieres of `day` as marks on its timeline.
+fn day_marks(c: &Ctx, day: NaiveDate) -> slint::ModelRc<TimelineMarker> {
+    let from = day_start(day);
+    let marks = super::automation::marks(c, from, from + chrono::Duration::days(1));
+    vec_model(
+        marks
+            .into_iter()
+            .map(|m| TimelineMarker {
+                at: (m.at - from).num_seconds() as f32 / 60.0,
+                time: m.at.format("%H:%M").to_string().into(),
+                title: m.name.into(),
+                detail: m.detail.into(),
+                kind: m.kind.into(),
+                index: m.index as i32,
+            })
+            .collect(),
+    )
+}
+
+/// Timed actions or premieres changed: their marks on the timeline.
+pub fn marks_changed(c: &mut Ctx) {
+    timeline_changed(c);
+}
+
 fn timeline_changed(c: &mut Ctx) {
     let Some(ui) = c.window() else { return };
     let g = ui.global::<Grid>();
@@ -1077,6 +1101,7 @@ fn timeline_changed(c: &mut Ctx) {
                         format!("{} {}", WEEK[day.weekday().num_days_from_monday() as usize].1, day.format("%d")).into()
                     },
                     segments: vec_model(segs.iter().map(|s| to_ui(s, 0, false, false)).collect()),
+                    markers: day_marks(c, day),
                 }
             })
             .collect();
@@ -1103,6 +1128,7 @@ fn timeline_changed(c: &mut Ctx) {
     ui_segs.extend(timeline::actual(&c.grid.asrun, day).iter().map(|s| to_ui(s, 1, false, false)));
     c.grid.seg_blocks.resize(ui_segs.len(), None);
     g.set_segments(vec_model(ui_segs));
+    g.set_markers(day_marks(c, day));
     let weekday = WEEK[day.weekday().num_days_from_monday() as usize].1;
     g.set_date_label(
         format!(

@@ -1,0 +1,43 @@
+// Field that shows the chosen media item and opens the library picker
+// (search, kinds, previews) instead of a long dropdown of every clip.
+
+import { Theme } from "../theme/tokens.slint";
+import { Icons } from "../theme/icons.slint";
+import { Label } from "label.slint";
+import { PickerField } from "picker-field.slint";
+
+export component MediaField inherits VerticalLayout {
+    in property <string> label;
+    // the item as shown ("Title (id)"); empty: `placeholder`
+    in property <string> value;
+    in property <string> placeholder: "Выбрать в медиатеке…";
+    in property <bool> enabled: true;
+    in property <string> error;
+    in property <color> container-color: Theme.color.surface;
+    callback pick();
+
+    spacing: Theme.sp1;
+    min-width: 160px;
+
+    PickerField {
+        label: root.label;
+        value: root.value;
+        placeholder: root.placeholder;
+        enabled: root.enabled;
+        invalid: root.error != "";
+        container-color: root.container-color;
+        leading-icon: Icons.movie;
+        trailing-icon: Icons.video-library;
+        trailing-tint: Theme.color.primary;
+        clicked => {
+            root.pick();
+        }
+    }
+
+    if root.error != "": Label {
+        x: Theme.sp4;
+        text: root.error;
+        type-style: Theme.body-small;
+        color: Theme.color.error;
+    }
+}

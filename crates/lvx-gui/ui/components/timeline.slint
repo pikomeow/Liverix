@@ -25,6 +25,17 @@ export struct TimelineSegment {
     movable: bool,
 }
 
+// A moment the engine acts on by the clock, apart from the plan: a timed
+// action or a premiere (`kind` and `index` as `Auto.edit` takes them).
+export struct TimelineMarker {
+    at: float,
+    time: string,
+    title: string,
+    detail: string,
+    kind: string,
+    index: int,
+}
+
 export global TimeFmt {
     // minutes → "HH:MM" (wraps at 24h)
     public pure function hm(minutes: float) -> string {
@@ -37,6 +48,7 @@ export global TimeFmt {
 
 export component Timeline inherits Rectangle {
     in property <[TimelineSegment]> segments;
+    in property <[TimelineMarker]> markers;
     // visible window
     in-out property <float> view-start: 0;
     in-out property <float> view-span: 1440;
@@ -47,6 +59,7 @@ export component Timeline inherits Rectangle {
     callback segment-double-clicked(int);
     callback segment-moved(int, float);
     callback view-changed(float, float);
+    callback marker-clicked(TimelineMarker);
 
     property <length> ruler-height: 24px;
     property <length> lane-top: ruler-height + 6px;
@@ -203,6 +216,67 @@ export component Timeline inherits Rectangle {
         }
     }
 
+    // timed actions and premieres: a line through the lanes, a flag with
+    // the time and the name at the foot of the planned lane (staggered)
+    for m in root.markers: Rectangle {
+        property <bool> shown: root.x-of(m.at) >= -2px && root.x-of(m.at) <= root.width;
+        x: root.x-of(m.at) - 1px;
+        y: root.ruler-height;
+        height: root.height - root.ruler-height;
+        visible: self.shown;
+        width: 2px;
+        background: Kinds.color-of(m.kind == "premiere" ? "premiere" : "action");
+    }
+    // flags after all lines, so a later line never crosses an earlier flag
+    for m[i] in root.markers: Rectangle {
+        property <bool> shown: root.x-of(m.at) >= -200px && root.x-of(m.at) <= root.width;
+        x: root.x-of(m.at);
+        y: root.ruler-height;
+        width: 0;
+        height: root.height - root.ruler-height;
+        visible: self.shown;
+        flag := Rectangle {
+            property <bool> hovered: touch.has-hover;
+            x: -1px;
+            y: root.planned-height + 6px - self.height - 4px - mod(i, 2) * (self.height + 4px);
+            width: min(row.preferred-width, 200px);
+            height: 22px;
+            border-radius: 11px;
+            background: Kinds.color-of(m.kind == "premiere" ? "premiere" : "action").with-alpha(self.hovered ? 1 : 0.9);
+            drop-shadow-blur: 2px;
+            drop-shadow-color: Theme.color.shadow.with-alpha(0.3);
+            clip: true;
+            accessible-role: button;
+            accessible-label: m.time + " " + m.title + ". " + m.detail;
+            row := HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 8px;
+                spacing: 4px;
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        source: Kinds.icon-of(m.kind == "premiere" ? "premiere" : "action");
+                        size: 14px;
+                        tint: Theme.color.on-tertiary;
+                    }
+                }
+                Label {
+                    text: m.time + " " + m.title;
+                    type-style: Theme.label-small;
+                    vertical-alignment: center;
+                    color: Theme.color.on-tertiary;
+                    overflow: elide;
+                }
+            }
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.marker-clicked(m);
+                }
+            }
+        }
+    }
+
     // current time
     if root.now >= root.view-start && root.now <= root.view-start + root.view-span: Rectangle {
         x: root.x-of(root.now) - 1px;
@@ -231,6 +305,7 @@ export component Timeline inherits Rectangle {
 export struct DayRow {
     label: string,
     segments: [TimelineSegment],
+    markers: [TimelineMarker],
 }
 
 export component MultiDayStrip inherits Rectangle {
@@ -278,6 +353,15 @@ export component MultiDayStrip inherits Rectangle {
             background: seg.gap ? Theme.color.error : Kinds.color-of(seg.kind).with-alpha(0.8);
             border-width: seg.conflict ? 1px : 0;
             border-color: Theme.color.error;
+        }
+        // timed actions and premieres: a tick through the row
+        for m in day.markers: Rectangle {
+            x: root.label-width + (root.width - root.label-width - 8px) * m.at / 1440 - 1px;
+            y: -3px;
+            width: 3px;
+            height: root.row-height + 6px;
+            border-radius: 1px;
+            background: Kinds.color-of(m.kind == "premiere" ? "premiere" : "action");
         }
         if d == root.now-day && root.now >= 0: Rectangle {
             x: root.label-width + (root.width - root.label-width - 8px) * root.now / 1440;

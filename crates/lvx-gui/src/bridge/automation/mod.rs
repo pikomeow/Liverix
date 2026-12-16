@@ -14,7 +14,10 @@ use slint::{Color, ComponentHandle, Model, SharedString};
 
 use lvx_core::automation::{Action, Automation, ItemFilter, Macro, Premiere, Scenario, SignalKind, TimedAction, Trigger};
 
-use self::editor::{ACTIONS, Choices, Kind, Step, action_edited, draft, editor_save, editor_test, field_edited, labels, open, show_editor};
+pub use self::editor::media_picked;
+use self::editor::{
+    ACTIONS, Choices, Kind, Step, action_edited, draft, editor_save, editor_test, field_edited, labels, open, pick_media, show_editor,
+};
 pub use self::simulcast::load_simulcast;
 use self::simulcast::{SIM, channel_name, target_problems};
 use super::{Ctx, same_rows, with};
@@ -118,8 +121,14 @@ pub fn connect(ui: &AppWindow) {
             show_editor(c);
         })
     });
+    g.on_pick_media(|list, i| with(move |c| pick_media(c, list, i.max(0) as usize)));
     g.on_editor_save(|| with(editor_save));
     g.on_editor_test(|| with(editor_test));
+}
+
+/// Open the editor of a timed action, a premiere… (`kind` as `Auto.edit`).
+pub fn edit(c: &mut Ctx, kind: &str, i: usize) {
+    open(c, Kind::parse(kind), Some(i));
 }
 
 fn save(c: &mut Ctx, a: Automation) {
@@ -219,6 +228,55 @@ fn remove(c: &mut Ctx, kind: &str, i: usize) {
         }
         save(c, a);
     });
+}
+
+// ---------------------------------------------------------------- marks
+
+/// A timed action or a premiere at its moment: the engine runs them by
+/// the clock, apart from the plan, so the queue of «Эфир» and the
+/// timeline of «Сетка вещания» put them in as marks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    pub at: NaiveDateTime,
+    /// "timer" or "premiere" (as `Auto.edit` takes it).
+    pub kind: &'static str,
+    pub index: usize,
+    pub name: String,
+    pub detail: String,
+}
+
+/// Every run of the enabled timed actions and premieres in `[from, to)`,
+/// in time order.
+pub fn marks(c: &Ctx, from: NaiveDateTime, to: NaiveDateTime) -> Vec<Mark> {
+    let a = &c.model.automation;
+    if to <= from {
+        return Vec::new();
+    }
+    let ch = Choices::of(c);
+    let summary = |actions: &[Action]| actions.iter().map(|x| ch.label(x)).collect::<Vec<_>>().join(" → ");
+    let mut out = Vec::new();
+    for (i, t) in a.timers.iter().enumerate() {
+        let name = if t.name.is_empty() { summary(&t.actions) } else { t.name.clone() };
+        let detail = summary(&t.actions);
+        // `due` looks after its `from`: start a moment earlier to keep `from` itself
+        let mut cur = from - chrono::Duration::seconds(1);
+        // `to` is exclusive
+        let last = to - chrono::Duration::seconds(1);
+        while let Some(at) = t.due(cur, last) {
+            out.push(Mark { at, kind: "timer", index: i, name: name.clone(), detail: detail.clone() });
+            cur = at;
+        }
+    }
+    for (i, p) in a.premieres.iter().enumerate() {
+        if p.enabled && p.at >= from && p.at < to {
+            let media = ch.media.iter().find(|(id, _)| *id == p.media).map_or(p.media.as_str(), |(_, l)| l.as_str());
+            out.push(Mark {
+                at: p.at, kind: "premiere", index: i, name: p.title.clone(), detail: format!("Премьера: ролик «{media}»")
+            });
+        }
+    }
+    out.sort_by_key(|m| m.at);
+    out
 }
 
 // ---------------------------------------------------------------- screen
@@ -413,6 +471,9 @@ pub fn refresh(c: &mut Ctx) {
     g.set_paused(a.paused);
     g.set_can_edit(true);
     g.set_media_options(labels(&ch.media));
+    // the marks of timed actions and premieres in «Эфир» and «Сетка вещания»
+    super::air::queue_changed(c);
+    super::schedule::marks_changed(c);
 }
 
 /// Snapshots: sample buttons, scenarios, timers and premieres built from
