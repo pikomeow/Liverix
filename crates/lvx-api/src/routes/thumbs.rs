@@ -209,7 +209,7 @@ fn file_safe(id: &str) -> String {
 
 /// A scene shows its background item's picture (a colour background: the
 /// scene itself, which has none).
-fn scene_picture(d: &lvx_core::project::ChannelData, m: lvx_core::media::MediaItem) -> lvx_core::media::MediaItem {
+pub(super) fn scene_picture(d: &lvx_core::project::ChannelData, m: lvx_core::media::MediaItem) -> lvx_core::media::MediaItem {
     match m.scene.as_ref().map(|s| &s.background) {
         Some(lvx_core::media::scene::Background::Media { media }) => d.library.get(media).filter(|b| !b.is_scene()).cloned().unwrap_or(m),
         _ => m,

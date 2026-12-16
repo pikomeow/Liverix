@@ -33,6 +33,7 @@ pub mod jobs;
 pub mod journal;
 pub mod library;
 pub mod monitor;
+pub mod play;
 pub mod playlists;
 pub mod proposals;
 pub mod render;
@@ -98,6 +99,11 @@ pub fn router(state: AppState) -> Router {
         .route("/media/download/probe", post(download::probe))
         .route("/media/{media}/sponsor", post(download::sponsor_refresh))
         .route("/media/folders", get(library::folders).post(library::folder_op))
+        .route("/media/folder-icons", get(library::folder_icons))
+        .route("/media/categories", get(library::categories).post(library::category_op))
+        .route("/media/{media}/play/audio.pcm", get(play::audio))
+        .route("/media/{media}/play/video.mjpeg", get(play::video))
+        .route("/media/{media}/play/waveform.png", get(play::waveform))
         .route("/media/{media}/thumb.jpg", get(thumbs::thumb))
         .route("/media/{media}/preview.jpg", post(thumbs::preview))
         .route("/media/{media}/edit", post(edit::render))

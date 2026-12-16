@@ -266,6 +266,10 @@ async fn media_thumbnails() {
     // missing file and unknown media: no thumbnail
     assert_eq!(call(&app, "GET", "/api/v1/channels/main/media/a/thumb.jpg", None, None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(call(&app, "GET", "/api/v1/channels/main/media/zzz/thumb.jpg", None, None).await.0, StatusCode::NOT_FOUND);
+    for what in ["audio.pcm", "video.mjpeg?at=1000", "waveform.png"] {
+        assert_eq!(call(&app, "GET", &format!("/api/v1/channels/main/media/a/play/{what}"), None, None).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(call(&app, "GET", &format!("/api/v1/channels/main/media/zzz/play/{what}"), None, None).await.0, StatusCode::NOT_FOUND);
+    }
     std::fs::create_dir_all(dir.path().join("media")).unwrap();
     let ok = std::process::Command::new("ffmpeg")
         .args([
@@ -368,6 +372,35 @@ async fn media_copies_and_folders() {
             .await;
     assert_eq!(st, StatusCode::OK, "{body}");
     assert_eq!(body, r#"["Оформление","Оформление/Логотипы"]"#);
+    let (st, _) = call(
+        &app,
+        "POST",
+        "/api/v1/channels/main/media/folders",
+        None,
+        Some(r#"{"op":"icon","path":"Оформление/Логотипы","icon":"palette"}"#),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, body) = call(&app, "GET", "/api/v1/channels/main/media/folder-icons", None, None).await;
+    assert_eq!(body, r#"{"Оформление/Логотипы":"palette"}"#);
+
+    let (st, body) = call(
+        &app,
+        "POST",
+        "/api/v1/channels/main/media/categories",
+        None,
+        Some(r#"{"op":"create","name":"Спорт","icon":"sports-soccer"}"#),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert!(body.contains(r#"{"name":"Спорт","icon":"sports-soccer"}"#), "{body}");
+    let (st, _) =
+        call(&app, "POST", "/api/v1/channels/main/media/categories", None, Some(r#"{"op":"rename","name":"Спорт","to":"Футбол"}"#)).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, body) = call(&app, "GET", "/api/v1/channels/main/media/categories", None, None).await;
+    assert!(body.contains(r#"{"name":"Футбол","icon":"sports-soccer"}"#) && !body.contains("Спорт"), "{body}");
+    let (st, _) = call(&app, "POST", "/api/v1/channels/main/media/categories", None, Some(r#"{"op":"nope","name":"x"}"#)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
 
     let id = it["id"].as_str().unwrap();
     let (st, _) = call(&app, "DELETE", &format!("/api/v1/channels/main/media/{id}"), None, None).await;
