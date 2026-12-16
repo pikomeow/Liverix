@@ -188,6 +188,8 @@ pub struct UiPrefs {
     pub updates: UpdatePrefs,
     /// Volume of listening to the air (0.0 … 1.0).
     pub listen_volume: f32,
+    /// Volume of the library's viewer (0.0 … 1.0).
+    pub preview_volume: f32,
     /// Written to disk on change (off for headless tools).
     #[serde(skip)]
     pub persist: bool,
@@ -218,6 +220,7 @@ impl Default for UiPrefs {
             recent_graphics: Vec::new(),
             updates: UpdatePrefs::default(),
             listen_volume: 0.8,
+            preview_volume: 0.8,
             persist: true,
         }
     }
@@ -266,6 +269,7 @@ impl UiPrefs {
             self.preview_monitor_divisor = 0;
         }
         self.listen_volume = if self.listen_volume.is_finite() { self.listen_volume.clamp(0.0, 1.0) } else { 0.8 };
+        self.preview_volume = if self.preview_volume.is_finite() { self.preview_volume.clamp(0.0, 1.0) } else { 0.8 };
         let n = &mut self.notify;
         n.low_disk_gb = n.low_disk_gb.clamp(1, 10_000);
         n.repeat_secs = n.repeat_secs.clamp(5, 86_400);

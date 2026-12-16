@@ -1,4 +1,4 @@
-// Media library screen: folders | toolbar + table or tiles | edit sheet.
+// Media library screen: folders | toolbar + open folder + table or tiles | edit sheet.
 
 import { Theme } from "../../theme/tokens.slint";
 import { App } from "../../state/app-state.slint";
@@ -8,6 +8,7 @@ import { LibraryToolbar } from "toolbar.slint";
 import { MediaTable } from "media-table.slint";
 import { MediaEditSheet } from "edit-sheet.slint";
 import { FolderPanel } from "folder-panel.slint";
+import { FolderBar } from "folder-bar.slint";
 
 export component LibraryScreen inherits Page {
     // The sheet sits on top at the right edge instead of sharing a layout:
@@ -26,7 +27,12 @@ export component LibraryScreen inherits Page {
         }
         VerticalLayout {
             spacing: Theme.sp3;
-            LibraryToolbar { }
+            LibraryToolbar {
+                vertical-stretch: 0;
+            }
+            FolderBar {
+                vertical-stretch: 0;
+            }
             MediaTable {
                 vertical-stretch: 1;
             }

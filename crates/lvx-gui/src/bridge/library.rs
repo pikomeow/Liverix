@@ -29,6 +29,10 @@ pub struct LibraryState {
     edit_id: Option<String>,
     /// Explicit folders from the server (empty ones included).
     pub folders: Vec<String>,
+    /// Folder path → Material Symbols name.
+    pub folder_icons: std::collections::BTreeMap<String, String>,
+    /// Categories made by the user, with their icons (`/media/categories`).
+    pub own_categories: Vec<lvx_core::media::Category>,
     /// Display settings section of the edit sheet.
     pub display: super::media_display::DisplayState,
     /// Timecode events of the edit sheet.
@@ -114,7 +118,7 @@ pub fn connect(ui: &AppWindow) {
     g.on_check_files(|| with(check_files));
 }
 
-fn id_at(c: &Ctx, row: i32) -> Option<String> {
+pub(super) fn id_at(c: &Ctx, row: i32) -> Option<String> {
     let i = *c.lib.shown.get(usize::try_from(row).ok()?)?;
     Some(c.model.library.get(i)?.id.clone())
 }
@@ -128,7 +132,7 @@ fn is_own(c: &Ctx, path: &str) -> bool {
     path.replace('\\', "/").starts_with(&format!("channels/{}/media/", c.model.ch()))
 }
 
-fn format_of(m: &MediaItem) -> String {
+pub(super) fn format_of(m: &MediaItem) -> String {
     let p = &m.probe;
     let mut parts = Vec::new();
     if let Some(v) = &p.video {
@@ -223,6 +227,7 @@ fn media_row(c: &Ctx, row: usize, m: &MediaItem) -> MediaRow {
         checked: c.lib.checked.contains(&m.id),
         has_thumb: thumb.is_some(),
         thumb: thumb.unwrap_or_default(),
+        ..Default::default()
     }
 }
 
@@ -231,21 +236,27 @@ pub fn refresh(c: &mut Ctx) {
     super::forms::refresh(c);
     let Some(ui) = c.window() else { return };
     let g = ui.global::<Lib>();
-    c.lib.categories = filter::categories(&c.model.library);
+    c.lib.categories = super::categories::names(c);
     let mut cats = vec!["Все категории".to_string()];
     cats.extend(c.lib.categories.iter().cloned());
     let cat_idx = (g.get_category_index().max(0) as usize).min(cats.len() - 1);
+    let unfiltered = g.get_filter().trim().is_empty() && cat_idx == 0 && !g.get_problems_only() && g.get_kind_filter() < 0;
     let f = MediaFilter {
         text: g.get_filter().to_string(),
         kinds: usize::try_from(g.get_kind_filter()).ok().and_then(|i| KINDS.get(i).copied()).into_iter().collect(),
         category: (cat_idx > 0).then(|| cats[cat_idx].clone()),
         problems_only: g.get_problems_only(),
         folder: Some(g.get_folder().to_string()),
+        // browsing shows the open folder's own items under its subfolders;
+        // a search, a filter or "with subfolders" looks through the branch
+        folder_only: !g.get_flat() && unfiltered,
     };
     c.lib.shown = filter::select(&c.model.library, &f, SortKey::from_index(g.get_sort_key()), g.get_sort_desc());
     let ids: HashSet<&str> = c.model.library.iter().map(|m| m.id.as_str()).collect();
     c.lib.checked.retain(|id| ids.contains(id.as_str()));
-    let rows: Vec<MediaRow> = c.lib.shown.iter().enumerate().map(|(r, &i)| media_row(c, r, &c.model.library[i])).collect();
+    // browsing: "up" and the subfolders come first, like items of the list
+    let mut rows = if unfiltered { folders::entries(c, &g.get_folder(), !g.get_flat()) } else { Vec::new() };
+    rows.extend(c.lib.shown.iter().enumerate().map(|(r, &i)| media_row(c, r, &c.model.library[i])));
     // the same model is kept: changed rows are patched, the list keeps its
     // scroll position (a new model on every reload redrew everything)
     if c.lib.rows.row_count() == rows.len() {
@@ -260,6 +271,7 @@ pub fn refresh(c: &mut Ctx) {
     if g.get_items().as_any().downcast_ref::<VecModel<MediaRow>>().is_none_or(|m| !std::ptr::eq(m, &*c.lib.rows)) {
         g.set_items(c.lib.rows.clone().into());
     }
+    g.set_shown_count(c.lib.shown.len() as i32);
     let total: i64 = c.lib.shown.iter().map(|&i| c.model.library[i].play_duration()).sum();
     let problems = c.model.library.iter().filter(|m| filter::has_problem(m)).count();
     g.set_summary(
@@ -280,6 +292,7 @@ pub fn refresh(c: &mut Ctx) {
     ));
     g.set_loading(!c.lib.loaded);
     folders::show(c);
+    super::categories::show(c);
     g.set_checked_count(c.lib.checked.len() as i32);
     g.set_can_browse(c.server_is_local() || c.remote);
     g.set_remote(c.remote);
@@ -358,7 +371,7 @@ fn patch_tile(c: &Ctx, r: usize, row: MediaRow) {
     }
 }
 
-fn open_edit(c: &mut Ctx, row: i32) {
+pub(super) fn open_edit(c: &mut Ctx, row: i32) {
     let Some(id) = id_at(c, row) else { return };
     let Some(m) = item(c, &id) else { return };
     let Some(ui) = c.window() else { return };
@@ -544,6 +557,7 @@ fn row_action(c: &mut Ctx, row: i32, action: &str) {
     let title = item(c, &id).map(|m| m.title).unwrap_or_else(|| id.clone());
     match action {
         "edit" => open_edit(c, row),
+        "preview" => super::preview::open(c, row),
         "video-edit" => super::editor::open(c, &id),
         "queue" => c.command(json!({ "cmd": "queue", "media": id })),
         "play-now" => c.ask(

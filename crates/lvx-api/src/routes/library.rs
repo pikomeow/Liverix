@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use lvx_core::Dur;
 use lvx_core::config::Role;
-use lvx_core::media::{MediaItem, MediaKind};
+use lvx_core::media::{Category, MediaItem, MediaKind};
 use lvx_engine::library::{self, ImportOptions, storage};
 
 use super::channel;
@@ -156,6 +156,9 @@ pub struct FolderOp {
     /// Media ids for `move`.
     #[serde(default)]
     pub ids: Vec<String>,
+    /// Material Symbols name for `icon` (`""` = the plain folder icon).
+    #[serde(default)]
+    pub icon: String,
 }
 
 /// Folder operations; files on disk are not touched.
@@ -180,10 +183,68 @@ pub async fn folder_op(
                 lib.move_to_folder(&b.ids, &b.path);
                 Ok(())
             }
+            "icon" => lib.set_folder_icon(&b.path, &b.icon),
             other => Err(format!("unknown folder operation '{other}'")),
         };
         r.map_err(|e| lvx_core::CoreError::Invalid(e).into())
     })
     .await?;
     Ok(Json(h.read(|d| d.library.all_folders())))
+}
+
+/// Icons of the folders that have one (path → Material Symbols name).
+pub async fn folder_icons(
+    State(s): State<AppState>,
+    c: Caller,
+    Path(id): Path<String>,
+) -> ApiResult<Json<std::collections::BTreeMap<String, String>>> {
+    c.require(Role::Viewer)?;
+    Ok(Json(channel(&s, &id)?.read(|d| d.library.folder_icons.clone())))
+}
+
+/// Every category of the library: made by the user and used by items.
+pub async fn categories(State(s): State<AppState>, c: Caller, Path(id): Path<String>) -> ApiResult<Json<Vec<Category>>> {
+    c.require(Role::Viewer)?;
+    Ok(Json(channel(&s, &id)?.read(|d| d.library.all_categories())))
+}
+
+#[derive(Deserialize)]
+pub struct CategoryOp {
+    /// `create`, `rename`, `delete` or `icon`.
+    pub op: String,
+    pub name: String,
+    /// New name for `rename`.
+    #[serde(default)]
+    pub to: String,
+    /// Material Symbols name for `create` and `icon`.
+    #[serde(default)]
+    pub icon: String,
+}
+
+/// Category operations: renaming and deleting change the channel's own
+/// items in that category (deleting leaves them without one).
+pub async fn category_op(
+    State(s): State<AppState>,
+    c: Caller,
+    Path(id): Path<String>,
+    Json(b): Json<CategoryOp>,
+) -> ApiResult<Json<Vec<Category>>> {
+    c.require(Role::Operator)?;
+    let h = channel(&s, &id)?;
+    h.modify(move |d| {
+        let lib = &mut d.library;
+        let r = match b.op.as_str() {
+            "create" => lib.create_category(&b.name, &b.icon).map(drop),
+            "rename" => lib.rename_category(&b.name, &b.to).map(drop),
+            "delete" => {
+                lib.delete_category(&b.name);
+                Ok(())
+            }
+            "icon" => lib.set_category_icon(&b.name, &b.icon),
+            other => Err(format!("unknown category operation '{other}'")),
+        };
+        r.map_err(|e| lvx_core::CoreError::Invalid(e).into())
+    })
+    .await?;
+    Ok(Json(h.read(|d| d.library.all_categories())))
 }

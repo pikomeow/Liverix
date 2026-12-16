@@ -12,7 +12,10 @@ import { Checkbox } from "../../components/checkbox.slint";
 import { Switch } from "../../components/switch.slint";
 import { Label } from "../../components/label.slint";
 import { Interactive } from "../../components/interactive.slint";
-import { Expander, ExpanderBody } from "../../components/expander.slint";
+import { Expander } from "../../components/expander.slint";
+import { MediaField } from "../../components/media-field.slint";
+import { DateField } from "../../components/date-field.slint";
+import { TimeField } from "../../components/time-field.slint";
 import { Auto, ActionRow } from "../../state/automation-state.slint";
 
 component ActionLine inherits Rectangle {
@@ -54,6 +57,16 @@ component ActionLine inherits Rectangle {
                 current-index: root.data.arg-index;
                 selected(i, _) => {
                     Auto.action-edited(root.list, root.index, "arg", i);
+                }
+            }
+            if root.data.arg-kind == "media": MediaField {
+                min-width: 0;
+                preferred-width: 250px;
+                horizontal-stretch: 1;
+                label: root.data.arg-label;
+                value: root.data.arg-index >= 0 ? root.data.options[root.data.arg-index] : root.data.text;
+                pick => {
+                    Auto.pick-media(root.list, root.index);
                 }
             }
             if root.data.arg-kind == "text" || root.data.arg-kind == "secs": TextField {
@@ -359,27 +372,27 @@ export component AutomationEditor inherits Dialog {
                 Auto.field-edited("name", t);
             }
         }
-        TextField {
+        TimeField {
             min-width: 0;
-            preferred-width: 120px;
+            preferred-width: 130px;
             horizontal-stretch: 1;
             label: "Время";
-            placeholder: "ЧЧ:ММ";
-            mono: true;
-            text: Auto.at;
-            edited(t) => {
+            hour: Auto.at-hour;
+            minute: Auto.at-minute;
+            picked(t) => {
                 Auto.field-edited("at", t);
             }
         }
-        TextField {
+        DateField {
             min-width: 0;
-            preferred-width: 160px;
+            preferred-width: 200px;
             horizontal-stretch: 1;
             label: "Только в дату";
-            placeholder: "ДД.ММ.ГГГГ";
-            mono: true;
-            text: Auto.date;
-            edited(t) => {
+            placeholder: "Любая";
+            clearable: true;
+            value: Auto.date-value;
+            today: Auto.today;
+            picked(t) => {
                 Auto.field-edited("date", t);
             }
         }
@@ -409,40 +422,37 @@ export component AutomationEditor inherits Dialog {
                 Auto.field-edited("name", t);
             }
         }
-        TextField {
+        DateField {
             min-width: 0;
-            preferred-width: 150px;
+            preferred-width: 200px;
             horizontal-stretch: 1;
             label: "Дата";
-            placeholder: "ДД.ММ.ГГГГ";
-            mono: true;
-            text: Auto.premiere-date;
-            edited(t) => {
+            value: Auto.premiere-date-value;
+            today: Auto.today;
+            picked(t) => {
                 Auto.field-edited("premiere-date", t);
             }
         }
-        TextField {
+        TimeField {
             min-width: 0;
-            preferred-width: 110px;
+            preferred-width: 130px;
             horizontal-stretch: 1;
             label: "Время";
-            placeholder: "ЧЧ:ММ";
-            mono: true;
-            text: Auto.at;
-            edited(t) => {
+            hour: Auto.at-hour;
+            minute: Auto.at-minute;
+            picked(t) => {
                 Auto.field-edited("at", t);
             }
         }
     }
     if Auto.editor-kind == "premiere": HorizontalLayout {
         spacing: Theme.sp3;
-        Select {
+        MediaField {
             horizontal-stretch: 1;
             label: "Ролик";
-            options: Auto.media-options;
-            current-index: Auto.premiere-media;
-            selected(i, _) => {
-                Auto.field-edited("media", i);
+            value: Auto.premiere-media >= 0 ? Auto.media-options[Auto.premiere-media] : "";
+            pick => {
+                Auto.pick-media(-1, 0);
             }
         }
         VerticalLayout {
@@ -462,8 +472,6 @@ export component AutomationEditor inherits Dialog {
             title: "Обратный отсчёт и другие каналы";
             summary: (Auto.countdown-element >= 0 ? "отсчёт за " + Auto.countdown-min + " мин" : "без отсчёта");
             open <=> root.x-countdown;
-        }
-        if countdown.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 Select {
@@ -537,8 +545,6 @@ export component AutomationEditor inherits Dialog {
             title: "Анонс в Telegram";
             summary: Auto.telegram-min != "" ? "за " + Auto.telegram-min + " мин" : "не отправлять";
             open <=> root.x-telegram;
-        }
-        if telegram.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 TextField {

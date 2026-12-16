@@ -1,6 +1,7 @@
 // Folder tree of the library: "whole library" plus nested folders with
-// item counts; new / rename / delete for the selected folder. Folders are
-// virtual — files on disk do not move.
+// item counts and their icons; new / rename / delete for the selected
+// folder. Folders are virtual — files on disk do not move. Below: the
+// categories with their icons (click filters the list).
 
 import { Theme } from "../../theme/tokens.slint";
 import { Icons } from "../../theme/icons.slint";
@@ -11,11 +12,13 @@ import { IconButton } from "../../components/icon-button.slint";
 import { Dialog, DialogActions } from "../../components/dialog.slint";
 import { TextField } from "../../components/text-field.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
-import { Lib, FolderRow } from "../../state/library-state.slint";
+import { IconPicker } from "../../components/icon-picker.slint";
+import { IconSet } from "../../theme/icon-set.slint";
+import { Lib, FolderRow, CategoryRow } from "../../state/library-state.slint";
 
 component FolderLine inherits ListRow {
     in property <FolderRow> f;
-    in property <image> glyph: Icons.folder-open;
+    in property <image> glyph: f.icon != "" ? IconSet.icon(f.icon) : Icons.folder;
     height: 36px;
     radius: Theme.radius-full;
     selected: Lib.folder == f.path;
@@ -46,6 +49,52 @@ component FolderLine inherits ListRow {
     }
 }
 
+component CategoryLine inherits ListRow {
+    in property <CategoryRow> c;
+    height: 36px;
+    radius: Theme.radius-full;
+    selected: Lib.category-index > 0 && Lib.categories[Lib.category-index] == c.name;
+    padding-x: Theme.sp3;
+    gap: Theme.sp2;
+    accessible-label: c.name;
+    clicked => {
+        Lib.select-category(root.selected ? "" : c.name);
+    }
+    double-clicked => {
+        Lib.cat-edit(c.name);
+    }
+    VerticalLayout {
+        alignment: center;
+        Icon {
+            source: c.icon != "" ? IconSet.icon(c.icon) : Icons.label;
+            tint: root.selected ? Theme.color.on-secondary-container : Theme.color.on-surface-variant;
+        }
+    }
+    Label {
+        horizontal-stretch: 1;
+        text: c.name;
+        vertical-alignment: center;
+        overflow: elide;
+        color: root.selected ? Theme.color.on-secondary-container : Theme.color.on-surface;
+    }
+    if !edit.hovered: Label {
+        text: c.count;
+        vertical-alignment: center;
+        type-style: Theme.body-small;
+        color: Theme.color.on-surface-variant;
+    }
+    edit := IconButton {
+        width: 32px;
+        height: 32px;
+        icon: Icons.edit;
+        tooltip: "Название, значок, удаление";
+        opacity: root.hovered || self.hovered || root.selected ? 1 : 0;
+        clicked => {
+            Lib.cat-edit(c.name);
+        }
+    }
+}
+
 export component FolderPanel inherits VerticalLayout {
     spacing: Theme.sp1;
     HorizontalLayout {
@@ -61,14 +110,17 @@ export component FolderPanel inherits VerticalLayout {
             tooltip: Lib.folder == "" ? "Новая папка" : "Новая папка внутри выбранной";
             clicked => {
                 Lib.f-name = "";
+                Lib.f-icon = "";
                 Lib.folder-dialog = "new";
             }
         }
         IconButton {
             icon: Icons.edit;
-            tooltip: "Переименовать или переместить папку";
+            tooltip: "Переименовать, переместить или сменить значок";
             enabled: Lib.folder != "";
             clicked => {
+                Lib.f-name = Lib.folder;
+                Lib.f-icon = Lib.folder-icon;
                 Lib.folder-dialog = "rename";
             }
         }
@@ -83,15 +135,101 @@ export component FolderPanel inherits VerticalLayout {
         }
     }
     Flickable {
-        vertical-stretch: 1;
+        vertical-stretch: 3;
         VerticalLayout {
             alignment: start;
             FolderLine {
-                f: { path: "", name: "Вся медиатека", depth: 0, count: Lib.items-total };
+                f: { path: "", name: "Вся медиатека", depth: 0, count: Lib.items-total, icon: "" };
                 glyph: Icons.video-library;
             }
             for f in Lib.folders: FolderLine {
                 f: f;
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-top: Theme.sp2;
+        spacing: 0;
+        Label {
+            horizontal-stretch: 1;
+            text: "Категории";
+            type-style: Theme.title-medium;
+            vertical-alignment: center;
+        }
+        IconButton {
+            icon: Icons.add;
+            tooltip: "Новая категория";
+            clicked => {
+                Lib.cat-new();
+            }
+        }
+    }
+    Flickable {
+        vertical-stretch: 2;
+        VerticalLayout {
+            alignment: start;
+            if Lib.cat-rows.length == 0: Label {
+                text: "Создайте категорию и выберите для неё значок — ролики можно отнести к ней в свойствах или из меню «Категория».";
+                wrap: word-wrap;
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+            }
+            for c in Lib.cat-rows: CategoryLine {
+                c: c;
+            }
+        }
+    }
+}
+
+
+// New category or an existing one: name and icon; deleting is here too.
+export component CategoryDialog inherits Dialog {
+    open: Lib.cat-dialog != "";
+    dialog-width: 520px;
+    title: Lib.cat-dialog == "new" ? "Новая категория" : "Категория «" + Lib.cat-editing + "»";
+    text: Lib.cat-dialog == "new"
+        ? "Категория со значком появится в панели слева, в фильтре и в свойствах роликов."
+        : (Lib.cat-count > 0 ? "Роликов в категории: " + Lib.cat-count + ". Новое имя получат и они." : "В категории пока нет роликов.");
+    dismissed => {
+        Lib.cat-dialog = "";
+    }
+
+    TextField {
+        label: "Название";
+        placeholder: "Спорт";
+        text <=> Lib.cat-name;
+        error: Lib.cat-error;
+        container-color: Theme.color.surface-container-high;
+        accepted => {
+            Lib.cat-save();
+        }
+    }
+    IconPicker {
+        selected <=> Lib.cat-icon;
+        default-icon: Icons.label;
+    }
+    DialogActions {
+        if Lib.cat-dialog == "edit": Button {
+            text: "Удалить";
+            variant: ButtonVariant.text;
+            icon: Icons.delete;
+            clicked => {
+                Lib.cat-delete();
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            text: "Отмена";
+            variant: ButtonVariant.text;
+            clicked => {
+                Lib.cat-dialog = "";
+            }
+        }
+        Button {
+            text: Lib.cat-dialog == "new" ? "Создать" : "Сохранить";
+            enabled: Lib.cat-name != "";
+            clicked => {
+                Lib.cat-save();
             }
         }
     }
@@ -100,7 +238,7 @@ export component FolderPanel inherits VerticalLayout {
 // Name of a new folder, or the full path of a renamed / moved one.
 export component FolderDialog inherits Dialog {
     open: Lib.folder-dialog != "";
-    dialog-width: 440px;
+    dialog-width: 520px;
     title: Lib.folder-dialog == "new" ? "Новая папка" : "Папка «" + Lib.folder + "»";
     text: Lib.folder-dialog == "new"
         ? (Lib.folder == "" ? "Папка верхнего уровня." : "Внутри «" + Lib.folder + "». «/» в имени создаёт вложенные папки.")
@@ -120,6 +258,10 @@ export component FolderDialog inherits Dialog {
         accepted => {
             Lib.folder-save();
         }
+    }
+    IconPicker {
+        selected <=> Lib.f-icon;
+        default-icon: Icons.folder;
     }
     DialogActions {
         Button {

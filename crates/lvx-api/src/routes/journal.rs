@@ -78,6 +78,7 @@ pub(crate) fn describe(method: &Method, rest: &str) -> Option<&'static str> {
         ("POST", ["night"]) => "Ночная проверка",
         ("POST", ["media", "download"]) => "Загрузка с сайта",
         ("POST", ["media", "folders"]) => "Папки медиатеки",
+        ("POST", ["media", "categories"]) => "Категории медиатеки",
         ("POST", ["media", _, "sponsor"]) => "Спонсорские метки",
         ("POST", ["media", _, "edit"]) => "Монтаж ролика",
         ("PUT", ["media", _]) => "Изменение ролика",

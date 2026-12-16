@@ -1,0 +1,24 @@
+// Material Symbols for folders and categories of the library, from the
+// packed base assets/material-symbols.db (src/symbols.rs, src/bridge/symbols.rs).
+// A choice is stored by its Material name ("folder-open"); "" = the default icon.
+
+export struct IconChoice {
+    name: string,
+    icon: image,
+}
+
+export global IconSet {
+    // the picker's search result (a page of it: see `shown` / `total`)
+    in-out property <[IconChoice]> found;
+    // matches of the last search and how many of them are in `found`
+    in-out property <int> total;
+    in-out property <int> shown;
+    // the picker's search text: kept between dialogs
+    in-out property <string> query;
+    // run the search for `query`
+    callback search(string);
+    // show the next page of the result
+    callback more();
+    // picture of a symbol by name ("" or unknown: an empty image)
+    pure callback icon(string) -> image;
+}

@@ -1,6 +1,9 @@
 //! The program's own window frame (`ui/components/window-chrome.slint`):
 //! the top bar moves the window, its buttons minimize, maximize and close
 //! it, the invisible edges resize it. macOS keeps the system's frame.
+//!
+//! The installer (`lvx-installer`) shares this file: it uses
+//! `crate::shell::WindowChrome` and `crate::pointer::cursor` only.
 
 use std::cell::Cell;
 use std::time::{Duration, Instant};
@@ -12,7 +15,9 @@ use slint::{ComponentHandle, Global, LogicalPosition};
 
 use crate::shell::WindowChrome;
 
+// by path: the installer compiles this file too (from its own crate)
 #[cfg(windows)]
+#[path = "chrome/snap.rs"]
 mod snap;
 
 /// Two presses on the title bar closer than this maximize the window.

@@ -32,6 +32,9 @@ pub fn adopt_graphics(root: &Path, dir: &Path, g: &mut GraphicsConfig) {
         if let ElementKind::Plate { icon: Some(icon), .. } = &mut e.kind {
             adopt(root, dir, &mut icon.path);
         }
+        if let ElementKind::Plate { video: Some(v), .. } = &mut e.kind {
+            adopt(root, dir, &mut v.path);
+        }
         if let Some(image) = e.kind.shape_mut().and_then(|s| s.image.as_mut()) {
             adopt(root, dir, image);
         }
@@ -58,7 +61,7 @@ fn is_font_file(font: &str) -> bool {
 
 /// Replace `stored` with a copy inside the channel folder; anything that
 /// cannot be copied (missing file, URL, page) stays as it is.
-fn adopt(root: &Path, dir: &Path, stored: &mut String) {
+pub fn adopt(root: &Path, dir: &Path, stored: &mut String) {
     let s = stored.trim();
     if s.is_empty() || is_url(s) || s.contains('{') {
         return;

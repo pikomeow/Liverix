@@ -169,6 +169,11 @@ impl Runtime {
                 self.require_element(&element)?;
                 if let Ok(mut g) = self.gfx.lock() {
                     g.manual.insert(element.clone(), action);
+                    if action == lvx_core::graphics::Manual::Show {
+                        g.manual_since.insert(element.clone(), std::time::Instant::now());
+                    } else {
+                        g.manual_since.remove(&element);
+                    }
                 }
                 self.emit(Level::Info, EventKind::GraphicsChanged);
                 Ok(format!("{element}: {action:?}"))
@@ -176,6 +181,7 @@ impl Runtime {
             Command::GraphicAuto { element } => {
                 if let Ok(mut g) = self.gfx.lock() {
                     g.manual.remove(&element);
+                    g.manual_since.remove(&element);
                 }
                 self.emit(Level::Info, EventKind::GraphicsChanged);
                 Ok(format!("{element}: automatic"))

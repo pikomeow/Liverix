@@ -16,7 +16,7 @@ fn main() {
         .with_library_paths(HashMap::from([("m3".to_string(), shared)]));
     slint_build::compile_with_config("ui/installer.slint", config).expect("Slint UI failed to compile");
 
-    lvx_winres::embed(&manifest.join("../lvx-gui/assets/app/liverix.ico"));
+    lvx_winres::embed(&manifest.join("assets/icons/liverix-setup-01-badge.ico"));
 
     println!("cargo:rerun-if-env-changed=LVX_PAYLOAD");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("payload.zip");

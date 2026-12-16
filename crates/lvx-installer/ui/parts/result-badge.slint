@@ -1,0 +1,103 @@
+// The result on the last page: a disc that pops in with a ring spreading
+// from it, then a check mark (or a cross) drawn stroke by stroke; a cross
+// also gives a short shake.
+
+import { Theme } from "@m3/theme/tokens.slint";
+
+export component ResultBadge inherits Rectangle {
+    in property <bool> success: true;
+
+    width: 96px;
+    height: 96px;
+
+    property <bool> moving: Theme.animations;
+    // disc 0 → 1, ring 0 → 1, mark strokes 0 → 1 (the second after the first)
+    property <float> disc: moving ? 0 : 1;
+    property <float> ring: moving ? 0 : 1;
+    property <float> stroke1: moving ? 0 : 1;
+    property <float> stroke2: moving ? 0 : 1;
+    property <float> shake: 0;
+    animate disc { duration: moving ? 420ms : 0ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    animate ring { duration: moving ? 900ms : 0ms; delay: moving ? 120ms : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    animate stroke1 { duration: moving ? 200ms : 0ms; delay: moving ? 300ms : 0ms; easing: ease-in; }
+    animate stroke2 { duration: moving ? 300ms : 0ms; delay: moving ? 500ms : 0ms; easing: ease-out; }
+    animate shake { duration: moving ? 600ms : 0ms; delay: moving ? 780ms : 0ms; easing: linear; }
+    init => {
+        self.disc = 1;
+        self.ring = 1;
+        self.stroke1 = 1;
+        self.stroke2 = 1;
+        if !root.success {
+            self.shake = 1;
+        }
+    }
+
+    property <color> fill: root.success ? Theme.status.success-container : Theme.color.error-container;
+    property <color> ink: root.success ? Theme.status.on-success-container : Theme.color.on-error-container;
+    property <length> d: 72px;
+    // a fading wave: three swings, smaller each time
+    property <length> dx: root.shake <= 0 || root.shake >= 1 ? 0 : sin(root.shake * 3 * 360deg) * (1 - root.shake) * 10px;
+
+    // the ring spreading out and fading
+    Rectangle {
+        width: root.d * (1 + 0.32 * root.ring);
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.ink.with-alpha(0.45);
+        opacity: root.ring >= 1 ? 0 : (1 - root.ring) * 0.9;
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2 + root.dx;
+        width: root.d;
+        height: root.d;
+        border-radius: root.d / 2;
+        background: root.fill;
+        transform-scale: root.disc;
+
+        // the mark, in a 24 × 24 box at the centre
+        if root.success: Path {
+            width: 40px;
+            height: 40px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: root.ink;
+            stroke-width: 3.2px;
+            stroke-line-cap: round;
+            fill: transparent;
+            // a round cap would show a dot before the stroke starts
+            opacity: root.stroke1 > 0.02 ? 1 : 0;
+            // short arm down to the corner, then the long arm up
+            MoveTo { x: 5.5; y: 12.5; }
+            LineTo { x: 5.5 + 4.5 * root.stroke1; y: 12.5 + 4.5 * root.stroke1; }
+            LineTo { x: 10 + 8.5 * root.stroke2 - (1 - root.stroke1) * 4.5; y: 17 - 10 * root.stroke2 - (1 - root.stroke1) * 4.5; }
+        }
+        if !root.success: Path {
+            width: 40px;
+            height: 40px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: root.ink;
+            stroke-width: 3.2px;
+            stroke-line-cap: round;
+            fill: transparent;
+            opacity: root.stroke1 > 0.02 ? 1 : 0;
+            MoveTo { x: 7; y: 7; }
+            LineTo { x: 7 + 10 * root.stroke1; y: 7 + 10 * root.stroke1; }
+        }
+        if !root.success: Path {
+            width: 40px;
+            height: 40px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: root.ink;
+            stroke-width: 3.2px;
+            stroke-line-cap: round;
+            fill: transparent;
+            opacity: root.stroke2 > 0.02 ? 1 : 0;
+            MoveTo { x: 17; y: 7; }
+            LineTo { x: 17 - 10 * root.stroke2; y: 7 + 10 * root.stroke2; }
+        }
+    }
+}

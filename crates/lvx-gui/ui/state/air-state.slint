@@ -104,6 +104,9 @@ export struct GfxRow {
     kind: string,
     layer: string,
     on: bool,
+    // a plate: guests can be put into it; the one it shows (-1: none)
+    plate: bool,
+    guest: int,
 }
 
 export struct LogRow {
@@ -158,6 +161,9 @@ export global Air {
     callback switch-schedule(int);
     // element id, "show" / "hide" / "auto"
     callback graphic(string, string);
+    // guests of the channel; plate id, guest index
+    in property <[string]> guest-names;
+    callback guest-apply(string, int);
     callback apply-ticker(string);
     // listening to the air (src/bridge/listen.rs): on, volume 0 … 1, level 0 … 1
     in property <bool> listening;

@@ -11,7 +11,7 @@ import { TextField } from "../../components/text-field.slint";
 import { Select } from "../../components/select.slint";
 import { Switch } from "../../components/switch.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
-import { Expander, ExpanderBody } from "../../components/expander.slint";
+import { Expander } from "../../components/expander.slint";
 import { CategorySelect } from "../../components/category-select.slint";
 import { Lib } from "../../state/library-state.slint";
 import { DisplaySection } from "display-section.slint";
@@ -140,8 +140,6 @@ export component MediaEditSheet inherits SideSheet {
             toggled => {
                 Lib.edit-ui-changed();
             }
-        }
-        if sound.open: ExpanderBody {
             if Lib.e-audio-options.length > 2: Select {
                 label: "Звуковая дорожка";
                 options: Lib.e-audio-options;
@@ -182,8 +180,6 @@ export component MediaEditSheet inherits SideSheet {
             toggled => {
                 Lib.edit-ui-changed();
             }
-        }
-        if backups.open: ExpanderBody {
             TextField {
                 label: "Адреса через пробел, по порядку";
                 text <=> Lib.e-backups;
@@ -292,8 +288,6 @@ export component MediaEditSheet inherits SideSheet {
             toggled => {
                 Lib.edit-ui-changed();
             }
-        }
-        if sponsor.open: ExpanderBody {
             HorizontalLayout {
                 alignment: start;
                 Button {

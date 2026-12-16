@@ -3,7 +3,8 @@
 //! compositor the encoder uses, on a background thread — no request, PNG
 //! and decoding per edit. The air's variables and clocks come from
 //! `GET /graphics/live` every few seconds. Drafts with HTML / SWF need the
-//! server's browser and are still rendered there.
+//! server's browser and are still rendered there, and so are plates over
+//! video (the server's FFmpeg decodes them).
 //!
 //! With a server elsewhere the same goes for drafts that need nothing of
 //! the server's files (no pictures, textures or font files, only fonts this
@@ -71,7 +72,7 @@ impl LocalRender {
 /// Draw `cfg` here if possible; `false`: the caller renders on the server.
 pub fn render(c: &mut Ctx, cfg: &GraphicsConfig, frame: Option<(u32, u32)>) -> bool {
     let l = &mut c.gfx.local;
-    if l.unsupported || lvx_gfx::preview::has_web(cfg) {
+    if l.unsupported || lvx_gfx::preview::has_web(cfg) || lvx_gfx::preview::has_video(cfg) {
         return false;
     }
     if l.root.is_none() && !self_contained(cfg) {

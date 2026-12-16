@@ -1,10 +1,12 @@
 //! Media library model.
 //!
 //! * [`folders`] — virtual folders of the library
+//! * [`categories`] — the library's own categories with icons
 //! * [`display`] — per-item display settings (scaling, crop, filters)
 //! * [`scene`] — scenes: background + music composed on air
 //! * [`edit`] — video editor changes (trim, hidden areas, crop, sound)
 
+pub mod categories;
 pub mod display;
 pub mod edit;
 pub mod folders;
@@ -14,9 +16,10 @@ pub mod subtitles;
 pub mod web;
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::{Dur, Ms};
+pub use categories::Category;
 pub use display::MediaDisplay;
 pub use scene::Scene;
 pub use subtitles::{SubtitleFile, SubtitleSource};
@@ -512,13 +515,21 @@ pub struct Library {
     /// Folders that exist even when empty (folders of items exist anyway).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<String>,
+    /// Icon of a folder (path → Material Symbols name); folders without
+    /// one show the plain folder icon.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub folder_icons: BTreeMap<String, String>,
+    /// Categories made by the user, with their icons (categories used by
+    /// items exist anyway).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<Category>,
     #[serde(skip)]
     index: HashMap<String, usize>,
 }
 
 impl Library {
     pub fn new(items: Vec<MediaItem>) -> Self {
-        let mut l = Library { items, folders: vec![], index: HashMap::new() };
+        let mut l = Library { items, ..Default::default() };
         l.reindex();
         l
     }

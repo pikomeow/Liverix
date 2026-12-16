@@ -662,9 +662,21 @@ fn demo_air(ui: &AppWindow) {
         },
     ]));
     a.set_graphics(model(vec![
-        GfxRow { id: "logo".into(), name: "Логотип".into(), kind: "изображение".into(), layer: "10".into(), on: true },
         GfxRow {
-            id: "ticker".into(), name: "Бегущая строка".into(), kind: "бегущая строка".into(), layer: "20".into(), on: false
+            id: "logo".into(),
+            name: "Логотип".into(),
+            kind: "изображение".into(),
+            layer: "10".into(),
+            on: true,
+            ..Default::default()
+        },
+        GfxRow {
+            id: "ticker".into(),
+            name: "Бегущая строка".into(),
+            kind: "бегущая строка".into(),
+            layer: "20".into(),
+            on: false,
+            ..Default::default()
         },
     ]));
 }
@@ -709,6 +721,41 @@ fn prepare_live(section: &str) {
             crate::bridge::library::refresh(c);
             if let Some(ui) = c.window() {
                 ui.global::<crate::shell::Lib>().invoke_open_edit(row);
+            }
+        });
+    }
+    // `LVX_SNAPSHOT_PREVIEW=<row>`: the viewer on a row of the list
+    if section == "library"
+        && let Some(row) = std::env::var("LVX_SNAPSHOT_PREVIEW").ok().and_then(|v| v.parse().ok())
+    {
+        crate::bridge::with(move |c| {
+            crate::bridge::library::refresh(c);
+            crate::bridge::preview::open(c, row);
+        });
+    }
+    // `LVX_SNAPSHOT_CATEGORY=new|<name>`, `LVX_SNAPSHOT_FOLDER_EDIT=1`: the
+    // dialogs with the icon picker; `LVX_SNAPSHOT_ICONS=<query>` searches it
+    if section == "library" {
+        let category = std::env::var("LVX_SNAPSHOT_CATEGORY").ok();
+        let folder = std::env::var("LVX_SNAPSHOT_FOLDER_EDIT").is_ok();
+        let icons = std::env::var("LVX_SNAPSHOT_ICONS").ok();
+        crate::bridge::with(move |c| {
+            let Some(ui) = c.window() else { return };
+            let g = ui.global::<crate::shell::Lib>();
+            match category.as_deref() {
+                Some("new") => g.invoke_cat_new(),
+                Some(name) => g.invoke_cat_edit(name.into()),
+                None => {}
+            }
+            if folder {
+                g.set_f_name(g.get_folder());
+                g.set_f_icon(g.get_folder_icon());
+                g.set_folder_dialog(if g.get_folder().is_empty() { "new" } else { "rename" }.into());
+            }
+            if let Some(q) = icons {
+                let s = ui.global::<crate::shell::IconSet>();
+                s.set_query(q.clone().into());
+                s.invoke_search(q.into());
             }
         });
     }
@@ -775,6 +822,22 @@ fn prepare_live(section: &str) {
             if std::env::var("LVX_SNAPSHOT_PLATE_EDITOR").is_ok() {
                 crate::bridge::graphics::plate_editor::demo_styles(c, &["Утреннее шоу", "Гость студии", "Погода"]);
                 crate::bridge::graphics::plate_editor::open(c);
+                // `LVX_SNAPSHOT_PE_TAB=i`: the editor's tab, `LVX_SNAPSHOT_PE_FRAME`:
+                // the plate on the whole frame
+                if let Some(ui) = c.window() {
+                    let g = ui.global::<crate::shell::Gfx>();
+                    if let Some(t) = std::env::var("LVX_SNAPSHOT_PE_TAB").ok().and_then(|t| t.parse().ok()) {
+                        g.set_pe_tab(t);
+                    }
+                    g.set_pe_frame(std::env::var("LVX_SNAPSHOT_PE_FRAME").is_ok());
+                }
+                crate::bridge::graphics::plate_editor::preview(c);
+            }
+            // `LVX_SNAPSHOT_GUESTS`: the guests dialog
+            if std::env::var("LVX_SNAPSHOT_GUESTS").is_ok()
+                && let Some(ui) = c.window()
+            {
+                ui.global::<crate::shell::Gfx>().invoke_guests_show();
             }
         });
     }

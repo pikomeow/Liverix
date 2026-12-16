@@ -16,6 +16,7 @@ pub mod archive;
 pub mod automation;
 pub mod avatars;
 mod bulk;
+pub mod categories;
 pub mod channels;
 pub mod cues;
 pub mod download;
@@ -34,6 +35,7 @@ pub mod media_display;
 pub mod notifications;
 pub mod picker;
 pub mod playlists;
+pub mod preview;
 pub mod record;
 pub mod rules;
 pub mod scenes;
@@ -50,6 +52,7 @@ pub mod stats;
 pub mod storage;
 #[cfg(debug_assertions)]
 mod stress;
+pub mod symbols;
 pub mod system;
 mod telegram;
 pub mod thumbs;
@@ -248,6 +251,7 @@ pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
     media_display::connect(ui);
     cues::connect(ui);
     folders::connect(ui);
+    categories::connect(ui);
     schedule::connect(ui);
     rules::connect(ui);
     graphics::connect(ui);
@@ -266,6 +270,8 @@ pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
     storage::connect(ui);
     listen::connect(ui);
     picker::connect(ui);
+    preview::connect(ui);
+    symbols::connect(ui);
     update::connect(ui);
     with(|c| {
         forms::refresh(c);
@@ -275,6 +281,7 @@ pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
         settings::apply_preview_rate(c);
         air::apply_prefs(c);
         listen::apply_prefs(c);
+        preview::apply_prefs(c);
         playlists::apply_prefs(c);
         library::apply_prefs(c);
         c.load_channels();
@@ -594,8 +601,10 @@ impl Ctx {
             self.model.status = Default::default();
             self.model.rundown = Default::default();
             self.model.graphics = Default::default();
+            self.model.guests = Default::default();
             self.air_marks = (None, None);
             self.clear_preview();
+            preview::stop(self);
             air::status_changed(self);
             air::queue_changed(self);
         }
@@ -608,6 +617,7 @@ impl Ctx {
     fn channel_cleared(&mut self) {
         self.worker.invalidate();
         self.clear_preview();
+        preview::stop(self);
         self.poller.clear_channel();
         self.pl = Default::default();
         self.gfx = Default::default();
@@ -669,6 +679,7 @@ impl Ctx {
         let c = ch.clone();
         self.worker.spawn(move |api| Ok(Msg::Library(api.get(&format!("/channels/{c}/media"))?)));
         folders::load(self);
+        categories::load(self);
         shared::load(self);
         let c = ch.clone();
         self.worker.spawn(move |api| {
@@ -724,6 +735,16 @@ impl Ctx {
             } else {
                 Msg::Graphics(g)
             })
+        });
+        let c = ch.clone();
+        self.worker.spawn(move |api| {
+            // an older server has no guests
+            let g: Vec<lvx_core::graphics::Guest> = api.get(&format!("/channels/{c}/guests")).unwrap_or_default();
+            Ok(Msg::Apply(Box::new(move |c: &mut Ctx| {
+                if !quiet || c.model.guests != g {
+                    graphics::guests::loaded(c, g);
+                }
+            })))
         });
         let c = ch.clone();
         self.worker.spawn(move |api| {

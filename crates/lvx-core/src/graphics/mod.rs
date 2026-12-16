@@ -4,6 +4,7 @@
 //! * [`model`] — elements, placement, styles, animation
 //! * [`shape`] — shape design (gradient, border, slant, shadow…), plate fields
 //! * [`plate_style`] — a plate design saved under a name
+//! * [`guests`] — guests put into plates (name, role, photo)
 //! * [`config`] — layers, display rules, [`GraphicsConfig`]
 //! * [`eval`] — visibility evaluation for the current moment
 //! * [`template`] — `{placeholder}` text templates
@@ -13,6 +14,7 @@
 
 mod config;
 mod eval;
+mod guests;
 mod model;
 mod plate_style;
 mod program;
@@ -24,6 +26,7 @@ mod timezone;
 
 pub use config::*;
 pub use eval::*;
+pub use guests::*;
 pub use model::*;
 pub use plate_style::*;
 pub use program::*;

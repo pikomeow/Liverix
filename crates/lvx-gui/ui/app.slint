@@ -49,11 +49,13 @@ import { WatchDialog } from "screens/library/watch-dialog.slint";
 import { SharedDialog } from "screens/library/shared-dialog.slint";
 import { DownloadDialog } from "screens/library/download-dialog.slint";
 import { EditorDialog } from "screens/editor/editor-dialog.slint";
-import { FolderDialog } from "screens/library/folder-panel.slint";
+import { FolderDialog, CategoryDialog } from "screens/library/folder-panel.slint";
+import { PreviewDialog } from "screens/library/preview-dialog.slint";
 import { FontDialog } from "screens/graphics/font-dialog.slint";
 import { TextureDialog } from "screens/graphics/texture-dialog.slint";
 import { AddGraphicDialog } from "screens/graphics/add-dialog.slint";
 import { PlateEditorDialog } from "screens/graphics/plate-editor.slint";
+import { GuestsDialog } from "screens/graphics/guests-dialog.slint";
 import { ScheduleScreen } from "screens/schedule/schedule.slint";
 import { ExceptionsDialog } from "screens/schedule/exceptions-dialog.slint";
 import { RulesScreen } from "screens/rules/rules.slint";
@@ -72,12 +74,14 @@ export { Theme, ThemeMode } from "theme/tokens.slint";
 export { App, StatusInfo } from "state/app-state.slint";
 export { Air, NowInfo, NextInfo, QueueRow, MediaPick, GfxRow, LogRow } from "state/air-state.slint";
 export { Pl, PlaylistItem, EntryRow, EntryProps, SmartRow } from "state/playlists-state.slint";
-export { Lib, MediaRow, TileLine, MediaEdit, FolderRow, WatchRow, CueRow, SharedRow } from "state/library-state.slint";
+export { Lib, MediaRow, TileLine, MediaEdit, FolderRow, Crumb, CategoryRow, WatchRow, CueRow, SharedRow } from "state/library-state.slint";
+export { IconSet, IconChoice } from "theme/icon-set.slint";
 export { Dl } from "state/download-state.slint";
 export { Sb, SponsorRow } from "state/sponsor-state.slint";
 export { Ved, EditRegion } from "state/editor-state.slint";
 export { Grid, BlockRow, BlockDetails, DayChip } from "state/schedule-state.slint";
-export { TimelineSegment, DayRow } from "components/timeline.slint";
+export { TimelineSegment, TimelineMarker, DayRow } from "components/timeline.slint";
+export { DateValue } from "components/date-field.slint";
 export { Rules, RuleRow } from "state/rules-state.slint";
 export { Gfx, CanvasItem, LayerRow, GRuleRow, RuleTextRow, VarRow, PlateFieldRow, FontRow } from "state/graphics-state.slint";
 export { Log, JournalRow, ProposalRow, NightRow } from "state/log-state.slint";
@@ -250,8 +254,11 @@ export component AppWindow inherits Window {
     if Ved.open: EditorDialog { }
 
     if Lib.folder-dialog != "": FolderDialog { }
+    if Lib.cat-dialog != "": CategoryDialog { }
+    if Lib.pv-open: PreviewDialog { }
 
     if Gfx.pe-open: PlateEditorDialog { }
+    if Gfx.guests-open: GuestsDialog { }
     if Gfx.font-open: FontDialog { }
 
     if Gfx.tex-open: TextureDialog { }

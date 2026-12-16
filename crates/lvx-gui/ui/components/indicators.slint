@@ -112,6 +112,7 @@ export global Kinds {
             : kind == "stream" ? Theme.kind.stream
             : kind == "gap" ? Theme.color.error
             : kind == "scene" ? Theme.kind.image
+            : kind == "action" || kind == "premiere" ? Theme.color.tertiary
             : Theme.kind.filler;
     }
     public pure function icon-of(kind: string) -> image {
@@ -123,6 +124,8 @@ export global Kinds {
             : kind == "stream" ? Icons.stream
             : kind == "gap" ? Icons.block
             : kind == "scene" ? Icons.live-tv
+            : kind == "action" ? Icons.schedule
+            : kind == "premiere" ? Icons.event
             : Icons.music-note;
     }
     public pure function name-of(kind: string) -> string {
@@ -134,6 +137,8 @@ export global Kinds {
             : kind == "stream" ? "Поток"
             : kind == "gap" ? "Пустота"
             : kind == "scene" ? "Сцена"
+            : kind == "action" ? "Действие по расписанию"
+            : kind == "premiere" ? "Премьера"
             : "Заполнение";
     }
 }

@@ -1,0 +1,109 @@
+// M3 outlined field that is not typed into: it shows a value and opens a
+// chooser (a popover, a dialog) on click, Enter or Space. The base of
+// MediaField, DateField and TimeField.
+
+import { Theme } from "../theme/tokens.slint";
+import { Icons } from "../theme/icons.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+import { Interactive } from "interactive.slint";
+
+export component PickerField inherits Interactive {
+    in property <string> label;
+    in property <string> value;
+    in property <string> placeholder;
+    in property <image> leading-icon;
+    in property <bool> has-leading: true;
+    in property <image> trailing-icon: Icons.expand-more;
+    in property <color> trailing-tint: Theme.color.on-surface-variant;
+    in property <bool> mono: false;
+    in property <bool> invalid: false;
+    // the chooser is open: the outline is drawn as focused
+    in property <bool> active: false;
+    in property <color> container-color: Theme.color.surface;
+
+    property <bool> lit: root.active || root.keyboard-focus;
+
+    min-width: 120px;
+    height: Theme.control-height + (root.label == "" ? 0px : Theme.dense(0px, 8px));
+    radius: Theme.radius-xs;
+    border-width: root.lit ? 2px : 1px;
+    border-color: !root.enabled ? Theme.color.on-surface.with-alpha(Theme.disabled-container)
+        : root.invalid ? Theme.color.error
+        : root.lit ? Theme.color.primary
+        : root.hovered ? Theme.color.on-surface
+        : Theme.color.outline;
+    animate border-color { duration: Theme.motion-short; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-value: root.value;
+
+    HorizontalLayout {
+        padding-left: root.has-leading ? Theme.sp3 : Theme.sp4;
+        padding-right: Theme.sp2;
+        spacing: Theme.sp2;
+        if root.has-leading: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.leading-icon;
+                size: 20px;
+                tint: root.enabled ? Theme.color.on-surface-variant : Theme.color.on-surface.with-alpha(Theme.disabled-content);
+            }
+        }
+        Label {
+            horizontal-stretch: 1;
+            text: root.value != "" ? root.value : root.placeholder;
+            type-style: Theme.body-large;
+            mono: root.mono && root.value != "";
+            overflow: elide;
+            color: !root.enabled ? Theme.color.on-surface.with-alpha(Theme.disabled-content)
+                : root.value != "" ? Theme.color.on-surface : Theme.color.on-surface-variant;
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.trailing-icon;
+                size: 20px;
+                tint: root.enabled ? root.trailing-tint : Theme.color.on-surface.with-alpha(Theme.disabled-content);
+            }
+        }
+    }
+
+    if root.label != "": Rectangle {
+        x: Theme.sp3 - 4px;
+        y: -label-text.preferred-height / 2;
+        width: label-text.preferred-width + 8px;
+        height: label-text.preferred-height;
+        background: root.container-color;
+        label-text := Label {
+            text: root.label;
+            type-style: Theme.body-small;
+            color: root.invalid ? Theme.color.error : root.lit ? Theme.color.primary : Theme.color.on-surface-variant;
+        }
+    }
+}
+
+// The surface of a popover chooser (calendar, clock): M3 surface container
+// high, extra-large corners, level-3 shadow; unfolds one frame after it is
+// created (a change made in init is not animated).
+export component PopoverSurface inherits Rectangle {
+    property <bool> appeared;
+    Timer {
+        interval: 16ms;
+        running: !root.appeared;
+        triggered => {
+            root.appeared = true;
+        }
+    }
+    opacity: root.appeared ? 1 : 0;
+    animate opacity { duration: Theme.motion-medium; easing: ease-out; }
+    background: Theme.color.surface-container-high;
+    border-radius: Theme.radius-xl;
+    drop-shadow-blur: 12px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.color.shadow.with-alpha(Theme.dark ? 0.5 : 0.25);
+    clip: true;
+    // clicks inside do not fall through to what is under the popover
+    TouchArea { }
+    @children
+}

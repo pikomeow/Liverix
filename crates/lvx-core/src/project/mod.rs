@@ -218,6 +218,9 @@ impl ChannelData {
         );
         let mut own = own;
         own.folders = self.library.folders.iter().filter(|f| shared::shared_folder(f).is_none()).cloned().collect();
+        // icons are the channel's own, shared folders included
+        own.folder_icons = self.library.folder_icons.clone();
+        own.categories = self.library.categories.clone();
         if let Some(link) = &self.shared {
             let now: Vec<_> = self.library.items.iter().filter(|m| is_shared(m)).collect();
             let now_folders: Vec<String> = self.library.folders.iter().filter(|f| shared::shared_folder(f).is_some()).cloned().collect();

@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use chrono::{Local, NaiveDate, NaiveTime, Weekday};
+use chrono::{Datelike, Local, NaiveDate, NaiveTime, Timelike, Weekday};
 use slint::{ComponentHandle, SharedString};
 
 use lvx_core::automation::{Action, Automation, ItemFilter, Macro, Premiere, Scenario, SignalKind, TimedAction, Trigger, kind_label};
@@ -13,7 +13,7 @@ use lvx_core::media::MediaKind;
 use super::simulcast::{sim_channels, sim_rows};
 use super::{PALETTE, color, save};
 use crate::bridge::{Ctx, same_rows, vec_model};
-use crate::shell::{ActionRow, Auto};
+use crate::shell::{ActionRow, Auto, DateValue};
 
 pub(super) const TRIGGERS: [&str; 9] = [
     "Начался ролик",
@@ -498,6 +498,39 @@ pub(super) fn parse_date(s: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(s, "%d.%m.%Y").or_else(|_| NaiveDate::parse_from_str(s, "%Y-%m-%d")).ok()
 }
 
+/// A date for the calendar of the editor (year 0: none).
+fn date_value(d: Option<NaiveDate>) -> DateValue {
+    d.map_or(DateValue { year: 0, month: 0, day: 0 }, |d| DateValue { year: d.year(), month: d.month() as i32, day: d.day() as i32 })
+}
+
+/// A clip chosen in the library picker: `list` 0 / 1 and `i` a media
+/// action of that chain, `list` -1 the clip of the premiere.
+pub fn media_picked(c: &mut Ctx, list: i32, i: usize, id: String) {
+    let done = draft(|d| {
+        if list < 0 {
+            d.media = id;
+            return true;
+        }
+        let l = if list == 0 { &mut d.actions } else { &mut d.after };
+        match l.get_mut(i) {
+            Some(s) if ACTIONS[s.kind].1 == Arg::Media => {
+                s.arg = id;
+                true
+            }
+            _ => false,
+        }
+    });
+    if done == Some(true) {
+        show_editor(c);
+    }
+}
+
+/// The library picker for a clip of the editor (see [`media_picked`]).
+pub(super) fn pick_media(c: &mut Ctx, list: i32, i: usize) {
+    let title = if list < 0 { "Ролик премьеры" } else { "Ролик для действия" };
+    crate::bridge::picker::open(c, crate::bridge::picker::Target::AutoMedia(list, i), title);
+}
+
 thread_local! {
     pub(super) static DRAFT: RefCell<Option<Draft>> = const { RefCell::new(None) };
 }
@@ -584,6 +617,7 @@ pub(super) fn row(ch: &Choices, s: &Step) -> ActionRow {
             Arg::None => "",
             Arg::Text(_) => "text",
             Arg::Secs => "secs",
+            Arg::Media => "media",
             _ => "select",
         }
         .into(),
@@ -657,13 +691,19 @@ pub(super) fn field_edited(c: &mut Ctx, f: &str, v: &str) {
             "filter-category" => d.filter_category = v.to_string(),
             "filter-kind" => d.filter_kind = v.parse().unwrap_or(-1),
             "cooldown" => d.cooldown = v.to_string(),
-            "at" => d.at = v.to_string(),
-            "date" => {
-                let was = d.date.is_empty();
-                d.date = v.to_string();
-                return was != d.date.is_empty();
+            // chosen in a picker: the field shows the draft again
+            "at" => {
+                d.at = v.to_string();
+                return true;
             }
-            "premiere-date" => d.premiere_date = v.to_string(),
+            "date" => {
+                d.date = v.to_string();
+                return true;
+            }
+            "premiere-date" => {
+                d.premiere_date = v.to_string();
+                return true;
+            }
             "media" => d.media = pick(&ch.media),
             "countdown-element" => d.countdown_element = pick(&ch.elements),
             "countdown-min" => d.countdown_min = v.to_string(),
@@ -770,9 +810,15 @@ pub(super) fn show_editor(c: &mut Ctx) {
         g.set_filter_kind(d.filter_kind);
         g.set_cooldown(d.cooldown.as_str().into());
         g.set_at(d.at.as_str().into());
+        let at = parse_time(&d.at);
+        g.set_at_hour(at.map_or(-1, |t| t.hour() as i32));
+        g.set_at_minute(at.map_or(-1, |t| t.minute() as i32));
         g.set_days(vec_model(d.days.to_vec()));
         g.set_date(d.date.as_str().into());
+        g.set_date_value(date_value(parse_date(&d.date)));
         g.set_premiere_date(d.premiere_date.as_str().into());
+        g.set_premiere_date_value(date_value(parse_date(&d.premiere_date)));
+        g.set_today(date_value(Some(Local::now().date_naive())));
         g.set_premiere_media(ch.media.iter().position(|(id, _)| *id == d.media).map_or(-1, |p| p as i32));
         g.set_element_options(labels(&ch.elements));
         g.set_countdown_element(ch.elements.iter().position(|(id, _)| *id == d.countdown_element).map_or(-1, |p| p as i32));

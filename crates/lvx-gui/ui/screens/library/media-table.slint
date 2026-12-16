@@ -1,5 +1,7 @@
 // Library table (sortable header, checkbox, thumbnail, kind, duration,
-// category, format, status) and tile grid; both virtualized.
+// category, format, status) and tile grid; both virtualized. While browsing,
+// "Подняться выше" and the open folder's subfolders come first, as entries
+// of the same list (row = -1; a click opens the folder).
 
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme/tokens.slint";
@@ -13,6 +15,7 @@ import { Thumbnail } from "../../components/thumbnail.slint";
 import { KindTag, StatusChip, StatusTone } from "../../components/indicators.slint";
 import { Skeleton, EmptyState } from "../../components/feedback.slint";
 import { Menu } from "../../components/menu.slint";
+import { IconSet } from "../../theme/icon-set.slint";
 import { Lib, MediaRow } from "../../state/library-state.slint";
 
 component SortHeader inherits Interactive {
@@ -48,7 +51,8 @@ component SortHeader inherits Interactive {
 component RowMenu inherits Menu {
     in property <MediaRow> item;
     entries: [
-        { id: "edit", text: "Изменить свойства", icon: Icons.edit, has-icon: true, enabled: true },
+        { id: "preview", text: "Просмотр", icon: Icons.visibility, has-icon: true, enabled: item.kind != "stream" },
+        { id: "edit", text: "Изменить свойства", icon: Icons.edit, has-icon: true, enabled: true, divider: true },
         { id: "video-edit", text: "Монтаж…", icon: Icons.movie, has-icon: true, enabled: item.kind != "image" && item.kind != "stream" },
         { id: "add-to-open-playlist", text: "В открытый плейлист", icon: Icons.playlist-add, has-icon: true, enabled: true },
         { id: "queue", text: "В очередь эфира", icon: Icons.queue-music, has-icon: true, enabled: item.problem == "" },
@@ -220,6 +224,134 @@ component Tile inherits Interactive {
     }
 }
 
+// The picture of a folder entry: its icon on a tile the size of a thumbnail.
+component DirPicture inherits Rectangle {
+    in property <MediaRow> item;
+    width: self.height * 16 / 9;
+    border-radius: Theme.radius-xs;
+    background: root.item.up ? Theme.color.surface-container-highest : Theme.color.secondary-container;
+    Icon {
+        size: min(root.height * 0.5, 40px);
+        source: root.item.up ? Icons.arrow-upward : root.item.dir-icon != "" ? IconSet.icon(root.item.dir-icon) : Icons.folder;
+        tint: root.item.up ? Theme.color.on-surface-variant : Theme.color.on-secondary-container;
+    }
+}
+
+component DirTag inherits HorizontalLayout {
+    in property <MediaRow> item;
+    spacing: 6px;
+    alignment: start;
+    VerticalLayout {
+        alignment: center;
+        Icon {
+            source: root.item.up ? Icons.arrow-upward : Icons.folder;
+            size: 16px;
+            tint: Theme.color.on-surface-variant;
+        }
+    }
+    Label {
+        text: root.item.up ? "Наверх" : "Папка";
+        type-style: Theme.label-medium;
+        color: Theme.color.on-surface-variant;
+    }
+}
+
+component DirRowView inherits ListRow {
+    in property <MediaRow> item;
+    height: Theme.dense(44px, 52px);
+    accessible-role: button;
+    accessible-label: root.item.up ? "Подняться выше" : "Открыть папку " + root.item.title;
+    clicked => {
+        Lib.select-folder(root.item.dir);
+    }
+    // the checkbox column stays empty
+    Rectangle { width: Theme.touch-target; }
+    VerticalLayout {
+        alignment: center;
+        DirPicture {
+            height: root.height - 14px;
+            item: root.item;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 3;
+        preferred-width: 0;
+        min-width: 120px;
+        alignment: center;
+        Label {
+            text: root.item.title;
+            type-style: root.item.up ? Theme.body-medium : Theme.title-small;
+            overflow: elide;
+        }
+        // like the id under an item: the path ("up": where it leads)
+        Label {
+            text: root.item.up ? root.item.dir-meta : root.item.dir;
+            type-style: Theme.label-small;
+            mono: !root.item.up;
+            color: Theme.color.on-surface-variant;
+            overflow: elide;
+        }
+    }
+    DirTag {
+        width: 120px;
+        item: root.item;
+    }
+    Rectangle { width: 72px; }
+    // what is inside, across the category and format columns
+    Label {
+        horizontal-stretch: 2;
+        preferred-width: 0;
+        min-width: 200px + Theme.sp3;
+        text: root.item.up ? "" : root.item.dir-meta;
+        type-style: Theme.body-small;
+        color: Theme.color.on-surface-variant;
+        overflow: elide;
+    }
+    Rectangle { width: 136px; }
+}
+
+component DirTile inherits Interactive {
+    in property <MediaRow> item;
+    radius: Theme.radius-m;
+    focusable: false;
+    background: Theme.color.surface-container-low;
+    accessible-role: button;
+    accessible-label: root.item.up ? "Подняться выше" : "Открыть папку " + root.item.title;
+    clicked => {
+        Lib.select-folder(root.item.dir);
+    }
+    VerticalLayout {
+        padding: Theme.sp2;
+        spacing: Theme.sp1;
+        DirPicture {
+            height: (root.width - 2 * Theme.sp2) * 9 / 16;
+            width: root.width - 2 * Theme.sp2;
+            item: root.item;
+        }
+        Label {
+            text: root.item.title;
+            type-style: Theme.label-large;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            height: 28px;
+            spacing: 6px;
+            DirTag {
+                item: root.item;
+            }
+            Label {
+                horizontal-stretch: 1;
+                text: root.item.up ? "" : root.item.dir-meta;
+                type-style: Theme.label-small;
+                color: Theme.color.on-surface-variant;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+                overflow: elide;
+            }
+        }
+    }
+}
+
 export component MediaTable inherits Rectangle {
     border-radius: Theme.radius-l;
     background: Theme.color.surface-container-low;
@@ -264,17 +396,23 @@ export component MediaTable inherits Rectangle {
         }
     }
 
+    // filtered / an empty folder / nothing at all (subfolders are entries)
+    property <bool> filtered: Lib.filter != "" || Lib.kind-filter >= 0 || Lib.problems-only || Lib.category-index > 0;
+    // only "Подняться выше" is left: the open folder holds nothing
+    property <bool> empty: Lib.shown-count == 0 && Lib.items.length == 1 && Lib.items[0].up;
+    property <length> tile-w: (root.width - 2 * Theme.sp2 - (Lib.columns - 1) * Theme.sp2 - 12px) / Lib.columns;
+
     if !Lib.loading && Lib.items.length == 0: EmptyState {
         icon: Icons.video-library;
-        title: Lib.filter != "" || Lib.kind-filter >= 0 || Lib.problems-only ? "Ничего не найдено" : "Медиатека пуста";
-        text: Lib.filter != "" || Lib.kind-filter >= 0 || Lib.problems-only ? "Измените поиск или фильтры." : "Добавьте файлы кнопкой «Импорт».";
+        title: root.filtered ? "Ничего не найдено" : "Медиатека пуста";
+        text: root.filtered ? "Измените поиск или фильтры." : "Добавьте файлы кнопкой «Импорт».";
     }
 
     if !Lib.loading && Lib.items.length > 0 && !Lib.grid: VerticalLayout {
         ListHeader {
             Checkbox {
-                checked: Lib.checked-count > 0 && Lib.checked-count == Lib.items.length;
-                indeterminate: Lib.checked-count > 0 && Lib.checked-count < Lib.items.length;
+                checked: Lib.checked-count > 0 && Lib.checked-count == Lib.shown-count;
+                indeterminate: Lib.checked-count > 0 && Lib.checked-count < Lib.shown-count;
                 toggled(on) => {
                     Lib.check-all(on);
                 }
@@ -287,24 +425,63 @@ export component MediaTable inherits Rectangle {
             Label { horizontal-stretch: 1; preferred-width: 0; min-width: 120px; text: "ФОРМАТ"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
             Label { width: 136px; text: "СОСТОЯНИЕ"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
         }
-        ListView {
+        if !root.empty: ListView {
             vertical-stretch: 1;
-            for m in Lib.items: MediaRowView {
+            for m in Lib.items: VerticalLayout {
+                if m.row < 0: DirRowView {
+                    item: m;
+                }
+                if m.row >= 0: MediaRowView {
+                    item: m;
+                }
+            }
+        }
+        // an empty folder: only "up", then why the list is empty
+        if root.empty: VerticalLayout {
+            for m in Lib.items: DirRowView {
                 item: m;
             }
         }
+        if root.empty: EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.folder;
+            title: "В папке нет материалов";
+            text: "Добавьте файлы кнопкой «Импорт» или перенесите их сюда.";
+        }
     }
 
-    if !Lib.loading && Lib.items.length > 0 && Lib.grid: ListView {
+    if !Lib.loading && Lib.items.length > 0 && Lib.grid && !root.empty: ListView {
         for line in Lib.lines: HorizontalLayout {
             padding: Theme.sp2;
             padding-bottom: 0;
             spacing: Theme.sp2;
             alignment: start;
-            for t in line.tiles: Tile {
-                width: (root.width - 2 * Theme.sp2 - (Lib.columns - 1) * Theme.sp2 - 12px) / Lib.columns;
-                item: t;
+            for t in line.tiles: VerticalLayout {
+                width: root.tile-w;
+                if t.row < 0: DirTile {
+                    item: t;
+                }
+                if t.row >= 0: Tile {
+                    item: t;
+                }
             }
+        }
+    }
+
+    if !Lib.loading && Lib.grid && root.empty: VerticalLayout {
+        HorizontalLayout {
+            padding: Theme.sp2;
+            alignment: start;
+            DirTile {
+                width: root.tile-w;
+                item: Lib.items[0];
+            }
+        }
+        EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.folder;
+            title: "В папке нет материалов";
+            text: "Добавьте файлы кнопкой «Импорт» или перенесите их сюда.";
         }
     }
 }

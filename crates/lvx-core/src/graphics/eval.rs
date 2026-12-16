@@ -100,6 +100,23 @@ fn rule_window(r: &GraphicRule, ctx: &GfxContext) -> Option<(Ms, Option<Ms>)> {
     Some((since, hide_in))
 }
 
+/// A plate that leaves by itself this long after it appears.
+pub fn auto_hide_ms(el: &super::model::Element) -> Option<Ms> {
+    match &el.kind {
+        super::model::ElementKind::Plate { auto_hide_s: Some(s), .. } if *s > 0.0 => Some((*s as f64 * 1000.0).round() as Ms),
+        _ => None,
+    }
+}
+
+/// A rule's window cut short by the element's auto-hide (`None`: over).
+fn cap_window(el: &super::model::Element, (shown, hide_in): (Ms, Option<Ms>)) -> Option<(Ms, Option<Ms>)> {
+    let Some(n) = auto_hide_ms(el) else { return Some((shown, hide_in)) };
+    if shown >= n {
+        return None;
+    }
+    Some((shown, Some(hide_in.map_or(n - shown, |h| h.min(n - shown)))))
+}
+
 /// All text the rule would show for `el` renders empty.
 fn text_is_empty(r: &GraphicRule, el: &super::model::Element, vars: &HashMap<String, String>) -> bool {
     let applied = r.apply_texts(el);
@@ -126,7 +143,7 @@ pub fn evaluate(cfg: &GraphicsConfig, ctx: &GfxContext) -> Vec<ActiveGraphic> {
         if !r.conditions.matches(&mctx) {
             continue;
         }
-        let Some((shown, hide_in)) = rule_window(r, ctx) else { continue };
+        let Some((shown, hide_in)) = rule_window(r, ctx).and_then(|w| cap_window(el, w)) else { continue };
         if r.hide_if_empty && ctx.vars.is_some_and(|vars| text_is_empty(r, el, vars)) {
             continue;
         }

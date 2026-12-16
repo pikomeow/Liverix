@@ -1,11 +1,17 @@
-//! Advanced plate editor: an exact preview of the selected plate (a server
-//! render of that element alone, cropped to what it draws) and ready-made
-//! styles that redesign the plate while keeping its lines' text.
+//! Plate editor: an exact preview of the selected plate (a server render
+//! of that element alone, cropped to what it draws; a video plate to its
+//! whole video frame at a moment of its show), the video's details, and
+//! ready-made styles that redesign the plate while keeping its lines' text.
 
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
 use serde_json::json;
-use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
+use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, SharedString};
 
-use lvx_core::graphics::{Accent, ElementKind, PlateField, PlateLayout, PlateStyle, ShapeStyle, Side, TextAlign, TextStyle, VAlign};
+use lvx_core::graphics::{
+    Accent, AnimKind, ElementKind, PlateField, PlateLayout, PlateStyle, PlateVideo, ShapeStyle, Side, TextAlign, TextStyle, VAlign,
+};
 
 use super::{mutate, props, refresh, s, update_item, with};
 use crate::bridge::{Ctx, vec_model};
@@ -24,6 +30,174 @@ pub fn connect(ui: &AppWindow) {
     g.on_plate_style_save(|| with(save_style));
     g.on_plate_style_apply(|i| with(move |c| apply_style(c, i.max(0) as usize)));
     g.on_plate_style_remove(|i| with(move |c| remove_style(c, i.max(0) as usize)));
+    g.on_pick_plate_video(|| with(pick_video));
+    g.on_plate_video_area(|| with(|c| about(c, Defaults::Area)));
+    g.on_pe_seek(|_| with(preview));
+    g.on_pe_play(|| with(play));
+    g.on_pe_frame_changed(|| with(preview));
+    g.on_plate_style_export(|i| with(move |c| export_style(c, i.max(0) as usize)));
+    g.on_plate_style_import(|| with(import_style));
+}
+
+/// What the editor keeps between frames.
+#[derive(Default)]
+pub struct EditorState {
+    /// Video whose details are shown (or being read).
+    about: Option<String>,
+    /// Playing the show since then.
+    play: Option<(Instant, slint::Timer)>,
+    /// A preview is being drawn; `again`: the plate changed meanwhile.
+    busy: bool,
+    again: bool,
+}
+
+/// `GET /graphics/video`.
+#[derive(Debug, Clone, Deserialize)]
+struct VideoAbout {
+    width: u32,
+    height: u32,
+    duration_ms: u32,
+    codec: String,
+    area: [f32; 4],
+}
+
+/// What a freshly read video sets in the fields.
+#[derive(Clone, Copy, PartialEq)]
+enum Defaults {
+    None,
+    /// Only the text area (the «По картинке» button).
+    Area,
+    /// A new file: text area, marks A / B at a third and two thirds,
+    /// playing in a loop at full size.
+    All,
+}
+
+fn pick_video(c: &mut Ctx) {
+    let Some(path) =
+        rfd::FileDialog::new().set_title("Видео для плашки").add_filter("Видео с прозрачностью", &["webm", "mov", "mkv"]).pick_file()
+    else {
+        return;
+    };
+    super::use_file(c, path, crate::net::upload::Kind::Asset, |c, path| {
+        if let Some(ui) = c.window() {
+            let g = ui.global::<Gfx>();
+            g.set_pv_path(s(path));
+            g.set_pv_on(true);
+        }
+        about(c, Defaults::All);
+    });
+}
+
+/// Read the chosen video's size, length and visible part on the server.
+fn about(c: &mut Ctx, defaults: Defaults) {
+    let Some(ui) = c.window() else { return };
+    let g = ui.global::<Gfx>();
+    let path = g.get_pv_path().trim().to_string();
+    let ch = c.model.ch();
+    if path.is_empty() || ch.is_empty() {
+        return;
+    }
+    c.gfx.pe.about = Some(path.clone());
+    g.set_pv_error("".into());
+    g.set_pv_about(s("Читаю видео…"));
+    let url = format!("/channels/{ch}/graphics/video?path={}", super::fonts::encode(&path));
+    c.worker.spawn(move |api| {
+        let r = api.get::<VideoAbout>(&url);
+        Ok(Msg::Apply(Box::new(move |c: &mut Ctx| {
+            let Some(ui) = c.window() else { return };
+            let g = ui.global::<Gfx>();
+            if g.get_pv_path().trim() != path {
+                return;
+            }
+            match r {
+                Ok(v) => {
+                    show_about(&g, &v);
+                    if defaults != Defaults::None {
+                        set_defaults(&g, &v, defaults == Defaults::All);
+                        if defaults == Defaults::All {
+                            g.set_pe_time((v.duration_ms / 3) as f32);
+                        }
+                        super::props_changed(c);
+                        props(c);
+                    }
+                }
+                Err(e) => {
+                    g.set_pv_about("".into());
+                    g.set_pv_duration(0);
+                    g.set_pv_error(s(format!("Видео не читается: {e}")));
+                    if defaults == Defaults::All {
+                        // the plate still becomes a video plate: its text shows
+                        super::props_changed(c);
+                        props(c);
+                    }
+                }
+            }
+        })))
+    });
+}
+
+fn show_about(g: &Gfx, v: &VideoAbout) {
+    g.set_pv_about(s(format!(
+        "{}×{} · {} с · {}",
+        v.width,
+        v.height,
+        super::fmt_num((v.duration_ms as f32 / 100.0).round() / 10.0),
+        v.codec
+    )));
+    g.set_pv_duration(v.duration_ms as i32);
+    g.set_pv_width(v.width as i32);
+    g.set_pv_height(v.height as i32);
+}
+
+fn set_defaults(g: &Gfx, v: &VideoAbout, all: bool) {
+    let n = |x: f32| s(super::fmt_num(x.round()));
+    let [x, y, w, h] = v.area;
+    g.set_pv_x(n(x));
+    g.set_pv_y(n(y));
+    g.set_pv_w(n(w));
+    g.set_pv_h(n(h));
+    if all {
+        let d = PlateVideo::new("");
+        let sec = |ms: u32| s(super::fmt_num((ms as f32 / 100.0).round() / 10.0));
+        g.set_pv_scale(s("100"));
+        g.set_pv_mode(0);
+        g.set_pv_a(sec(v.duration_ms / 3));
+        g.set_pv_b(sec(v.duration_ms * 2 / 3));
+        g.set_pv_text_effect(0);
+        g.set_pv_text_delay(s(d.text_in.delay_ms.to_string()));
+        g.set_pv_text_ms(s(d.text_in.duration_ms.to_string()));
+    }
+}
+
+/// Play the whole show of a video plate in the preview (again: stop).
+fn play(c: &mut Ctx) {
+    let Some(ui) = c.window() else { return };
+    let g = ui.global::<Gfx>();
+    if c.gfx.pe.play.take().is_some() {
+        g.set_pe_playing(false);
+        return;
+    }
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(40), || {
+        with(|c| {
+            let Some(ui) = c.window() else { return };
+            let g = ui.global::<Gfx>();
+            let Some((start, _)) = &c.gfx.pe.play else { return };
+            let t = start.elapsed().as_millis() as f32;
+            let end = g.get_pv_duration() as f32;
+            if !g.get_pe_open() || t >= end {
+                c.gfx.pe.play = None;
+                g.set_pe_playing(false);
+                g.set_pe_time(end.min(t));
+            } else {
+                g.set_pe_time(t);
+            }
+            preview(c);
+        })
+    });
+    c.gfx.pe.play = Some((Instant::now(), timer));
+    g.set_pe_playing(true);
+    g.set_pe_time(0.0);
 }
 
 // ------------------------------------------------------------ the user's styles
@@ -83,6 +257,77 @@ fn apply_style(c: &mut Ctx, i: usize) {
     c.toast(format!("Стиль «{}» применён — текст строк сохранён", st.name), false);
 }
 
+/// Save style `i` as a `.lvxstyle` file (the server packs its files).
+fn export_style(c: &mut Ctx, i: usize) {
+    let Some(st) = c.prefs.plate_styles.get(i).cloned() else { return };
+    let ch = c.model.ch();
+    if ch.is_empty() {
+        return;
+    }
+    let file: String = st.name.chars().map(|ch| if r#"\/:*?"<>|"#.contains(ch) { '_' } else { ch }).collect();
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Экспорт стиля")
+        .set_file_name(format!("{file}.lvxstyle"))
+        .add_filter("Стиль плашки", &["lvxstyle"])
+        .save_file()
+    else {
+        return;
+    };
+    let name = st.name.clone();
+    c.worker.spawn(move |api| {
+        let r = api
+            .patient(300)
+            .post_bytes(&format!("/channels/{ch}/graphics/style-export"), &st)
+            .and_then(|zip| std::fs::write(&path, zip).map_err(|e| format!("{}: {e}", path.display())));
+        Ok(Msg::Apply(Box::new(move |c: &mut Ctx| match r {
+            Ok(()) => c.toast(format!("Стиль «{name}» сохранён в файл"), false),
+            Err(e) => c.toast(format!("Экспорт стиля «{name}»: {e}"), true),
+        })))
+    });
+}
+
+/// Add a style from a `.lvxstyle` file: its files go into the channel, a
+/// taken name gets « (2)».
+fn import_style(c: &mut Ctx) {
+    let Some(path) = rfd::FileDialog::new().set_title("Импорт стиля").add_filter("Стиль плашки", &["lvxstyle", "zip"]).pick_file()
+    else {
+        return;
+    };
+    super::use_file(c, path, crate::net::upload::Kind::Asset, |c, stored| {
+        let ch = c.model.ch();
+        c.worker.spawn(move |api| {
+            let r = api
+                .patient(300)
+                .post(&format!("/channels/{ch}/graphics/style-import"), &json!({ "path": stored }))
+                .and_then(|v| serde_json::from_value::<PlateStyle>(v).map_err(|e| e.to_string()));
+            Ok(Msg::Apply(Box::new(move |c: &mut Ctx| match r {
+                Ok(mut st) => {
+                    st.name = free_name(&c.prefs.plate_styles, &st.name);
+                    let name = st.name.clone();
+                    c.prefs.plate_styles.push(st);
+                    c.prefs.save();
+                    show_styles(c);
+                    c.toast(format!("Стиль «{name}» добавлен в «Мои стили»"), false);
+                }
+                Err(e) => c.toast(format!("Импорт стиля: {e}"), true),
+            })))
+        });
+    });
+}
+
+/// `name`, or `name (2)`, `name (3)`… when taken.
+fn free_name(styles: &[PlateStyle], name: &str) -> String {
+    let base = if name.trim().is_empty() { "Стиль" } else { name.trim() };
+    let taken = |n: &str| styles.iter().any(|s| s.name.eq_ignore_ascii_case(n));
+    let mut out = base.to_string();
+    let mut k = 2;
+    while taken(&out) {
+        out = format!("{base} ({k})");
+        k += 1;
+    }
+    out
+}
+
 fn remove_style(c: &mut Ctx, i: usize) {
     let Some(name) = c.prefs.plate_styles.get(i).map(|st| st.name.clone()) else { return };
     c.ask(
@@ -101,7 +346,19 @@ fn remove_style(c: &mut Ctx, i: usize) {
 
 pub fn open(c: &mut Ctx) {
     if let Some(ui) = c.window() {
-        ui.global::<Gfx>().set_pe_open(true);
+        let g = ui.global::<Gfx>();
+        g.set_pe_open(true);
+        g.set_pe_playing(false);
+    }
+    c.gfx.pe.play = None;
+    c.gfx.pe.about = None;
+    // a video plate opens on the frame it holds
+    let hold = selected_plate(c).and_then(|(i, _)| match &c.gfx.draft.as_ref()?.elements.get(i)?.kind {
+        ElementKind::Plate { video: Some(v), .. } => Some(v.mark_a_ms),
+        _ => None,
+    });
+    if let Some(ui) = c.window() {
+        ui.global::<Gfx>().set_pe_time(hold.unwrap_or(0) as f32);
     }
     show_styles(c);
     preview(c);
@@ -129,7 +386,7 @@ pub fn preview(c: &mut Ctx) {
     if !g.get_pe_open() {
         return;
     }
-    let Some((_, id)) = selected_plate(c) else {
+    let Some((sel, id)) = selected_plate(c) else {
         g.set_pe_open(false);
         return;
     };
@@ -138,15 +395,54 @@ pub fn preview(c: &mut Ctx) {
     if ch.is_empty() {
         return;
     }
+    // the details of a video typed or chosen elsewhere
+    let path = g.get_pv_path().trim().to_string();
+    if g.get_pv_on() && !path.is_empty() && c.gfx.pe.about.as_deref() != Some(path.as_str()) {
+        about(c, Defaults::None);
+    }
+    if c.gfx.pe.busy {
+        c.gfx.pe.again = true;
+        return;
+    }
+    c.gfx.pe.busy = true;
     g.set_pe_busy(true);
+    let Some(el) = cfg.elements.get(sel) else { return };
+    let phase = match &el.kind {
+        ElementKind::Plate { video: Some(v), .. } => Some(phase(v, &el.animation, g.get_pe_time().max(0.0) as u32)),
+        _ => None,
+    };
+    let video = phase.is_some();
+    let labels: Vec<String> = match &el.kind {
+        ElementKind::Plate { fields, .. } => fields.iter().map(|f| f.label.clone()).collect(),
+        _ => Vec::new(),
+    };
+    let (t_ms, hiding_ms) = phase.unwrap_or((None, None));
+    // on the frame: the whole picture at a preview size
+    let frame = g.get_pe_frame();
     let vars = cfg.vars.clone();
     c.worker.spawn(move |api| {
-        let r = api.post_bytes(&format!("/channels/{ch}/graphics/render"), &json!({ "config": cfg, "vars": vars, "elements": [id] }));
-        let cropped = r.ok().and_then(|b| crop_to_content(&b));
+        let mut body = json!({ "config": cfg, "vars": vars, "elements": [id], "t_ms": t_ms, "hiding_ms": hiding_ms });
+        if frame {
+            body["width"] = json!(FRAME_W);
+        }
+        let r = api.post_bytes_header(&format!("/channels/{ch}/graphics/render"), &body, "x-lvx-plate-box");
+        let (b, header) = r.ok().unzip();
+        let header = header.flatten();
+        let warnings = warnings(header.as_deref(), &labels);
+        let cropped = b.and_then(|b| match header.as_deref().and_then(parse_box) {
+            _ if frame => whole(&b),
+            Some(bx) if video => crop_to_box(&b, bx),
+            _ => crop_to_content(&b),
+        });
         Ok(Msg::Apply(Box::new(move |c: &mut Ctx| {
+            c.gfx.pe.busy = false;
+            if std::mem::take(&mut c.gfx.pe.again) {
+                preview(c);
+            }
             let Some(ui) = c.window() else { return };
             let g = ui.global::<Gfx>();
-            g.set_pe_busy(false);
+            g.set_pe_busy(c.gfx.pe.busy);
+            g.set_pe_warnings(vec_model(warnings.into_iter().map(SharedString::from).collect()));
             match cropped {
                 Some((w, h, rgba)) => {
                     g.set_pe_preview(Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, w, h)));
@@ -156,6 +452,65 @@ pub fn preview(c: &mut Ctx) {
             }
         })))
     });
+}
+
+/// The moment `t` ms into a video plate's show as the render API takes
+/// it: time since shown, time since it began to leave (past mark B of a
+/// mode with an outro).
+fn phase(v: &PlateVideo, anim: &lvx_core::graphics::Animation, t: u32) -> (Option<i64>, Option<i64>) {
+    let d_in = if anim.anim_in == AnimKind::None { 0 } else { anim.duration.ms().max(0) };
+    if v.mode.has_outro() && t > v.mark_b_ms { (None, Some((t - v.mark_b_ms) as i64)) } else { (Some(d_in + t as i64), None) }
+}
+
+/// Width of the «На кадре» preview picture.
+const FRAME_W: u32 = 960;
+
+/// `x,y,w,h` of the `x-lvx-plate-box` header (before the `;` notes).
+fn parse_box(v: &str) -> Option<[i64; 4]> {
+    let head = v.split(';').next()?;
+    let p: Vec<i64> = head.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+    p.try_into().ok()
+}
+
+/// What the server noticed about the plate (`;low=i:ratio`, `;unsafe`),
+/// told by line name.
+fn warnings(header: Option<&str>, labels: &[String]) -> Vec<String> {
+    let Some(h) = header else { return Vec::new() };
+    let mut out = Vec::new();
+    for note in h.split(';').skip(1) {
+        if let Some(low) = note.strip_prefix("low=") {
+            let (i, ratio) = low.split_once(':').unwrap_or((low, ""));
+            let name = i
+                .parse::<usize>()
+                .ok()
+                .and_then(|i| labels.get(i).filter(|l| !l.trim().is_empty()).cloned().or(Some(format!("Строка {}", i + 1))))
+                .unwrap_or_default();
+            out.push(format!("«{name}» плохо читается на фоне: контраст {ratio}:1, нужно от 3:1"));
+        } else if note == "unsafe" {
+            out.push("Плашка выходит за безопасную зону титров (90 % кадра)".into());
+        }
+    }
+    out
+}
+
+/// PNG → RGBA as it is.
+fn whole(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let img = image::load_from_memory(png).ok()?.to_rgba8();
+    Some((img.width(), img.height(), img.into_raw()))
+}
+
+/// PNG → the plate's whole picture (a video plate keeps its frame steady
+/// while the video plays; transparent parts stay).
+fn crop_to_box(png: &[u8], [x, y, w, h]: [i64; 4]) -> Option<(u32, u32, Vec<u8>)> {
+    let img = image::load_from_memory(png).ok()?.to_rgba8();
+    let (iw, ih) = (img.width() as i64, img.height() as i64);
+    let (x0, y0) = (x.clamp(0, iw), y.clamp(0, ih));
+    let (x1, y1) = ((x + w).clamp(0, iw), (y + h).clamp(0, ih));
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let sub = image::imageops::crop_imm(&img, x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32).to_image();
+    Some((sub.width(), sub.height(), sub.into_raw()))
 }
 
 /// PNG → the box of its visible pixels plus a margin (`None`: nothing drawn).
@@ -341,9 +696,22 @@ fn apply_preset(c: &mut Ctx, i: usize) {
     mutate(c, None, |cfg| {
         let Some(e) = cfg.elements.get_mut(sel) else { return };
         if let ElementKind::Plate {
-            fields, color, radius, shape, min_width, padding_x, padding_y, spacing, align, layout, valign, ..
+            fields,
+            color,
+            radius,
+            shape,
+            min_width,
+            padding_x,
+            padding_y,
+            spacing,
+            align,
+            layout,
+            valign,
+            video,
+            ..
         } = &mut e.kind
         {
+            *video = None;
             f(&mut PlateDesign { fields, color, radius, shape, min_width, padding_x, padding_y, spacing, align, layout, valign });
         }
     });

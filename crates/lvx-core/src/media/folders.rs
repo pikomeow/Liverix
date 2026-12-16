@@ -72,6 +72,10 @@ impl Library {
                 m.folder = reparent(&m.folder, &from, &to);
             }
         }
+        self.folder_icons = std::mem::take(&mut self.folder_icons)
+            .into_iter()
+            .map(|(f, icon)| (if within(&f, &from) { reparent(&f, &from, &to) } else { f }, icon))
+            .collect();
         self.dedup_folders();
         Ok(to)
     }
@@ -94,7 +98,30 @@ impl Library {
                 m.folder = reparent(&m.folder, &p, &parent);
             }
         }
+        self.folder_icons.remove(&p);
+        self.folder_icons = std::mem::take(&mut self.folder_icons)
+            .into_iter()
+            .map(|(f, icon)| (if within(&f, &p) { reparent(&f, &p, &parent) } else { f }, icon))
+            .collect();
         self.dedup_folders();
+    }
+
+    /// Set the icon of a folder (`""` = the plain folder icon); the folder
+    /// is created when missing.
+    pub fn set_folder_icon(&mut self, path: &str, icon: &str) -> Result<(), String> {
+        let p = self.create_folder(path)?;
+        let icon = icon.trim();
+        if icon.is_empty() {
+            self.folder_icons.remove(&p);
+        } else {
+            self.folder_icons.insert(p, icon.to_string());
+        }
+        Ok(())
+    }
+
+    /// Icon of a folder (`""` = none chosen).
+    pub fn folder_icon(&self, path: &str) -> &str {
+        self.folder_icons.get(&normalize(path)).map_or("", String::as_str)
     }
 
     /// Put items into a folder (created when missing).
@@ -138,6 +165,23 @@ mod tests {
     fn lists_parents_and_empty_folders() {
         assert_eq!(normalize(" a / /b\\c/ "), "a/b/c");
         assert_eq!(lib().all_folders(), ["Пусто", "Фильмы", "Фильмы/Комедии"]);
+    }
+
+    #[test]
+    fn folder_icons_follow_renames() {
+        let mut l = lib();
+        l.set_folder_icon("Фильмы/Комедии", "theater-comedy").unwrap();
+        l.set_folder_icon("Новая", "star").unwrap();
+        assert!(l.all_folders().contains(&"Новая".to_string()), "created by the icon");
+        l.rename_folder("Фильмы", "Кино").unwrap();
+        assert_eq!(l.folder_icon("Кино/Комедии"), "theater-comedy");
+        assert_eq!(l.folder_icon("Фильмы/Комедии"), "");
+        l.delete_folder("Кино");
+        assert_eq!(l.folder_icon("Комедии"), "theater-comedy", "moved up with the folder");
+        l.delete_folder("Комедии");
+        assert!(!l.folder_icons.contains_key("Комедии"));
+        l.set_folder_icon("Новая", "").unwrap();
+        assert_eq!(l.folder_icon("Новая"), "");
     }
 
     #[test]

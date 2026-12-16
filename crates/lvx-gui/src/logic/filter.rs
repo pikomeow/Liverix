@@ -14,6 +14,9 @@ pub struct MediaFilter {
     pub problems_only: bool,
     /// Library folder: its items and those of its subfolders.
     pub folder: Option<String>,
+    /// Only the items right in `folder`, not in its subfolders (browsing a
+    /// folder: the subfolders are shown as cards above the list).
+    pub folder_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -56,10 +59,14 @@ impl MediaFilter {
         if self.problems_only && !has_problem(m) {
             return false;
         }
-        if let Some(f) = self.folder.as_deref().filter(|f| !f.is_empty())
-            && !(m.folder == f || m.folder.strip_prefix(f).is_some_and(|r| r.starts_with('/')))
-        {
-            return false;
+        if let Some(f) = self.folder.as_deref() {
+            if self.folder_only {
+                if m.folder != f {
+                    return false;
+                }
+            } else if !f.is_empty() && !(m.folder == f || m.folder.strip_prefix(f).is_some_and(|r| r.starts_with('/'))) {
+                return false;
+            }
         }
         let t = self.text.trim().to_lowercase();
         t.is_empty()
@@ -132,5 +139,19 @@ mod tests {
         items[1].probe.error = Some("missing".into());
         let f = MediaFilter { problems_only: true, ..Default::default() };
         assert_eq!(select(&items, &f, SortKey::Id, false), vec![1]);
+    }
+
+    #[test]
+    fn folder_with_or_without_subfolders() {
+        let mut items =
+            vec![item("a", "a", MediaKind::Program, 1), item("b", "b", MediaKind::Program, 1), item("c", "c", MediaKind::Program, 1)];
+        items[1].folder = "Фильмы".into();
+        items[2].folder = "Фильмы/Комедии".into();
+        let deep = MediaFilter { folder: Some("Фильмы".into()), ..Default::default() };
+        assert_eq!(select(&items, &deep, SortKey::Id, false), vec![1, 2]);
+        let here = MediaFilter { folder_only: true, ..deep };
+        assert_eq!(select(&items, &here, SortKey::Id, false), vec![1]);
+        let top = MediaFilter { folder: Some(String::new()), folder_only: true, ..Default::default() };
+        assert_eq!(select(&items, &top, SortKey::Id, false), vec![0]);
     }
 }

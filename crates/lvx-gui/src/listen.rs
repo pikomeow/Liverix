@@ -119,12 +119,12 @@ fn run(api: &Api, path: &str, s: &Shared) {
 }
 
 /// s16le bytes → samples −1.0 … 1.0.
-fn decode(bytes: &[u8]) -> Vec<f32> {
+pub(crate) fn decode(bytes: &[u8]) -> Vec<f32> {
     bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b) as f32 / 32768.0).collect()
 }
 
 /// Peak level for the meter: −60 … 0 dBFS → 0.0 … 1.0.
-fn level(samples: &[f32]) -> f32 {
+pub(crate) fn level(samples: &[f32]) -> f32 {
     let peak = samples.iter().fold(0.0f32, |m, v| m.max(v.abs()));
     if peak <= 0.0 {
         return 0.0;

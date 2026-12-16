@@ -13,6 +13,7 @@
 //! * [`preview`] — what an editor preview of a draft shows
 //! * [`color`] — colour parsing
 //! * [`backdrops`] — ready-made backgrounds and plate textures
+//! * [`video`] — transparent video behind plates (decoded by FFmpeg)
 
 pub mod anim;
 pub mod backdrops;
@@ -28,6 +29,7 @@ pub mod preview;
 pub mod shape;
 pub mod stats;
 pub mod text;
+pub mod video;
 pub mod web;
 
 pub use compositor::{Compositor, FrameContext};

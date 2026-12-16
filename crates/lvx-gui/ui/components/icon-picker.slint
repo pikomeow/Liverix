@@ -1,0 +1,129 @@
+// Icon choice for folders and categories: a search field over all Material
+// Symbols (English and Russian keywords, any keyboard layout, word forms)
+// and the found icons as a scrolling grid, the default icon first.
+// `selected` is a Material Symbols name ("" = the default icon).
+
+import { Theme } from "../theme/tokens.slint";
+import { Icons } from "../theme/icons.slint";
+import { IconSet } from "../theme/icon-set.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+import { Interactive } from "interactive.slint";
+import { TextField } from "text-field.slint";
+import { Button, ButtonVariant } from "button.slint";
+
+component IconCell inherits Interactive {
+    in property <image> icon;
+    in property <bool> on;
+    width: 40px;
+    height: 40px;
+    radius: Theme.radius-full;
+    background: on ? Theme.color.secondary-container : transparent;
+    state-tint: on ? Theme.color.on-secondary-container : Theme.color.on-surface-variant;
+    accessible-role: button;
+    accessible-checked: on;
+    Icon {
+        source: root.icon;
+        tint: root.on ? Theme.color.on-secondary-container : Theme.color.on-surface-variant;
+    }
+}
+
+export component IconPicker inherits VerticalLayout {
+    in-out property <string> selected;
+    in property <image> default-icon;
+    in property <string> label: "Значок";
+    callback picked(string);
+    spacing: Theme.sp2;
+    init => {
+        IconSet.search(IconSet.query);
+    }
+
+    HorizontalLayout {
+        spacing: Theme.sp3;
+        alignment: start;
+        Rectangle {
+            width: 40px;
+            height: 40px;
+            border-radius: 20px;
+            background: Theme.color.secondary-container;
+            Icon {
+                size: 24px;
+                source: root.selected != "" ? IconSet.icon(root.selected) : root.default-icon;
+                tint: Theme.color.on-secondary-container;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Label {
+                text: root.label;
+                type-style: Theme.label-large;
+                color: Theme.color.on-surface;
+            }
+            Label {
+                text: root.selected != "" ? root.selected : "обычный";
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+            }
+        }
+    }
+    TextField {
+        placeholder: "Поиск: музыка, спорт, новости, news…";
+        has-leading: true;
+        leading-icon: Icons.search;
+        text <=> IconSet.query;
+        edited(t) => {
+            IconSet.search(t);
+        }
+    }
+    Rectangle {
+        height: 5 * 44px + 2 * Theme.sp2;
+        border-radius: Theme.radius-m;
+        background: Theme.color.surface-container;
+        clip: true;
+        grid := Flickable {
+            property <length> pad: Theme.sp2;
+            property <int> cols: max(1, floor((self.width - 2 * self.pad) / 44px));
+            property <int> rows: ceil((IconSet.found.length + 1) / self.cols);
+            property <bool> has-more: IconSet.shown < IconSet.total;
+            content-height: self.rows * 44px + 2 * self.pad + (self.has-more ? 48px : 0px);
+            IconCell {
+                x: grid.pad + 2px;
+                y: grid.pad + 2px;
+                icon: root.default-icon;
+                on: root.selected == "";
+                accessible-label: "Обычный значок";
+                clicked => {
+                    root.selected = "";
+                    root.picked("");
+                }
+            }
+            for ic[i] in IconSet.found: IconCell {
+                x: grid.pad + 2px + mod(i + 1, grid.cols) * 44px;
+                y: grid.pad + 2px + floor((i + 1) / grid.cols) * 44px;
+                icon: ic.icon;
+                on: root.selected == ic.name;
+                accessible-label: ic.name;
+                clicked => {
+                    root.selected = ic.name;
+                    root.picked(ic.name);
+                }
+            }
+            if grid.has-more: Button {
+                x: (grid.width - self.width) / 2;
+                y: grid.pad + grid.rows * 44px + 4px;
+                variant: ButtonVariant.text;
+                text: "Ещё (показано \{IconSet.shown} из \{IconSet.total})";
+                clicked => {
+                    IconSet.more();
+                }
+            }
+        }
+        if IconSet.total == 0: Label {
+            x: Theme.sp2 + 56px;
+            y: Theme.sp2 + 12px;
+            text: "Ничего не найдено";
+            type-style: Theme.body-medium;
+            color: Theme.color.on-surface-variant;
+        }
+    }
+}

@@ -1,0 +1,231 @@
+// Date field with an M3 calendar popover (docked date picker): the month
+// grid from Monday, today outlined, the chosen day filled; arrows page the
+// months. Gives the date as ДД.ММ.ГГГГ ("" when cleared).
+
+import { Theme } from "../theme/tokens.slint";
+import { Icons } from "../theme/icons.slint";
+import { Label } from "label.slint";
+import { Interactive } from "interactive.slint";
+import { IconButton } from "icon-button.slint";
+import { Button, ButtonVariant } from "button.slint";
+import { PickerField, PopoverSurface } from "picker-field.slint";
+import { MenuBounds } from "menu.slint";
+
+// A calendar date; year 0: none.
+export struct DateValue {
+    year: int,
+    month: int,
+    day: int,
+}
+
+export global Calendar {
+    public pure function days-in(y: int, m: int) -> int {
+        let leap = mod(y, 4) == 0 && (mod(y, 100) != 0 || mod(y, 400) == 0);
+        return m == 2 ? (leap ? 29 : 28) : (m == 4 || m == 6 || m == 9 || m == 11) ? 30 : 31;
+    }
+    // Monday 0 … Sunday 6 (Sakamoto)
+    public pure function weekday(y: int, m: int, d: int) -> int {
+        let yy = m < 3 ? y - 1 : y;
+        let t = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+        let sunday-first = mod(yy + floor(yy / 4) - floor(yy / 100) + floor(yy / 400) + t[m - 1] + d, 7);
+        return mod(sunday-first + 6, 7);
+    }
+    public pure function two(n: int) -> string {
+        return (n < 10 ? "0" : "") + n;
+    }
+    // ДД.ММ.ГГГГ, "" for none
+    public pure function text(v: DateValue) -> string {
+        return v.year == 0 ? "" : (v.day < 10 ? "0" : "") + v.day + "." + (v.month < 10 ? "0" : "") + v.month + "." + v.year;
+    }
+    public pure function month-name(m: int) -> string {
+        return ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"][m - 1];
+    }
+    public pure function same(a: DateValue, y: int, m: int, d: int) -> bool {
+        return a.year == y && a.month == m && a.day == d;
+    }
+}
+
+component DayCell inherits Interactive {
+    in property <int> day;
+    in property <bool> chosen;
+    in property <bool> today;
+    width: 40px;
+    height: 40px;
+    radius: 20px;
+    background: root.chosen ? Theme.color.primary : transparent;
+    border-width: root.today && !root.chosen ? 1px : 0;
+    border-color: Theme.color.primary;
+    state-tint: root.chosen ? Theme.color.on-primary : Theme.color.on-surface;
+    accessible-role: button;
+    accessible-label: root.day;
+    Label {
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        text: root.day;
+        type-style: Theme.body-large;
+        color: root.chosen ? Theme.color.on-primary : root.today ? Theme.color.primary : Theme.color.on-surface;
+    }
+}
+
+export component DateField inherits VerticalLayout {
+    in property <string> label;
+    in property <DateValue> value;
+    // to outline today and to start from when nothing is chosen
+    in property <DateValue> today;
+    // offer "Без даты" (gives "")
+    in property <bool> clearable: false;
+    in property <string> placeholder: "Не выбрана";
+    in property <bool> enabled: true;
+    in property <string> error;
+    in property <color> container-color: Theme.color.surface;
+    callback picked(string);
+
+    property <int> view-year: 2026;
+    property <int> view-month: 1;
+    property <int> first: Calendar.weekday(root.view-year, root.view-month, 1);
+    property <int> days: Calendar.days-in(root.view-year, root.view-month);
+    property <length> pop-width: 304px;
+    property <length> pop-height: 404px;
+
+    function open() {
+        if root.value.year != 0 {
+            root.view-year = root.value.year;
+            root.view-month = root.value.month;
+        } else if root.today.year != 0 {
+            root.view-year = root.today.year;
+            root.view-month = root.today.month;
+        }
+        popup.show();
+    }
+
+    function shift(n: int) {
+        let m = root.view-month - 1 + n + 12;
+        root.view-year = root.view-year + floor(m / 12) - 1;
+        root.view-month = mod(m, 12) + 1;
+    }
+
+    function choose(y: int, m: int, d: int) {
+        root.picked(Calendar.text({ year: y, month: m, day: d }));
+        popup.close();
+    }
+
+    spacing: Theme.sp1;
+    min-width: 150px;
+
+    field := PickerField {
+        label: root.label;
+        value: root.value.year == 0 ? ""
+            : Calendar.text(root.value) + ", " + ["пн", "вт", "ср", "чт", "пт", "сб", "вс"][Calendar.weekday(root.value.year, root.value.month, root.value.day)];
+        placeholder: root.placeholder;
+        enabled: root.enabled;
+        invalid: root.error != "";
+        mono: true;
+        container-color: root.container-color;
+        leading-icon: Icons.calendar-month;
+        trailing-icon: Icons.expand-more;
+        clicked => {
+            root.open();
+        }
+
+        popup := PopupWindow {
+            close-policy: close-on-click-outside;
+            x: field.absolute-position.x + root.pop-width + 8px > MenuBounds.width ? field.width - root.pop-width : 0;
+            y: field.absolute-position.y + field.height + root.pop-height + 12px > MenuBounds.height
+                ? max(8px - field.absolute-position.y, -root.pop-height - 4px) : field.height + 4px;
+            width: root.pop-width;
+            height: root.pop-height;
+            PopoverSurface {
+                VerticalLayout {
+                    padding: Theme.sp3;
+                    padding-top: Theme.sp2;
+                    spacing: Theme.sp1;
+                    alignment: start;
+                    HorizontalLayout {
+                        padding-left: Theme.sp3;
+                        Label {
+                            horizontal-stretch: 1;
+                            text: Calendar.month-name(root.view-month) + " " + root.view-year;
+                            type-style: Theme.title-small;
+                            color: Theme.color.on-surface-variant;
+                        }
+                        IconButton {
+                            icon: Icons.chevron-left;
+                            tooltip: "Предыдущий месяц";
+                            clicked => {
+                                root.shift(-1);
+                            }
+                        }
+                        IconButton {
+                            icon: Icons.chevron-right;
+                            tooltip: "Следующий месяц";
+                            clicked => {
+                                root.shift(1);
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        for w in ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]: Label {
+                            width: 40px;
+                            height: 32px;
+                            horizontal-alignment: center;
+                            text: w;
+                            type-style: Theme.body-small;
+                            color: Theme.color.on-surface-variant;
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 7 * 40px;
+                            height: 6 * 40px;
+                            for i in 42: DayCell {
+                                property <int> d: i - root.first + 1;
+                                x: mod(i, 7) * 40px;
+                                y: floor(i / 7) * 40px;
+                                visible: self.d >= 1 && self.d <= root.days;
+                                day: self.d;
+                                chosen: Calendar.same(root.value, root.view-year, root.view-month, self.d);
+                                today: Calendar.same(root.today, root.view-year, root.view-month, self.d);
+                                clicked => {
+                                    root.choose(root.view-year, root.view-month, self.d);
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.sp2;
+                        if root.clearable: Button {
+                            text: "Без даты";
+                            variant: ButtonVariant.text;
+                            enabled: root.value.year != 0;
+                            clicked => {
+                                root.picked("");
+                                popup.close();
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                        Button {
+                            text: "Сегодня";
+                            variant: ButtonVariant.text;
+                            enabled: root.today.year != 0;
+                            clicked => {
+                                root.choose(root.today.year, root.today.month, root.today.day);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.error != "": Label {
+        x: Theme.sp4;
+        text: root.error;
+        type-style: Theme.body-small;
+        color: Theme.color.error;
+    }
+}

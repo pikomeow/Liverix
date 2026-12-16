@@ -1,45 +1,75 @@
 // Content area of one wizard page: headline, lead text, scrollable body.
+// A page fades and slides in from the side the wizard moves to, the body a
+// moment after the headline.
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "@m3/theme/tokens.slint";
 import { Label } from "@m3/components/label.slint";
+import { WindowChrome } from "@m3/components/window-chrome.slint";
+import { Setup } from "../state.slint";
 
-export component WizardPage inherits VerticalLayout {
+export component WizardPage inherits Rectangle {
     in property <string> title;
     in property <string> text;
 
-    padding-left: Theme.sp8;
-    padding-right: Theme.sp8;
-    padding-top: Theme.sp8;
-    spacing: Theme.sp2;
+    // 0 → 1 once the page is shown (Material "emphasized decelerate")
+    property <float> shown: Theme.animations ? 0 : 1;
+    property <float> body: Theme.animations ? 0 : 1;
+    animate shown { duration: Theme.animations ? 380ms : 0ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    animate body { duration: Theme.animations ? 420ms : 0ms; delay: Theme.animations ? 90ms : 0ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+    init => {
+        self.shown = 1;
+        self.body = 1;
+    }
 
-    Label {
-        text: root.title;
-        type-style: Theme.headline-small;
-        accessible-role: AccessibleRole.text;
-    }
-    if root.text != "": Label {
-        text: root.text;
-        type-style: Theme.body-large;
-        color: Theme.color.on-surface-variant;
-        wrap: word-wrap;
-        overflow: clip;
-    }
-    Rectangle { height: Theme.sp3; }
-    sv := ScrollView {
-        vertical-stretch: 1;
-        // vertical scrolling only: content follows the page width
-        content-width: self.visible-width;
-        VerticalLayout {
-            width: sv.visible-width;
-            // room for the floating text-field labels
-            padding-top: Theme.sp2;
-            padding-bottom: Theme.sp4;
-            // keep clear of the scroll bar
-            padding-right: Theme.sp3;
-            spacing: Theme.sp4;
-            alignment: start;
-            @children
+    opacity: root.shown;
+
+    VerticalLayout {
+        x: (1 - root.shown) * Setup.direction * 48px;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        padding-left: Theme.sp8;
+        padding-right: Theme.sp8;
+        // with the program's own frame the title bar is above (installer.slint)
+        padding-top: WindowChrome.custom ? Theme.sp2 : Theme.sp8;
+        spacing: Theme.sp2;
+
+        Label {
+            text: root.title;
+            type-style: Theme.headline-small;
+            accessible-role: AccessibleRole.text;
+        }
+        if root.text != "": Label {
+            text: root.text;
+            type-style: Theme.body-large;
+            color: Theme.color.on-surface-variant;
+            wrap: word-wrap;
+            overflow: clip;
+        }
+        Rectangle { height: Theme.sp3; }
+        Rectangle {
+            vertical-stretch: 1;
+            opacity: root.body;
+            clip: root.body < 1;
+            sv := ScrollView {
+                y: (1 - root.body) * 24px;
+                width: parent.width;
+                height: parent.height;
+                // vertical scrolling only: content follows the page width
+                content-width: self.visible-width;
+                VerticalLayout {
+                    width: sv.visible-width;
+                    // room for the floating text-field labels
+                    padding-top: Theme.sp2;
+                    padding-bottom: Theme.sp4;
+                    // keep clear of the scroll bar
+                    padding-right: Theme.sp3;
+                    spacing: Theme.sp4;
+                    alignment: start;
+                    @children
+                }
+            }
         }
     }
 }

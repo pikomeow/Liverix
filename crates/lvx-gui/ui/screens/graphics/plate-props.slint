@@ -1,16 +1,16 @@
-// Plate content: background colour and layout, and its text lines. The
-// selected line's text is edited here; its look in the "Текст" section.
+// Plate lines in the side panel and the plate editor. The design of a
+// plate (background, layout, line styles) is only in the editor.
 
 import { Theme } from "../../theme/tokens.slint";
 import { Icons } from "../../theme/icons.slint";
 import { Label } from "../../components/label.slint";
-import { Select } from "../../components/select.slint";
 import { ListRow } from "../../components/list-row.slint";
 import { IconButton } from "../../components/icon-button.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
+import { Select } from "../../components/select.slint";
 import { Gfx, PlateFieldRow } from "../../state/graphics-state.slint";
 import { FormSection } from "../rules/form-parts.slint";
-import { Field, ColorField } from "prop-fields.slint";
+import { Field } from "prop-fields.slint";
 
 component FieldLine inherits ListRow {
     in property <PlateFieldRow> f;
@@ -75,56 +75,9 @@ component FieldLine inherits ListRow {
     }
 }
 
-export component PlateSection inherits FormSection {
-    title: "Плашка";
-    icon: Icons.subtitles;
-
-    if !Gfx.pe-open: HorizontalLayout {
-        alignment: start;
-        Button {
-            text: "Расширенный редактор…";
-            icon: Icons.tune;
-            has-icon: true;
-            variant: ButtonVariant.tonal;
-            tooltip: "Большое превью, готовые стили, раскладка строк, картинка в плашке";
-            clicked => {
-                Gfx.open-plate-editor();
-            }
-        }
-    }
-
-    ColorField {
-        label: "Цвет фона";
-        value <=> Gfx.p-color;
-        swatch: Gfx.sw-p-color;
-    }
-    HorizontalLayout {
-        spacing: Theme.sp2;
-        Field { min-width: 56px; label: "Ширина"; text <=> Gfx.pl-width; placeholder: "по тексту"; mono: true; }
-        Field { min-width: 56px; label: "Мин. ширина"; text <=> Gfx.pl-min-width; mono: true; }
-        Field { min-width: 56px; label: "Скругление"; text <=> Gfx.p-radius; mono: true; }
-    }
-    HorizontalLayout {
-        spacing: Theme.sp2;
-        Field { min-width: 56px; label: "Поля ↔"; text <=> Gfx.pl-pad-x; mono: true; }
-        Field { min-width: 56px; label: "Поля ↕"; text <=> Gfx.pl-pad-y; mono: true; }
-        Field { min-width: 56px; label: "Между строк"; text <=> Gfx.pl-spacing; mono: true; }
-    }
-    Select {
-        label: "Выравнивание текста";
-        options: ["По левому краю", "По центру", "По правому краю"];
-        current-index <=> Gfx.pl-align;
-        container-color: Theme.color.surface-container-low;
-        selected => {
-            Gfx.props-changed();
-        }
-    }
-
-    Label {
-        text: "СТРОКИ ТЕКСТА";
-        type-style: Theme.label-small;
-        color: Theme.color.on-surface-variant;
-    }
+// The list of the plate's lines (select, reorder, remove) and a new line.
+export component PlateLineList inherits VerticalLayout {
+    spacing: Theme.sp1;
     Rectangle {
         border-radius: Theme.radius-m;
         background: Theme.color.surface-container;
@@ -149,15 +102,74 @@ export component PlateSection inherits FormSection {
             }
         }
     }
+}
+
+// The lines and the name and text of the selected one: the side panel.
+export component PlateLines inherits VerticalLayout {
+    spacing: Theme.sp3;
+    PlateLineList { }
     Field {
         label: "Название строки";
         text <=> Gfx.pl-label;
         placeholder: "Имя, Должность…";
-        supporting: "для оператора; в эфир не выводится";
+        supporting: "для оператора и базы гостей; в эфир не выводится";
     }
     Field {
         label: "Текст строки";
         text <=> Gfx.p-text;
         supporting: "{переменные} заменяются в эфире; пустая строка не показывается";
     }
+}
+
+// Side panel: the lines only; the design is in the plate editor.
+export component PlateSection inherits FormSection {
+    title: "Плашка";
+    icon: Icons.subtitles;
+
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Редактор плашки…";
+            icon: Icons.tune;
+            has-icon: true;
+            variant: ButtonVariant.tonal;
+            tooltip: "Оформление, фон-видео, раскладка, стили и показ плашки";
+            clicked => {
+                Gfx.open-plate-editor();
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Select {
+            horizontal-stretch: 1;
+            label: "Гость";
+            options: Gfx.guest-names;
+            current-index: Gfx.plate-guest;
+            enabled: Gfx.guest-names.length > 0;
+            placeholder: "не из базы";
+            selected(i, _) => {
+                Gfx.guest-pick(i);
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Гости…";
+                icon: Icons.person;
+                has-icon: true;
+                variant: ButtonVariant.outlined;
+                tooltip: "База гостей канала: имена, должности, фото";
+                clicked => {
+                    Gfx.guests-show();
+                }
+            }
+        }
+    }
+    Label {
+        text: "СТРОКИ ТЕКСТА";
+        type-style: Theme.label-small;
+        color: Theme.color.on-surface-variant;
+    }
+    PlateLines { }
 }
