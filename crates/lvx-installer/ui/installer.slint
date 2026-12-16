@@ -49,7 +49,7 @@ export component InstallerWindow inherits Window {
     }
 
     title: installing ? "Установка Liverix" : "Удаление Liverix";
-    icon: @image-url("../../lvx-gui/assets/app/liverix.svg");
+    icon: installing ? @image-url("../assets/icons/liverix-setup-01-badge.svg") : @image-url("../../lvx-gui/assets/app/liverix.svg");
     preferred-width: 880px;
     preferred-height: 640px;
     min-width: 760px;
