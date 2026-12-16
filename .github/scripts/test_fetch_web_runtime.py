@@ -56,6 +56,28 @@ class RuntimeTests(unittest.TestCase):
                 runtime.prepare(output, "windows", "x86_64")
                 fetch.assert_not_called()
 
+    def test_retries_a_lost_connection(self):
+        lost = runtime.urllib.error.URLError("nodename nor servname provided, or not known")
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "archive"
+            with patch.object(runtime.urllib.request, "urlopen", side_effect=[lost, lost, self.response(b"runtime")]) as opened, patch.object(runtime.time, "sleep") as sleep:
+                runtime.download("https://example.test/runtime", target)
+            self.assertEqual(opened.call_count, 3)
+            self.assertEqual(sleep.call_count, 2)
+            self.assertEqual(target.read_bytes(), b"runtime")
+
+    def test_gives_up_after_the_last_retry_and_on_client_errors(self):
+        lost = runtime.urllib.error.URLError("down")
+        with patch.object(runtime.urllib.request, "urlopen", side_effect=lost) as opened, patch.object(runtime.time, "sleep"):
+            with self.assertRaises(runtime.urllib.error.URLError):
+                runtime.urlopen("https://example.test/x")
+        self.assertEqual(opened.call_count, len(runtime.RETRY_DELAYS) + 1)
+        missing = runtime.urllib.error.HTTPError("https://example.test/x", 404, "Not Found", Message(), None)
+        with patch.object(runtime.urllib.request, "urlopen", side_effect=missing) as opened, patch.object(runtime.time, "sleep"):
+            with self.assertRaises(runtime.urllib.error.HTTPError):
+                runtime.urlopen("https://example.test/x")
+        self.assertEqual(opened.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

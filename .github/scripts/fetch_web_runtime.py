@@ -13,13 +13,35 @@ import platform
 import shutil
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 RUFFLE_VERSION = "0.5.0"
+# Seconds to wait before each retry. Runners occasionally lose DNS or get a
+# 5xx for a moment; one hiccup must not throw away an hour-long build.
+RETRY_DELAYS = (5, 15, 30, 60)
+
+
+def urlopen(url):
+    """Open `url`, retrying network errors and server errors."""
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            return urllib.request.urlopen(url, timeout=120)
+        except urllib.error.HTTPError as error:
+            if error.code < 500 or delay is None:
+                raise
+            reason = f"HTTP {error.code}"
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            if delay is None:
+                raise
+            reason = getattr(error, "reason", error)
+        print(f"{url}: {reason}; retrying in {delay} s", flush=True)
+        time.sleep(delay)
 
 
 def download(url, destination, integrity=None):
-    with urllib.request.urlopen(url, timeout=120) as response, destination.open("wb") as output:
+    with urlopen(url) as response, destination.open("wb") as output:
         hashes = (v.strip() for header in response.headers.get_all("x-goog-hash", []) for v in header.split(","))
         md5 = next((v[4:] for v in hashes if v.startswith("md5=")), None)
         shutil.copyfileobj(response, output)
@@ -49,7 +71,7 @@ def prepare(output, system, arch):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="lvx-web-", dir=output.parent) as temporary:
         stage = Path(temporary)
-        with urllib.request.urlopen(f"https://registry.npmjs.org/@ruffle-rs/ruffle/{RUFFLE_VERSION}", timeout=120) as response:
+        with urlopen(f"https://registry.npmjs.org/@ruffle-rs/ruffle/{RUFFLE_VERSION}") as response:
             metadata = json.load(response)
         player = stage / "ruffle.tgz"
         download(metadata["dist"]["tarball"], player, metadata["dist"]["integrity"])
