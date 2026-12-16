@@ -15,13 +15,21 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+// the window frame of the operator GUI, compiled here from its file
+#[path = "../../lvx-gui/src/chrome.rs"]
+mod chrome;
 mod ffmpeg;
 mod install;
 mod options;
 mod payload;
 mod platform;
+mod pointer;
 mod project;
 mod receipt;
+/// What the shared window frame (`chrome`) takes from "the shell".
+mod shell {
+    pub use crate::ui::WindowChrome;
+}
 #[cfg(feature = "snapshot")]
 mod snapshot;
 mod ui;

@@ -10,6 +10,10 @@ export component ProgressPage inherits WizardPage {
     title: Setup.mode == SetupMode.uninstall ? "Удаление…" : Setup.installed-version != "" ? "Обновление…" : "Установка…";
     text: "Это займёт несколько секунд.";
 
+    // the bar and the percent follow the work smoothly
+    property <float> shown-progress: Setup.progress;
+    animate shown-progress { duration: Theme.animations ? 350ms : 0ms; easing: ease-out; }
+
     VerticalLayout {
         spacing: Theme.sp3;
         padding-top: Theme.sp6;
@@ -20,13 +24,13 @@ export component ProgressPage inherits WizardPage {
                 horizontal-stretch: 1;
             }
             if !Setup.indeterminate: Label {
-                text: "\{round(Setup.progress * 100)} %";
+                text: "\{round(root.shown-progress * 100)} %";
                 type-style: Theme.label-large;
                 color: Theme.color.on-surface-variant;
             }
         }
         LinearProgress {
-            progress: Setup.progress;
+            progress: root.shown-progress;
             indeterminate: Setup.indeterminate;
             accessible-role: progress-indicator;
             accessible-label: Setup.step;

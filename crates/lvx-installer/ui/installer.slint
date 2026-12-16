@@ -1,5 +1,6 @@
 // Installer / uninstaller window: step rail on the left, the current page
-// and the action bar on the right. Components and tokens come from the
+// and the action bar on the right, under the program's own title bar (the
+// same frame as the operator GUI's). Components and tokens come from the
 // operator GUI (`@m3` = crates/lvx-gui/ui), so both look the same.
 
 import "../../lvx-gui/assets/fonts/Roboto.ttf";
@@ -7,6 +8,7 @@ import "../../lvx-gui/assets/fonts/RobotoMono.ttf";
 import { Theme } from "@m3/theme/tokens.slint";
 import { Icons } from "@m3/theme/icons.slint";
 import { Button, ButtonVariant } from "@m3/components/button.slint";
+import { WindowChrome, DragArea, CaptionButtons, ResizeEdges } from "@m3/components/window-chrome.slint";
 import { Setup, SetupMode, SetupPage } from "state.slint";
 import { StepRail, StepItem } from "parts/step-rail.slint";
 import { WelcomePage } from "pages/welcome.slint";
@@ -18,6 +20,7 @@ import { RemovePage } from "pages/remove.slint";
 
 export { Theme, ThemeMode } from "@m3/theme/tokens.slint";
 export { Setup, SetupMode, SetupPage } from "state.slint";
+export { WindowChrome } from "@m3/components/window-chrome.slint";
 
 export component InstallerWindow inherits Window {
     property <bool> installing: Setup.mode == SetupMode.install;
@@ -32,6 +35,7 @@ export component InstallerWindow inherits Window {
         return i < root.step || (Setup.page == SetupPage.done && Setup.success) ? 2 : i == root.step ? 1 : 0;
     }
     function next() {
+        Setup.direction = 1;
         if Setup.page == SetupPage.welcome {
             Setup.page = SetupPage.location;
         } else if Setup.page == SetupPage.location {
@@ -41,6 +45,7 @@ export component InstallerWindow inherits Window {
         }
     }
     function back() {
+        Setup.direction = -1;
         if Setup.page == SetupPage.location {
             Setup.page = SetupPage.welcome;
         } else if Setup.page == SetupPage.options || Setup.page == SetupPage.done {
@@ -50,6 +55,7 @@ export component InstallerWindow inherits Window {
 
     title: installing ? "Установка Liverix" : "Удаление Liverix";
     icon: installing ? @image-url("../assets/icons/liverix-setup-01-badge.svg") : @image-url("../../lvx-gui/assets/app/liverix.svg");
+    no-frame: WindowChrome.custom;
     preferred-width: 880px;
     preferred-height: 640px;
     min-width: 760px;
@@ -77,6 +83,17 @@ export component InstallerWindow inherits Window {
 
         VerticalLayout {
             horizontal-stretch: 1;
+
+            // the title bar: drag to move, the caption buttons at the right
+            if WindowChrome.custom: HorizontalLayout {
+                height: 44px;
+                padding-right: Theme.sp2;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    DragArea { }
+                }
+                CaptionButtons { }
+            }
 
             if installing && Setup.page == SetupPage.welcome: WelcomePage { vertical-stretch: 1; }
             if installing && Setup.page == SetupPage.location: LocationPage { vertical-stretch: 1; }
@@ -146,5 +163,19 @@ export component InstallerWindow inherits Window {
                 }
             }
         }
+    }
+
+    // the rail has nothing to click: all of it moves the window
+    if WindowChrome.custom: DragArea {
+        x: 0;
+        y: 0;
+        width: 248px;
+        height: root.height;
+    }
+    changed width => { WindowChrome.resized(); }
+    changed height => { WindowChrome.resized(); }
+    ResizeEdges {
+        width: 100%;
+        height: 100%;
     }
 }

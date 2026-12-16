@@ -8,6 +8,9 @@ export enum SetupPage { welcome, location, options, progress, done }
 export global Setup {
     in property <SetupMode> mode: SetupMode.install;
     in-out property <SetupPage> page: SetupPage.welcome;
+    // which way the wizard went last: 1 forward, -1 back (pages slide in
+    // from that side)
+    in-out property <int> direction: 1;
 
     // product
     in property <string> version;

@@ -34,6 +34,9 @@ pub enum Run {
 
 pub fn run(mode: Mode) -> Result<(), String> {
     let window = InstallerWindow::new().map_err(|e| e.to_string())?;
+    // the same window frame as the operator GUI's
+    crate::chrome::wire(&window);
+    crate::pointer::track(window.window());
     let s = window.global::<Setup>();
     s.set_windows(cfg!(windows));
     s.set_ffmpeg_hint(ffmpeg::install_hint().into());
@@ -256,7 +259,9 @@ pub fn run(mode: Mode) -> Result<(), String> {
     if run != Run::Wizard {
         s.invoke_start();
     }
-    window.run().map_err(|e| e.to_string())
+    window.show().map_err(|e| e.to_string())?;
+    crate::chrome::decorate(window.window());
+    slint::run_event_loop().map_err(|e| e.to_string())
 }
 
 enum Job {
