@@ -1,0 +1,73 @@
+// Folder browsing above the media list: the path to the open folder as
+// breadcrumbs and "with subfolders". "Подняться выше" and the subfolders are
+// entries of the list itself (media-table.slint).
+
+import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Icon } from "../../components/icon.slint";
+import { Label } from "../../components/label.slint";
+import { Interactive } from "../../components/interactive.slint";
+import { FilterChip } from "../../components/chips.slint";
+import { Lib } from "../../state/library-state.slint";
+
+component CrumbLink inherits Interactive {
+    in property <string> text;
+    in property <bool> last;
+    height: 32px;
+    radius: Theme.radius-full;
+    enabled: !last;
+    focusable: !last;
+    accessible-role: button;
+    accessible-label: text;
+    HorizontalLayout {
+        padding-left: Theme.sp2;
+        padding-right: Theme.sp2;
+        Label {
+            text: root.text;
+            vertical-alignment: center;
+            type-style: root.last ? Theme.title-small : Theme.body-medium;
+            color: root.last ? Theme.color.on-surface : Theme.color.primary;
+        }
+    }
+}
+
+export component FolderBar inherits VerticalLayout {
+    spacing: Theme.sp2;
+
+    HorizontalLayout {
+        spacing: Theme.sp1;
+        for c[i] in Lib.crumbs: HorizontalLayout {
+            spacing: Theme.sp1;
+            if i > 0: VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: Icons.chevron-right;
+                    size: 18px;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                CrumbLink {
+                    text: c.name;
+                    last: i == Lib.crumbs.length - 1;
+                    clicked => {
+                        Lib.select-folder(c.path);
+                    }
+                }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            FilterChip {
+                text: "С подпапками";
+                has-icon: true;
+                icon: Icons.account-tree;
+                selected <=> Lib.flat;
+                toggled => {
+                    Lib.refresh-list();
+                }
+            }
+        }
+    }
+}

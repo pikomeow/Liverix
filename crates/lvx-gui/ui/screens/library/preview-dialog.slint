@@ -1,0 +1,291 @@
+// Preview of a library item (src/bridge/preview.rs): a video plays with
+// its sound, music shows its waveform with the play position, an image is
+// shown whole. Position, ±10 s, volume, the previous / next item.
+
+import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Icon } from "../../components/icon.slint";
+import { Label } from "../../components/label.slint";
+import { Slider } from "../../components/slider.slint";
+import { IconButton, IconButtonVariant } from "../../components/icon-button.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { KindTag } from "../../components/indicators.slint";
+import { CircularProgress } from "../../components/feedback.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Lib } from "../../state/library-state.slint";
+
+component Stage inherits Rectangle {
+    border-radius: Theme.radius-l;
+    background: Lib.pv-mode == 0 || Lib.pv-mode == 2 ? #000 : Theme.color.surface-container;
+    clip: true;
+
+    // picture: the playing frame, or the poster before playing
+    if (Lib.pv-mode == 0 || Lib.pv-mode == 2) && Lib.pv-has-frame: Image {
+        width: parent.width;
+        height: parent.height;
+        source: Lib.pv-frame;
+        image-fit: contain;
+    }
+    // sound only: the waveform with the played part tinted, click seeks
+    if Lib.pv-mode == 1: VerticalLayout {
+        padding: Theme.sp6;
+        spacing: Theme.sp4;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 96px;
+                height: 96px;
+                border-radius: 48px;
+                background: Theme.color.secondary-container;
+                Icon {
+                    size: 48px;
+                    source: Icons.music-note;
+                    tint: Theme.color.on-secondary-container;
+                }
+            }
+        }
+        wave := Rectangle {
+            height: 120px;
+            border-radius: Theme.radius-m;
+            background: Theme.color.surface-container-high;
+            clip: true;
+            if Lib.pv-has-wave: Image {
+                width: parent.width;
+                height: parent.height;
+                source: Lib.pv-wave;
+                image-fit: fill;
+                colorize: Theme.color.outline;
+            }
+            if Lib.pv-has-wave: Rectangle {
+                x: 0;
+                width: parent.width * (Lib.pv-dur > 0 ? clamp(Lib.pv-pos / Lib.pv-dur, 0, 1) : 0);
+                clip: true;
+                Image {
+                    x: 0;
+                    width: wave.width;
+                    height: wave.height;
+                    source: Lib.pv-wave;
+                    image-fit: fill;
+                    colorize: Theme.color.primary;
+                }
+            }
+            if !Lib.pv-has-wave: Label {
+                text: "Волна звука загружается…";
+                color: Theme.color.on-surface-variant;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                x: parent.width * (Lib.pv-dur > 0 ? clamp(Lib.pv-pos / Lib.pv-dur, 0, 1) : 0) - 1px;
+                width: 2px;
+                background: Theme.color.primary;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    Lib.pv-seek(Lib.pv-dur * clamp(self.mouse-x / self.width, 0, 1));
+                }
+            }
+        }
+    }
+    // nothing to play
+    if Lib.pv-mode == 3 || ((Lib.pv-mode == 0 || Lib.pv-mode == 2) && !Lib.pv-has-frame && !Lib.pv-waiting): VerticalLayout {
+        padding: Theme.sp6;
+        spacing: Theme.sp3;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                size: 48px;
+                source: Lib.pv-mode == 3 ? Icons.visibility-off : Icons.image;
+                tint: Lib.pv-mode == 0 || Lib.pv-mode == 2 ? #ffffffb0 : Theme.color.on-surface-variant;
+            }
+        }
+        Label {
+            text: Lib.pv-note != "" ? Lib.pv-note : "Нет кадра";
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            color: Lib.pv-mode == 0 || Lib.pv-mode == 2 ? #ffffffd0 : Theme.color.on-surface-variant;
+        }
+    }
+    if Lib.pv-waiting: CircularProgress {
+        width: 48px;
+        height: 48px;
+    }
+    // a click on the picture plays / pauses
+    if Lib.pv-mode == 0: TouchArea {
+        clicked => {
+            Lib.pv-toggle();
+        }
+    }
+}
+
+export component PreviewDialog inherits Dialog {
+    open: Lib.pv-open;
+    dialog-width: 960px;
+    title: Lib.pv-title;
+    dismissed => {
+        Lib.pv-close();
+    }
+
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        KindTag {
+            kind: Lib.pv-kind;
+        }
+        Label {
+            horizontal-stretch: 1;
+            text: Lib.pv-info;
+            type-style: Theme.body-small;
+            color: Theme.color.on-surface-variant;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    Stage {
+        height: Lib.pv-mode == 1 ? 300px : min(self.width * 9 / 16, 500px);
+    }
+    if Lib.pv-mode == 0 || Lib.pv-mode == 1: HorizontalLayout {
+        spacing: Theme.sp1;
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Lib.pv-playing ? Icons.pause : Icons.play-arrow;
+                variant: IconButtonVariant.filled;
+                tooltip: Lib.pv-playing ? "Пауза" : "Смотреть";
+                clicked => {
+                    Lib.pv-toggle();
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.replay-10;
+                tooltip: "Назад на 10 с";
+                clicked => {
+                    Lib.pv-skip(-10);
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.forward-10;
+                tooltip: "Вперёд на 10 с";
+                clicked => {
+                    Lib.pv-skip(10);
+                }
+            }
+        }
+        Label {
+            width: 64px;
+            text: Lib.pv-pos-text;
+            mono: true;
+            type-style: Theme.body-small;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Slider {
+            horizontal-stretch: 1;
+            minimum: 0;
+            maximum: max(Lib.pv-dur, 0.001);
+            value: Lib.pv-pos;
+            value-text: Lib.pv-pos-text;
+            enabled: Lib.pv-dur > 0;
+            changed(v) => {
+                Lib.pv-seek(v);
+            }
+        }
+        Label {
+            width: 64px;
+            text: Lib.pv-dur-text;
+            mono: true;
+            type-style: Theme.body-small;
+            color: Theme.color.on-surface-variant;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Lib.pv-volume > 0 ? Icons.volume-up : Icons.volume-off;
+                enabled: Lib.pv-has-sound;
+                tooltip: Lib.pv-has-sound ? (Lib.pv-volume > 0 ? "Без звука" : "Включить звук") : "В файле нет звука";
+                clicked => {
+                    Lib.pv-volume-changed(Lib.pv-volume > 0 ? 0 : 0.8);
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            // the level of what is playing, under the volume
+            Slider {
+                min-width: 120px;
+                minimum: 0;
+                maximum: 1;
+                value: Lib.pv-volume;
+                value-text: round(Lib.pv-volume * 100) + " %";
+                enabled: Lib.pv-has-sound;
+                changed(v) => {
+                    Lib.pv-volume-changed(v);
+                }
+            }
+            Rectangle {
+                x: 10px;
+                width: 100px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: Theme.color.surface-container-highest;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(Lib.pv-level, 0, 1);
+                    border-radius: 1.5px;
+                    background: Lib.pv-level > 0.95 ? Theme.color.error : Theme.status.success;
+                }
+            }
+        }
+    }
+    if Lib.pv-note != "" && Lib.pv-mode != 3: Label {
+        text: Lib.pv-note;
+        type-style: Theme.body-small;
+        color: Theme.color.error;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Button {
+            text: "Предыдущий";
+            icon: Icons.skip-previous;
+            variant: ButtonVariant.text;
+            enabled: Lib.pv-can-prev;
+            clicked => {
+                Lib.pv-step(-1);
+            }
+        }
+        Button {
+            text: "Следующий";
+            icon: Icons.skip-next;
+            variant: ButtonVariant.text;
+            enabled: Lib.pv-can-next;
+            clicked => {
+                Lib.pv-step(1);
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            text: "Свойства";
+            icon: Icons.edit;
+            variant: ButtonVariant.text;
+            clicked => {
+                Lib.pv-edit();
+            }
+        }
+        Button {
+            text: "Закрыть";
+            clicked => {
+                Lib.pv-close();
+            }
+        }
+    }
+}

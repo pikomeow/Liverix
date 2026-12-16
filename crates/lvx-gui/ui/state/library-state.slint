@@ -20,6 +20,12 @@ export struct MediaRow {
     checked: bool,
     thumb: image,
     has-thumb: bool,
+    // a folder entry in front of the items (row = -1): "Подняться выше"
+    // or a subfolder of the open folder (dir = its path)
+    up: bool,
+    dir: string,
+    dir-icon: string,
+    dir-meta: string,
 }
 
 // One line of tiles in the grid view (virtualized by rows).
@@ -39,6 +45,24 @@ export struct FolderRow {
     name: string,
     depth: int,
     // items in the folder and its subfolders
+    count: int,
+    // Material Symbols name (theme/icon-set.slint); "" = the plain folder
+    icon: string,
+    // subfolders inside it
+    folders: int,
+}
+
+// A step of the path to the open folder ("" = the whole library).
+export struct Crumb {
+    path: string,
+    name: string,
+}
+
+// A category of the library: made by the user or typed on items.
+export struct CategoryRow {
+    name: string,
+    // Material Symbols name; "" = the generic category icon
+    icon: string,
     count: int,
 }
 
@@ -113,6 +137,70 @@ export global Lib {
     in property <string> f-error;
     callback folder-save();
     callback folder-delete();
+    // folder dialog: the icon (Material Symbols name, "" = plain folder)
+    in-out property <string> f-icon;
+    // icon of the selected folder ("" = plain)
+    in property <string> folder-icon;
+    // folder browsing: the open folder's subfolders and the path to it
+    in property <[FolderRow]> subfolders;
+    // items shown (the folder entries in front of them not counted)
+    in property <int> shown-count;
+    in property <[Crumb]> crumbs;
+    callback folder-up();
+    // the list shows the items of subfolders too (always while searching)
+    in-out property <bool> flat;
+
+    // categories panel; filtering keeps using category-index
+    in property <[CategoryRow]> cat-rows;
+    callback select-category(string);
+    // category dialog: "" closed, "new", "edit" (cat-editing = its old name)
+    in-out property <string> cat-dialog;
+    in property <string> cat-editing;
+    in-out property <string> cat-name;
+    in-out property <string> cat-icon;
+    in property <string> cat-error;
+    in property <int> cat-count;
+    callback cat-new();
+    callback cat-edit(string);
+    callback cat-save();
+    callback cat-delete();
+
+    // preview of a library item: picture, sound, image
+    in-out property <bool> pv-open;
+    in property <string> pv-title;
+    in property <string> pv-kind;
+    in property <string> pv-info;
+    // 0 video, 1 sound only, 2 still image, 3 nothing to play (pv-note says why)
+    in property <int> pv-mode;
+    in property <image> pv-frame;
+    in property <bool> pv-has-frame;
+    in property <image> pv-wave;
+    in property <bool> pv-has-wave;
+    in property <bool> pv-playing;
+    // playing, but nothing has arrived yet
+    in property <bool> pv-waiting;
+    // seconds
+    in property <float> pv-pos;
+    in property <float> pv-dur;
+    in property <string> pv-pos-text;
+    in property <string> pv-dur-text;
+    in-out property <float> pv-volume: 0.8;
+    in property <float> pv-level;
+    in property <bool> pv-has-sound;
+    in property <string> pv-note;
+    in property <bool> pv-can-prev;
+    in property <bool> pv-can-next;
+    callback preview(int);
+    callback pv-toggle();
+    // to a position in seconds
+    callback pv-seek(float);
+    // seconds back (negative) or forward
+    callback pv-skip(float);
+    callback pv-volume-changed(float);
+    // -1 previous, 1 next item of the list
+    callback pv-step(int);
+    callback pv-close();
+    callback pv-edit();
 
     // edit sheet
     in-out property <bool> edit-open;

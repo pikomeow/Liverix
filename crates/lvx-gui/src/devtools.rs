@@ -724,6 +724,41 @@ fn prepare_live(section: &str) {
             }
         });
     }
+    // `LVX_SNAPSHOT_PREVIEW=<row>`: the viewer on a row of the list
+    if section == "library"
+        && let Some(row) = std::env::var("LVX_SNAPSHOT_PREVIEW").ok().and_then(|v| v.parse().ok())
+    {
+        crate::bridge::with(move |c| {
+            crate::bridge::library::refresh(c);
+            crate::bridge::preview::open(c, row);
+        });
+    }
+    // `LVX_SNAPSHOT_CATEGORY=new|<name>`, `LVX_SNAPSHOT_FOLDER_EDIT=1`: the
+    // dialogs with the icon picker; `LVX_SNAPSHOT_ICONS=<query>` searches it
+    if section == "library" {
+        let category = std::env::var("LVX_SNAPSHOT_CATEGORY").ok();
+        let folder = std::env::var("LVX_SNAPSHOT_FOLDER_EDIT").is_ok();
+        let icons = std::env::var("LVX_SNAPSHOT_ICONS").ok();
+        crate::bridge::with(move |c| {
+            let Some(ui) = c.window() else { return };
+            let g = ui.global::<crate::shell::Lib>();
+            match category.as_deref() {
+                Some("new") => g.invoke_cat_new(),
+                Some(name) => g.invoke_cat_edit(name.into()),
+                None => {}
+            }
+            if folder {
+                g.set_f_name(g.get_folder());
+                g.set_f_icon(g.get_folder_icon());
+                g.set_folder_dialog(if g.get_folder().is_empty() { "new" } else { "rename" }.into());
+            }
+            if let Some(q) = icons {
+                let s = ui.global::<crate::shell::IconSet>();
+                s.set_query(q.clone().into());
+                s.invoke_search(q.into());
+            }
+        });
+    }
     if section == "library" && std::env::var("LVX_SNAPSHOT_GRID").is_ok() {
         crate::bridge::with(|c| {
             if let Some(ui) = c.window() {
