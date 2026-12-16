@@ -311,12 +311,14 @@ impl Runtime {
             encoder_settings_changed(&old.config, &fresh.config)
                 || self.encoder_config.as_ref().is_some_and(|run| encoder_settings_changed(run, &fresh.config))
         };
-        let airing = self.on_air.as_ref().map(|o| o.item.media.clone()).filter(|m| !m.is_empty());
-        let framing = |d: &ChannelData| airing.as_deref().and_then(|m| crate::channel::job::framing(d, m));
-        let reframe = {
-            let old = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
-            framing(&old) != framing(&fresh)
-        };
+        // the airing item shown with other settings than it started with
+        // (an edit through the API is already in memory: compare with what
+        // it started with, not with the data before this reload)
+        let reframe = self
+            .on_air
+            .as_ref()
+            .filter(|o| !o.item.media.is_empty())
+            .is_some_and(|o| o.framing != crate::channel::job::framing(&fresh, &o.item.media));
         *self.shared.data.write().unwrap_or_else(|e| e.into_inner()) = fresh;
         // the guide follows schedule and settings edits
         self.epg_due = None;

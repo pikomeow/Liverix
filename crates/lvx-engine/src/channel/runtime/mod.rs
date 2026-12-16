@@ -50,6 +50,9 @@ pub(crate) struct OnAir {
     pub source: usize,
     pub generation: u64,
     pub play: Option<super::playout::PlayHandle>,
+    /// Scale / aspect / crop it was started with (`job::framing`): a
+    /// reload with other settings restarts it at the same place.
+    pub framing: Option<String>,
 }
 
 pub struct Runtime {

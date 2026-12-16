@@ -148,7 +148,9 @@ impl Runtime {
         }
         self.replan_after_start(&item, started, offset_ms);
         tracing::info!(channel = %self.shared.id, media = %item.media, title = %item.title, "on air");
-        self.on_air = Some(OnAir { item: item.clone(), started, offset_ms, source, generation: self.generation, play: Some(play) });
+        let framing = crate::channel::job::framing(&self.shared.data.read().unwrap_or_else(|e| e.into_inner()), &item.media);
+        self.on_air =
+            Some(OnAir { item: item.clone(), started, offset_ms, source, generation: self.generation, play: Some(play), framing });
         self.sync_graphics_config();
         self.update_graphics_state();
         self.emit(Level::Info, EventKind::ItemStarted { item });
