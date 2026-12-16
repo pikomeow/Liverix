@@ -371,3 +371,29 @@ fn scoped_template_reads_the_rule_values() {
     assert_eq!(render_template(&t, &vars), "Сейчас → Фильм ");
     assert_eq!(render_template(&scope_template("{next_title}", &vars, "other"), &vars), "Заставка");
 }
+
+#[test]
+fn entrance_and_exit_files_play_around_the_main_one() {
+    use super::{PlateVideo, VideoMode};
+    let mut v = PlateVideo::new("loop.webm");
+    v.intro = "in.webm".into();
+    v.outro = "out.webm".into();
+    // in 1 s, main 2 s, out 0.5 s: the main file round and round
+    let j = v.joined(1000, 2000);
+    let total = 3500;
+    assert_eq!(j.frame_at(500, None, total), 500);
+    assert_eq!(j.frame_at(1500, None, total), 1500);
+    assert_eq!(j.frame_at(3500, None, total), 1500);
+    assert_eq!(j.frame_at(10_000, Some(200), total), 3200);
+    assert_eq!(j.outro_ms(total), 500);
+    // held: the main file once, then its last frame
+    v.mode = VideoMode::Once;
+    let h = v.joined(1000, 2000);
+    assert_eq!(h.frame_at(9000, None, total), 2999);
+    // no entrance: the loop from the start
+    v.intro.clear();
+    v.mode = VideoMode::Loop;
+    let n = v.joined(0, 2000);
+    assert_eq!(n.frame_at(2500, None, 2500), 500);
+    assert_eq!(n.outro_ms(2500), 500);
+}

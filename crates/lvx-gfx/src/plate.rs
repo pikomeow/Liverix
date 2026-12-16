@@ -56,6 +56,10 @@ pub struct PlateBackVideo {
     pub clip: Arc<VideoClip>,
     pub video: PlateVideo,
     pub duration_ms: u32,
+    /// With an entrance / exit of their own: the files one after another
+    /// on the time line `video` plays (marks set), with their lengths;
+    /// empty — `clip` alone.
+    pub parts: Vec<(Arc<VideoClip>, u32)>,
 }
 
 /// A line placed on the plate.
@@ -87,6 +91,33 @@ pub struct PlateParts {
     pub lines: Vec<PlacedLine>,
     /// Text moving in is cut to this box: x0, y0, x1, y1.
     pub clip: [f32; 4],
+}
+
+impl PlateBackVideo {
+    /// The picture `t_ms` into the time line (of the part it falls in).
+    pub fn frame(&self, t_ms: u32) -> Option<crate::video::VideoFrame> {
+        if self.parts.is_empty() {
+            return self.clip.frame(t_ms);
+        }
+        let mut start = 0;
+        for (clip, len) in &self.parts {
+            if t_ms < start + len {
+                return clip.frame(t_ms - start);
+            }
+            start += len;
+        }
+        self.parts.last().and_then(|(clip, len)| clip.frame(len.saturating_sub(1)))
+    }
+
+    /// Play the main file between an entrance and an exit of their own:
+    /// each `(clip, length)`, `None` — that part is not there.
+    pub fn join(&mut self, intro: Option<(Arc<VideoClip>, u32)>, outro: Option<(Arc<VideoClip>, u32)>) {
+        let intro_ms = intro.as_ref().map_or(0, |p| p.1);
+        let main_ms = self.duration_ms.max(1);
+        self.video = self.video.joined(intro_ms, main_ms);
+        self.duration_ms = intro_ms + main_ms + outro.as_ref().map_or(0, |p| p.1);
+        self.parts = intro.into_iter().chain([(self.clip.clone(), main_ms)]).chain(outro).collect();
+    }
 }
 
 /// Where in its life a plate is drawn.
@@ -250,7 +281,7 @@ pub fn layout_plate(
     let (bg, video_back, ox, oy, pw, ph, w, h) = match (video, vsize) {
         (Some((v, info)), Some((vw, vh))) => {
             let clip = VideoClip::get(&images.resolve(&v.path), vw, vh);
-            let back = PlateBackVideo { clip, video: v.clone(), duration_ms: info.duration_ms };
+            let back = PlateBackVideo { clip, video: v.clone(), duration_ms: info.duration_ms, parts: Vec::new() };
             (None, Some(back), 0.0, 0.0, vw, vh, vw as f32, vh as f32)
         }
         _ => {
@@ -430,7 +461,7 @@ pub fn hard_to_read(parts: &PlateParts, fields: &[PlateField], min: f32) -> Vec<
     }
     if let Some(v) = &parts.video {
         let t = v.video.frame_at(PlatePhase::SHOWN.t_ms, None, v.duration_ms);
-        if let Some(f) = v.clip.frame(t) {
+        if let Some(f) = v.frame(t) {
             back.draw_pixmap(f.x as i32, f.y as i32, Pixmap::as_ref(&f.pixmap), &PixmapPaint::default(), Transform::identity(), None);
         }
     }
@@ -493,7 +524,7 @@ pub fn compose(parts: &PlateParts, cascade: Option<&Cascade>, phase: PlatePhase)
         Some(v) => {
             let outro = v.video.mode.has_outro();
             let file_t = v.video.frame_at(phase.t_ms, phase.hiding_ms.filter(|_| outro), v.duration_ms);
-            if let Some(f) = v.clip.frame(file_t) {
+            if let Some(f) = v.frame(file_t) {
                 pm.draw_pixmap(f.x as i32, f.y as i32, Pixmap::as_ref(&f.pixmap), &PixmapPaint::default(), Transform::identity(), None);
             }
             let hiding = phase.hiding_ms.filter(|_| outro);

@@ -34,6 +34,11 @@ pub fn adopt_graphics(root: &Path, dir: &Path, g: &mut GraphicsConfig) {
         }
         if let ElementKind::Plate { video: Some(v), .. } = &mut e.kind {
             adopt(root, dir, &mut v.path);
+            for part in [&mut v.intro, &mut v.outro] {
+                if !part.trim().is_empty() {
+                    adopt(root, dir, part);
+                }
+            }
         }
         if let Some(image) = e.kind.shape_mut().and_then(|s| s.image.as_mut()) {
             adopt(root, dir, image);

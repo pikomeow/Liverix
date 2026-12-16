@@ -388,12 +388,55 @@ component ShapeMore inherits Pane {
     }
 }
 
+// A file of its own for the entrance or the exit of a video plate.
+component PartRow inherits HorizontalLayout {
+    in-out property <string> file;
+    in property <string> label;
+    in property <string> tip;
+    in property <int> ms;
+    callback pick();
+    spacing: Theme.sp2;
+    Field {
+        horizontal-stretch: 1;
+        label: root.label;
+        text <=> root.file;
+        placeholder: "Не нужен — из основного видео";
+        supporting: root.file != "" && root.ms > 0 ? root.tip + " · " + round(root.ms / 100) / 10 + " с" : root.tip;
+    }
+    VerticalLayout {
+        alignment: start;
+        padding-top: 4px;
+        Button {
+            text: "Обзор…";
+            icon: Icons.folder-open;
+            has-icon: true;
+            variant: ButtonVariant.text;
+            clicked => {
+                root.pick();
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: start;
+        padding-top: 8px;
+        IconButton {
+            icon: Icons.close;
+            tooltip: "Убрать файл";
+            enabled: root.file != "";
+            clicked => {
+                root.file = "";
+                Gfx.props-changed();
+            }
+        }
+    }
+}
+
 component VideoMain inherits Pane {
     HorizontalLayout {
         spacing: Theme.sp2;
         Field {
             horizontal-stretch: 1;
-            label: "Видео с прозрачностью";
+            label: Gfx.pv-intro != "" || Gfx.pv-outro != "" ? "Основное видео (между входом и выходом)" : "Видео с прозрачностью";
             text <=> Gfx.pv-path;
             placeholder: "WebM VP8/VP9 с альфой или MOV ProRes 4444";
             supporting: Gfx.pv-error != "" ? Gfx.pv-error : Gfx.pv-about;
@@ -417,7 +460,9 @@ component VideoMain inherits Pane {
         Select {
             horizontal-stretch: 2;
             label: "Как играет";
-            options: ["По кругу", "Один раз (стоп на последнем кадре)", "Вход → стоп-кадр → выход", "Вход → цикл A–B → выход"];
+            options: Gfx.pv-intro != "" || Gfx.pv-outro != ""
+                ? ["Основное по кругу", "Основное один раз, стоп-кадр", "Основное один раз, стоп-кадр", "Основное по кругу"]
+                : ["По кругу", "Один раз (стоп на последнем кадре)", "Вход → стоп-кадр → выход", "Вход → цикл A–B → выход"];
             current-index <=> Gfx.pv-mode;
             container-color: Theme.color.surface-container-low;
             selected => {
@@ -446,7 +491,26 @@ component VideoMain inherits Pane {
             }
         }
     }
-    if Gfx.pv-mode >= 2: HorizontalLayout {
+    // entrance and exit from files of their own
+    PartRow {
+        file <=> Gfx.pv-intro;
+        label: "Вход — отдельный файл";
+        tip: "Играет один раз, когда плашка появляется";
+        ms: Gfx.pv-intro-ms;
+        pick => {
+            Gfx.pick-plate-part(0);
+        }
+    }
+    PartRow {
+        file <=> Gfx.pv-outro;
+        label: "Выход — отдельный файл";
+        tip: "Играет, когда плашка уходит";
+        ms: Gfx.pv-outro-ms;
+        pick => {
+            Gfx.pick-plate-part(1);
+        }
+    }
+    if Gfx.pv-mode >= 2 && Gfx.pv-intro == "" && Gfx.pv-outro == "": HorizontalLayout {
         spacing: Theme.sp2;
         Field { horizontal-stretch: 1; label: "Отметка A, с"; text <=> Gfx.pv-a; mono: true; }
         Field { horizontal-stretch: 1; label: "Отметка B, с"; text <=> Gfx.pv-b; mono: true; }
@@ -1135,7 +1199,7 @@ component Preview inherits Rectangle {
             let bw = root.box[2] * root.sk * root.fpp;
             let bh = root.box[3] * root.sk * root.fpp;
             if Gfx.pv-on {
-                Gfx.pv-scale = round(clamp(root.b-s0 * (bw + dw / 1px * root.fpp) / max(1, bw), 5, 800));
+                Gfx.pv-scale = round(clamp(root.b-s0 * (bw + dw / 1px * root.fpp) / max(1, bw), 5, 400));
                 root.grow-w = (Gfx.pv-scale.to-float() / root.b-s0 - 1) * bw / root.fpp * 1px;
                 root.grow-h = (Gfx.pv-scale.to-float() / root.b-s0 - 1) * bh / root.fpp * 1px;
             } else {
@@ -1207,7 +1271,8 @@ component Mark inherits Rectangle {
 
 // Time line of a video plate: play the whole show, scrub, marks A and B.
 component VideoTime inherits HorizontalLayout {
-    property <float> length: max(1, Gfx.pv-duration);
+    property <bool> parts: Gfx.pv-intro != "" || Gfx.pv-outro != "";
+    property <float> length: max(1, Gfx.pv-duration + (self.parts ? Gfx.pv-intro-ms + Gfx.pv-outro-ms : 0));
     spacing: Theme.sp2;
     VerticalLayout {
         alignment: center;
@@ -1232,8 +1297,10 @@ component VideoTime inherits HorizontalLayout {
                 Gfx.pe-seek(v);
             }
         }
-        if Gfx.pv-mode >= 2: Mark { t: Gfx.pv-a.to-float(); name: "A"; length: root.length; track: parent.width; }
-        if Gfx.pv-mode >= 2: Mark { t: Gfx.pv-b.to-float(); name: "B"; length: root.length; track: parent.width; }
+        if Gfx.pv-mode >= 2 && !root.parts: Mark { t: Gfx.pv-a.to-float(); name: "A"; length: root.length; track: parent.width; }
+        if Gfx.pv-mode >= 2 && !root.parts: Mark { t: Gfx.pv-b.to-float(); name: "B"; length: root.length; track: parent.width; }
+        if root.parts && Gfx.pv-intro != "": Mark { t: Gfx.pv-intro-ms / 1000; name: "вход"; length: root.length; track: parent.width; }
+        if root.parts && Gfx.pv-outro != "": Mark { t: (Gfx.pv-intro-ms + Gfx.pv-duration) / 1000; name: "выход"; length: root.length; track: parent.width; }
     }
     VerticalLayout {
         alignment: center;

@@ -57,6 +57,8 @@ impl PlateStyle {
         let mut out: Vec<&mut String> = Vec::new();
         if let Some(v) = self.video.as_mut() {
             out.push(&mut v.path);
+            out.push(&mut v.intro);
+            out.push(&mut v.outro);
         }
         if let Some(i) = self.shape.image.as_mut() {
             out.push(i);

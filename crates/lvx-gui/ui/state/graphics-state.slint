@@ -394,6 +394,12 @@ export global Gfx {
     in-out property <int> pv-text-effect;
     in-out property <string> pv-text-delay;
     in-out property <string> pv-text-ms;
+    // the entrance and the exit as files of their own (empty: none; then
+    // the main file is the loop between them) and their lengths in ms
+    in-out property <string> pv-intro;
+    in-out property <string> pv-outro;
+    in property <int> pv-intro-ms;
+    in property <int> pv-outro-ms;
     // what the server read of the file: "1920×1080 · 4,0 с · vp9", length
     // and size in ms / video pixels (0 = not known yet), an error
     in property <string> pv-about;
@@ -402,6 +408,8 @@ export global Gfx {
     in property <int> pv-height;
     in property <string> pv-error;
     callback pick-plate-video();
+    // 0 the entrance file, 1 the exit file
+    callback pick-plate-part(int);
     callback plate-video-area();
     // advanced plate editor: open, open tab (0 lines, 1 text, 2 background,
     // 3 layout, 4 styles, 5 showing), cropped exact preview, ready-made styles

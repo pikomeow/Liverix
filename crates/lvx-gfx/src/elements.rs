@@ -242,11 +242,34 @@ impl SpriteFactory {
             },
             None => None,
         };
+        // an entrance / exit of their own: their lengths (a file that
+        // cannot be read is left out, with a warning)
+        let part = |path: &str, what: &str| -> Option<Option<(String, u32)>> {
+            if path.trim().is_empty() || info.is_none() {
+                return Some(None);
+            }
+            match crate::video::info(&self.images.resolve(path))? {
+                Ok(i) => Some(Some((path.to_string(), i.duration_ms))),
+                Err(e) => {
+                    let key = format!("plate|{}|{what}|error", el.id);
+                    if !self.plates.contains_key(&key) {
+                        tracing::warn!(element = %el.id, error = %e, "plate {what} video unavailable, left out");
+                    }
+                    Some(None)
+                }
+            }
+        };
+        let (intro, outro) = match video {
+            Some(v) => (part(&v.intro, "intro")?, part(&v.outro, "outro")?),
+            None => (None, None),
+        };
         let key = format!(
-            "plate|{}|{}|{}",
+            "plate|{}|{}|{}|{}|{}",
             el.id,
             texts.join("\u{1f}"),
-            info.as_ref().map_or(String::new(), |i| format!("{}x{}x{}", i.width, i.height, i.duration_ms))
+            info.as_ref().map_or(String::new(), |i| format!("{}x{}x{}", i.width, i.height, i.duration_ms)),
+            intro.as_ref().map_or(String::new(), |(p, d)| format!("{p}:{d}")),
+            outro.as_ref().map_or(String::new(), |(p, d)| format!("{p}:{d}")),
         );
         if let Some(p) = self.plates.get(&key) {
             return Some((key, p.clone()));
@@ -271,7 +294,15 @@ impl SpriteFactory {
             icon: icon.as_ref(),
         };
         let with_video = video.as_ref().zip(info.as_ref());
-        let parts = Arc::new(layout_plate(&look, fields, &texts, with_video, &mut self.fonts, &mut self.images)?);
+        let mut parts = layout_plate(&look, fields, &texts, with_video, &mut self.fonts, &mut self.images)?;
+        if let Some(back) = parts.video.as_mut()
+            && (intro.is_some() || outro.is_some())
+        {
+            let (pw, ph) = (parts.pw, parts.ph);
+            let clip = |(p, d): (String, u32)| (crate::video::VideoClip::get(&self.images.resolve(&p), pw, ph), d);
+            back.join(intro.map(clip), outro.map(clip));
+        }
+        let parts = Arc::new(parts);
         if self.plates.len() > CACHE_LIMIT {
             self.plates.clear();
         }

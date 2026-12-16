@@ -175,9 +175,13 @@ impl Compositor {
             let path = self.sprites.images.resolve(&v.path);
             let Ok(info) = crate::video::probe(&path) else { continue };
             let (w, h) = crate::plate::video_size(v, &info);
-            let clip = crate::video::VideoClip::get(&path, w, h);
-            clip.wait(timeout.saturating_sub(started.elapsed()));
-            pending |= !clip.is_done();
+            // the entrance and exit of their own are decoded at the same size
+            let parts = [&v.intro, &v.outro].into_iter().filter(|p| !p.trim().is_empty()).map(|p| self.sprites.images.resolve(p));
+            for p in std::iter::once(path).chain(parts) {
+                let clip = crate::video::VideoClip::get(&p, w, h);
+                clip.wait(timeout.saturating_sub(started.elapsed()));
+                pending |= !clip.is_done();
+            }
         }
         pending
     }
