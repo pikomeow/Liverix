@@ -122,6 +122,7 @@ impl Runtime {
         let history = asrun::load_history(&dir.join("asrun"), now().date(), history_days.max(1));
         let mut sched = Scheduler::new(saved.plan.clone(), history);
         sched.manual = saved.manual;
+        sched.maintenance = saved.maintenance.clone();
         sched.force_schedule = saved.force_schedule.clone();
         sched.block_key = saved.on_air.as_ref().and_then(|i| i.block_key.clone());
         sched.block_items_done = saved.block_items_done;

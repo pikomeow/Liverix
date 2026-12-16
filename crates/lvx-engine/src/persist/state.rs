@@ -35,6 +35,9 @@ pub struct RuntimeState {
     /// Manual mode active.
     #[serde(default)]
     pub manual: bool,
+    /// Off air for maintenance: the media shown ("" = the standby slate).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maintenance: Option<String>,
     #[serde(default)]
     pub saved_at: Option<WallTime>,
 }

@@ -32,10 +32,26 @@ pub enum Command {
     /// media or the generated slate) with the schedule paused; `Manual
     /// {enabled: false}` returns to the schedule.
     Standby,
+    /// Emergency break for maintenance: interrupt the current item and show
+    /// `media` (a scene, slate or clip; none = the standby slate) over and
+    /// over, the schedule and the queue held, until `Resume`.
+    Maintenance {
+        #[serde(default)]
+        media: Option<String>,
+    },
+    /// End maintenance (or standby / manual mode) and go back on air:
+    /// with `media` (a scene or programme) first, then the schedule from now.
+    /// Starts broadcasting when the channel is stopped.
+    Resume {
+        #[serde(default)]
+        media: Option<String>,
+    },
     /// Interrupt and play a media item now.
     PlayNow { media: String },
     /// Start a planned (or queued) rundown item now, ahead of its time.
     PlayItem { uid: String },
+    /// Take an upcoming rundown (or queued) item off the air.
+    SkipItem { uid: String },
     /// Queue a media item to play after the current one.
     Queue { media: String },
     /// Clear the manual queue.

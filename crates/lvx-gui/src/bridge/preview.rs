@@ -77,6 +77,17 @@ pub fn connect(ui: &AppWindow) {
         })
     });
     g.on_pv_close(|| with(close));
+    // the edit sheet's preview: the item it shows, wherever it is in the list
+    g.on_edit_preview(|| {
+        with(|c| {
+            let Some(ui) = c.window() else { return };
+            let id = ui.global::<Lib>().get_edit().id.to_string();
+            let row = c.lib.shown.iter().position(|&i| c.model.library.get(i).is_some_and(|m| m.id == id));
+            if let Some(row) = row {
+                open(c, row as i32);
+            }
+        })
+    });
     g.on_pv_edit(|| {
         with(|c| {
             let Some(row) = ON.with(|on| on.borrow().as_ref().map(|w| w.row)) else { return };
@@ -114,6 +125,12 @@ fn no_play(m: &MediaItem) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// Whether there is anything to look at: a still image, or a file with a
+/// picture or sound (not a scene, a stream or an empty file).
+pub fn playable(m: &MediaItem) -> bool {
+    m.kind == MediaKind::Image || no_play(m).is_none()
 }
 
 pub fn open(c: &mut Ctx, row: i32) {

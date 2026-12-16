@@ -11,6 +11,8 @@ export struct StatusInfo {
     state: string,
     state-text: string,
     manual: bool,
+    // off air for maintenance until "Возобновить эфир"
+    maintenance: bool,
     encoder-ok: bool,
     encoder-text: string,
     encoder-detail: string,

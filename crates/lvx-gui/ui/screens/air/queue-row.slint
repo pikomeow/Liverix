@@ -91,6 +91,7 @@ export component QueueRowView inherits ListRow {
             { id: "details", text: "Подробности", icon: Icons.info, has-icon: true, enabled: true, divider: true },
         ] : [
             { id: "play-item", text: "Запустить досрочно…", icon: Icons.play-arrow, has-icon: true, enabled: root.item.kind != "gap" },
+            { id: "skip-item", text: "Пропустить", icon: Icons.skip-next, has-icon: true, enabled: root.item.kind != "gap" },
             { id: "queue-again", text: "Добавить в очередь после текущего", icon: Icons.queue-music, has-icon: true, enabled: root.item.media != "", divider: true },
             { id: "video-edit", text: "Монтаж…", icon: Icons.movie, has-icon: true, enabled: root.item.media != "" && root.item.kind != "image" && root.item.kind != "stream" },
             { id: "details", text: "Подробности", icon: Icons.info, has-icon: true, enabled: true, divider: true },

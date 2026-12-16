@@ -1,0 +1,107 @@
+// Emergency maintenance: interrupt the broadcast and show a slate (a scene,
+// a picture, a clip — or the channel's standby slate) until the operator
+// resumes it, optionally with a scene or programme first.
+
+import { Theme } from "../../theme/tokens.slint";
+import { Icons } from "../../theme/icons.slint";
+import { Label } from "../../components/label.slint";
+import { Icon } from "../../components/icon.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { Kinds } from "../../components/indicators.slint";
+import { Air } from "../../state/air-state.slint";
+
+export component MaintenanceDialog inherits Dialog {
+    // keeps the last content while fading out
+    property <int> shown: 1;
+    property <bool> resume: shown == 2;
+    open: Air.maint-dialog > 0;
+    title: resume ? "Возобновить эфир" : "Прервать эфир на профилактику";
+    text: resume
+        ? "Профилактика закончится. Можно сначала показать сцену или передачу — после неё эфир продолжится по расписанию с текущего времени."
+        : "Текущий ролик прервётся сразу. Пока идёт профилактика, в эфире будет только выбранный материал (по кругу); расписание и очередь оператора ждут.";
+    has-icon: true;
+    icon: resume ? Icons.play-arrow : Icons.warning;
+    icon-tint: resume ? Theme.status.live : Theme.color.error;
+    dialog-width: 480px;
+    actions: true;
+    primary-text: resume ? "Возобновить эфир" : "Прервать эфир";
+    primary-icon: resume ? Icons.play-arrow : Icons.stop;
+    dismissed => {
+        Air.maint-dialog = 0;
+    }
+    cancel => {
+        Air.maint-dialog = 0;
+    }
+    primary => {
+        Air.maint-confirm();
+    }
+    changed open => {
+        if self.open {
+            self.shown = Air.maint-dialog;
+        }
+    }
+    init => {
+        self.shown = Air.maint-dialog;
+    }
+
+    Label {
+        text: root.resume ? "СНАЧАЛА ПОКАЗАТЬ" : "В ЭФИРЕ НА ВРЕМЯ ПРОФИЛАКТИКИ";
+        type-style: Theme.label-small;
+        color: Theme.color.on-surface-variant;
+    }
+    Rectangle {
+        border-radius: Theme.radius-m;
+        background: Theme.color.surface-container-highest;
+        HorizontalLayout {
+            padding: Theme.sp3;
+            spacing: Theme.sp3;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: Air.maint-media == "" ? (root.resume ? Icons.schedule : Icons.live-tv) : Kinds.icon-of(Air.maint-kind);
+                    size: 24px;
+                    tint: Air.maint-media == "" ? Theme.color.on-surface-variant : Kinds.color-of(Air.maint-kind);
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Label {
+                    text: Air.maint-media != "" ? Air.maint-title
+                        : root.resume ? "Ничего — сразу по расписанию" : "Заставка ожидания канала";
+                    overflow: elide;
+                }
+                Label {
+                    text: Air.maint-media != "" ? Kinds.name-of(Air.maint-kind) + (Air.maint-duration != "" ? " · " + Air.maint-duration : "")
+                        : root.resume ? "Эфир продолжится с того, что стоит в сетке сейчас" : "Резервный ролик канала или сгенерированная заставка";
+                    type-style: Theme.body-small;
+                    color: Theme.color.on-surface-variant;
+                    overflow: elide;
+                }
+            }
+            if Air.maint-media != "": VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Сбросить";
+                    variant: ButtonVariant.text;
+                    clicked => {
+                        Air.maint-clear();
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Выбрать…";
+                    icon: Icons.video-library;
+                    has-icon: true;
+                    variant: ButtonVariant.tonal;
+                    clicked => {
+                        Air.maint-pick();
+                    }
+                }
+            }
+        }
+    }
+}

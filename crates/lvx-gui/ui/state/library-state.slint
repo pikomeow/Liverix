@@ -18,6 +18,8 @@ export struct MediaRow {
     // not allowed on air today by its rights ("" = allowed): the chip text
     rights-off: string,
     checked: bool,
+    // has a picture or sound to look at (not a scene, stream or empty file)
+    playable: bool,
     thumb: image,
     has-thumb: bool,
     // a folder entry in front of the items (row = -1): "Подняться выше"
@@ -201,6 +203,9 @@ export global Lib {
     callback pv-step(int);
     callback pv-close();
     callback pv-edit();
+    // the item open in the edit sheet: look at it
+    callback edit-preview();
+    in property <bool> e-playable;
 
     // edit sheet
     in-out property <bool> edit-open;

@@ -124,6 +124,8 @@ pub struct StatusView {
     #[serde(default)]
     pub manual_queue: usize,
     #[serde(default)]
+    pub maintenance: bool,
+    #[serde(default)]
     pub output: OutputView,
     #[serde(default)]
     pub graphics: Vec<ActiveGraphic>,

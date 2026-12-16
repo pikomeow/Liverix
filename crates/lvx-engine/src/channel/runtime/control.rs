@@ -77,8 +77,57 @@ impl Runtime {
                 }
                 Ok(format!("position {}", lvx_core::Dur(target / 1000 * 1000)))
             }
+            Command::Maintenance { media } => {
+                self.require_running()?;
+                let media = media.filter(|m| !m.is_empty());
+                if let Some(m) = &media {
+                    let known = self.shared.data.read().unwrap_or_else(|e| e.into_inner()).library.get(m).is_some();
+                    if !known {
+                        return Err(format!("unknown media '{m}'"));
+                    }
+                }
+                self.sched.maintenance = Some(media.unwrap_or_default());
+                self.sched.manual = true;
+                self.emit(Level::Warning, EventKind::ModeChanged { manual: true });
+                self.save_state();
+                self.interrupt_current("interrupted for maintenance");
+                self.start_next().await;
+                Ok("maintenance".into())
+            }
+            Command::Resume { media } => {
+                let item = match media.filter(|m| !m.is_empty()) {
+                    Some(m) => {
+                        let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
+                        Some(self.sched.manual_item(&data, &m, now()).ok_or_else(|| format!("unknown media '{m}'"))?)
+                    }
+                    None => None,
+                };
+                self.sched.maintenance = None;
+                self.sched.manual = false;
+                // the schedule goes on from where the chosen item ends
+                let from = add_ms(now(), item.as_ref().map_or(0, |i| i.duration_ms));
+                {
+                    let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
+                    self.sched.replan_hard(&data, from);
+                }
+                if let Some(it) = item {
+                    self.sched.queue.push_front(it);
+                }
+                self.emit(Level::Info, EventKind::ModeChanged { manual: false });
+                self.save_state();
+                if !self.running {
+                    self.start(false).await?;
+                    return Ok("started".into());
+                }
+                self.interrupt_current("maintenance over");
+                self.start_next().await;
+                Ok("resumed".into())
+            }
             Command::Manual { enabled } => {
                 self.sched.manual = enabled;
+                if !enabled {
+                    self.sched.maintenance = None;
+                }
                 if !enabled {
                     let from = self.expected_end();
                     let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
@@ -133,6 +182,13 @@ impl Runtime {
                     return Err("could not start the item".into());
                 }
                 Ok("started early".into())
+            }
+            Command::SkipItem { uid } => {
+                if self.on_air.as_ref().is_some_and(|o| o.item.uid == uid) {
+                    return Err("the item is on air: skip it with Skip".into());
+                }
+                let it = self.sched.skip_item(&uid).ok_or("the item is no longer in the rundown")?;
+                Ok(format!("'{}' will not air", it.title))
             }
             Command::Queue { media } => {
                 let item = {

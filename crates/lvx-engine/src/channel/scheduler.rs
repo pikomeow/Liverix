@@ -15,6 +15,19 @@ use lvx_core::{Ms, WallTime, add_ms, diff_ms};
 /// gap is filled instead.
 const EARLY_TOLERANCE_MS: Ms = 2_000;
 
+/// An upcoming item the operator skipped in the queue. Rundown items get new
+/// uids on every replan, so a replan finds it again by its media, block and
+/// (roughly) its planned time.
+#[derive(Debug, Clone)]
+struct Skipped {
+    media: String,
+    block_key: Option<String>,
+    start: WallTime,
+}
+
+/// How far a replan may move a skipped item and still be the same one.
+const SKIP_MATCH_MS: Ms = 3 * 3_600_000;
+
 pub struct Scheduler {
     /// Upcoming items; `items[0]` plays next. The on-air item is not here.
     pub rundown: Rundown,
@@ -23,6 +36,9 @@ pub struct Scheduler {
     pub history: MemHistory,
     pub manual: bool,
     pub queue: VecDeque<RundownItem>,
+    /// Off air for maintenance: only this media ("" = the channel's standby
+    /// slate) plays, the queue waits. Implies `manual`.
+    pub maintenance: Option<String>,
     pub force_schedule: Option<String>,
     /// Block of the last started item and how many main items of it aired.
     pub block_key: Option<String>,
@@ -30,6 +46,7 @@ pub struct Scheduler {
     /// Incremented whenever the rundown is replaced.
     pub version: u64,
     seq: u64,
+    skipped: Vec<Skipped>,
 }
 
 impl Scheduler {
@@ -40,11 +57,13 @@ impl Scheduler {
             history,
             manual: false,
             queue: VecDeque::new(),
+            maintenance: None,
             force_schedule: None,
             block_key: None,
             block_items_done: 0,
             version: 0,
             seq: 0,
+            skipped: Vec::new(),
         }
     }
 
@@ -75,6 +94,7 @@ impl Scheduler {
         req.current_block = self.block_key.clone();
         req.block_items_done = self.block_items_done;
         self.rundown = planner::plan_req(&self.input(data), &self.plan, &req);
+        self.drop_skipped();
         self.version += 1;
     }
 
@@ -91,12 +111,49 @@ impl Scheduler {
         req.prefix = prefix;
         req.after_block = Some(key);
         self.rundown = planner::plan_req(&self.input(data), &self.plan, &req);
+        self.drop_skipped();
         self.version += 1;
+    }
+
+    /// Take an upcoming item (queued or planned) off the air: it will not
+    /// play, also after replans. Returns it, or `None` when it is not there.
+    pub fn skip_item(&mut self, uid: &str) -> Option<RundownItem> {
+        if let Some(p) = self.queue.iter().position(|i| i.uid == uid) {
+            return self.queue.remove(p);
+        }
+        let p = self.rundown.items.iter().position(|i| i.uid == uid)?;
+        let it = self.rundown.items.remove(p);
+        if !it.media.is_empty() {
+            self.skipped.push(Skipped { media: it.media.clone(), block_key: it.block_key.clone(), start: it.start });
+        }
+        self.version += 1;
+        Some(it)
+    }
+
+    /// Remove the skipped items a replan brought back.
+    fn drop_skipped(&mut self) {
+        if self.skipped.is_empty() {
+            return;
+        }
+        let mut left = self.skipped.clone();
+        self.rundown.items.retain(|i| {
+            let hit = left
+                .iter()
+                .position(|s| s.media == i.media && s.block_key == i.block_key && diff_ms(i.start, s.start).abs() <= SKIP_MATCH_MS);
+            // each skip removes one item: the next airing of the same media stays
+            if let Some(h) = hit {
+                left.remove(h);
+            }
+            hit.is_none()
+        });
     }
 
     /// Next item to air at `now`, or `None` when nothing is available
     /// (manual mode with empty queue, or empty rundown).
     pub fn take_next(&mut self, data: &ChannelData, now: WallTime) -> Option<RundownItem> {
+        if self.maintenance.is_some() {
+            return None;
+        }
         if let Some(mut q) = self.queue.pop_front() {
             q.start = now;
             return Some(q);
@@ -125,6 +182,8 @@ impl Scheduler {
     /// Item started on air.
     pub fn on_start(&mut self, item: &RundownItem) {
         self.plan.commit(item);
+        // skips of times long gone can no longer match anything
+        self.skipped.retain(|s| diff_ms(item.start, s.start) <= SKIP_MATCH_MS);
         if item.origin == Origin::Manual || (item.origin == Origin::Rule && item.block_key.is_none()) {
             return;
         }
@@ -187,6 +246,14 @@ impl Scheduler {
     /// Standby item used when nothing else can play.
     pub fn standby_item(&mut self, data: &ChannelData, now: WallTime, ms: Ms) -> RundownItem {
         self.seq += 1;
+        // maintenance: its own media, played whole and again
+        let maint = self.maintenance.as_deref().filter(|m| !m.is_empty()).and_then(|m| data.library.get(m));
+        if let Some(m) = maint {
+            let mut it = self.manual_item(data, &m.id, now).expect("media exists");
+            it.uid = format!("maintenance-{}-{}", now.format("%H%M%S"), self.seq);
+            it.duration_ms = it.duration_ms.max(ms);
+            return it;
+        }
         let fallback = data.config.fallback.media.as_deref().and_then(|m| data.library.get(m));
         RundownItem {
             uid: format!("standby-{}-{}", now.format("%H%M%S"), self.seq),
@@ -401,6 +468,46 @@ mod tests {
         assert!(s.take_next(&d, at(6, 10)).is_none());
         s.manual = false;
         assert_eq!(s.take_next(&d, at(6, 10)).unwrap().media, "a");
+    }
+
+    #[test]
+    fn skipped_item_stays_skipped_after_replans() {
+        let d = data();
+        let mut s = Scheduler::new(PlanState::default(), MemHistory::new());
+        s.replan_hard(&d, at(6, 0));
+        let a = s.take_next(&d, at(6, 0)).unwrap();
+        assert_eq!(a.media, "a");
+        s.on_start(&a);
+        let b = s.rundown.items.iter().find(|i| i.media == "b").unwrap().uid.clone();
+        assert_eq!(s.skip_item(&b).unwrap().media, "b");
+        assert!(s.skip_item(&b).is_none(), "already skipped");
+        s.replan_soft(&d, &a, at(6, 25));
+        s.replan_hard(&d, at(6, 25));
+        assert_ne!(s.rundown.items[0].media, "b", "the skip survives replans");
+        // a queued item is simply removed
+        let q = s.manual_item(&d, "news", at(6, 0)).unwrap();
+        let uid = q.uid.clone();
+        s.queue.push_back(q);
+        assert!(s.skip_item(&uid).is_some());
+        assert!(s.queue.is_empty());
+    }
+
+    #[test]
+    fn maintenance_holds_the_queue_and_plays_its_media() {
+        let d = data();
+        let mut s = Scheduler::new(PlanState::default(), MemHistory::new());
+        s.replan_hard(&d, at(6, 0));
+        let q = s.manual_item(&d, "a", at(6, 0)).unwrap();
+        s.queue.push_back(q);
+        s.maintenance = Some("news".into());
+        assert!(s.take_next(&d, at(6, 0)).is_none(), "nothing but the maintenance media");
+        let m = s.standby_item(&d, at(6, 0), 10_000);
+        assert_eq!(m.media, "news");
+        assert_eq!(m.duration_ms, 10 * 60_000, "played whole, not in standby chunks");
+        s.maintenance = Some(String::new());
+        assert_ne!(s.standby_item(&d, at(6, 0), 10_000).media, "news");
+        s.maintenance = None;
+        assert_eq!(s.take_next(&d, at(6, 1)).unwrap().media, "a", "the queue waited");
     }
 
     #[test]

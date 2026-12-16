@@ -299,6 +299,7 @@ fn demo_state(ui: &AppWindow) {
         to_next_program: "00:31:29".into(),
         outputs: "rtmp://live.example/app".into(),
         manual_queue: 0,
+        maintenance: false,
         force_schedule: "".into(),
         signal_alarm: "".into(),
         loudness: "−23 LUFS".into(),

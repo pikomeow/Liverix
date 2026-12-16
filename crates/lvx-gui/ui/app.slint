@@ -39,6 +39,7 @@ import { EncoderDialog } from "screens/sources/encoder-dialog.slint";
 import { RecordDialog } from "screens/sources/record-dialog.slint";
 import { MediaPickerDialog } from "shell/media-picker-dialog.slint";
 import { AirActionDialog } from "screens/air/action-dialog.slint";
+import { MaintenanceDialog } from "screens/air/maintenance-dialog.slint";
 import { Gallery } from "screens/gallery/gallery.slint";
 import { AirScreen } from "screens/air/air.slint";
 import { PlaylistsScreen } from "screens/playlists/playlists.slint";
@@ -288,6 +289,9 @@ export component AppWindow inherits Window {
 
     if Src.dialog == "encoder": EncoderDialog { }
     if Src.dialog == "record": RecordDialog { }
+
+    // under the picker: "Выбрать…" opens it over this dialog
+    if Air.maint-dialog > 0: MaintenanceDialog { }
 
     if Picker.open: MediaPickerDialog { }
 
