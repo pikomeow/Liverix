@@ -429,6 +429,8 @@ pub fn preview(c: &mut Ctx) {
         let (b, header) = r.ok().unzip();
         let header = header.flatten();
         let warnings = warnings(header.as_deref(), &labels);
+        // where the plate is on the frame picture: the handles to move it
+        let frame_box = header.as_deref().and_then(parse_box).filter(|_| frame);
         let cropped = b.and_then(|b| match header.as_deref().and_then(parse_box) {
             _ if frame => whole(&b),
             Some(bx) if video => crop_to_box(&b, bx),
@@ -443,6 +445,8 @@ pub fn preview(c: &mut Ctx) {
             let g = ui.global::<Gfx>();
             g.set_pe_busy(c.gfx.pe.busy);
             g.set_pe_warnings(vec_model(warnings.into_iter().map(SharedString::from).collect()));
+            let [bx, by, bw, bh] = frame_box.unwrap_or_default().map(|v| v as f32);
+            g.set_pe_box(slint::ModelRc::new(slint::VecModel::from(vec![bx, by, bw, bh])));
             match cropped {
                 Some((w, h, rgba)) => {
                     g.set_pe_preview(Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, w, h)));
