@@ -309,7 +309,9 @@ impl Runtime {
         let on_air = self.on_air.as_ref().map(|o| &o.item);
         let next = self.sched.peek_next();
         let next_program = self.sched.next_program(on_air);
-        let v = vars::build(&data, on_air, next, next_program, &self.user_vars);
+        let mut v = vars::build(&data, on_air, next, next_program, &self.user_vars);
+        let upcoming: Vec<&lvx_core::rundown::RundownItem> = self.sched.upcoming().take(200).collect();
+        vars::rule_next(&data, &data.graphics.rules, on_air, &upcoming, &mut v);
         let np_start = next_program.map(|p| p.start);
         let started = self.on_air.as_ref().map(|o| (o.item.clone(), add_ms(o.started, -o.offset_ms)));
         let program = self.program_clock();

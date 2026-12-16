@@ -359,3 +359,15 @@ fn plate_layers_stack_above_the_plates() {
     assert_eq!(cfg.new_plate_layer("Ещё", false), 21, "a free id in the range");
     assert_eq!(cfg.new_plate_layer("И ещё", false), 19, "then below the plates");
 }
+
+#[test]
+fn scoped_template_reads_the_rule_values() {
+    let mut vars = HashMap::new();
+    vars.insert("next_title".to_string(), "Заставка".to_string());
+    vars.insert("films/next_title".to_string(), "Фильм".to_string());
+    vars.insert("title".to_string(), "Сейчас".to_string());
+    let t = scope_template("{title} → {next_title} {gone}", &vars, "films");
+    assert_eq!(t, "{title} → {films/next_title} {gone}");
+    assert_eq!(render_template(&t, &vars), "Сейчас → Фильм ");
+    assert_eq!(render_template(&scope_template("{next_title}", &vars, "other"), &vars), "Заставка");
+}

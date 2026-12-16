@@ -29,6 +29,33 @@ pub fn render_template(tpl: &str, vars: &HashMap<String, String>) -> String {
     out
 }
 
+/// `tpl` with each `{key}` that has a `scope/key` variable pointed at it,
+/// so an element shown by a rule reads that rule's own values (its next
+/// item of the right category, say).
+pub fn scope_template(tpl: &str, vars: &HashMap<String, String>, scope: &str) -> String {
+    let mut out = String::with_capacity(tpl.len());
+    let mut rest = tpl;
+    while let Some(s) = rest.find('{') {
+        out.push_str(&rest[..s]);
+        match rest[s..].find('}') {
+            Some(e) => {
+                let key = &rest[s + 1..s + e];
+                let scoped = format!("{scope}/{key}");
+                out.push('{');
+                out.push_str(if vars.contains_key(&scoped) { &scoped } else { key });
+                out.push('}');
+                rest = &rest[s + e + 1..];
+            }
+            None => {
+                out.push_str(&rest[s..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Remaining / elapsed helpers for the current item.
 pub fn item_times(item: &RundownItem, actual_start: WallTime, now: WallTime) -> (Ms, Ms) {
     let elapsed = diff_ms(now, actual_start).max(0);

@@ -287,6 +287,13 @@ impl Scheduler {
         self.queue.front().or_else(|| if self.manual { None } else { self.rundown.items.first() })
     }
 
+    /// What will play after the current item, in order: the queue, then
+    /// the rundown (unless manual).
+    pub fn upcoming(&self) -> impl Iterator<Item = &RundownItem> {
+        let planned: &[RundownItem] = if self.manual { &[] } else { &self.rundown.items };
+        self.queue.iter().chain(planned.iter())
+    }
+
     /// Next main item belonging to another block than `current`.
     pub fn next_program(&self, current: Option<&RundownItem>) -> Option<&RundownItem> {
         let key = current.and_then(|c| c.block_key.clone());

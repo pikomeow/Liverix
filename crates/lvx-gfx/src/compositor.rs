@@ -250,7 +250,11 @@ impl Compositor {
             if let Some(el) = cfg.element(&a.element) {
                 // the rule that shows it may give it its own text
                 let applied = a.rule.as_deref().and_then(|id| cfg.rules.iter().find(|r| r.id == id)).and_then(|r| r.apply_texts(el));
-                let el = applied.unwrap_or_else(|| el.clone());
+                let mut el = applied.unwrap_or_else(|| el.clone());
+                // and its own values ({next_title} of its category …)
+                if let Some(id) = a.rule.as_deref() {
+                    lvx_core::graphics::scope_texts(&mut el, ctx.vars, id);
+                }
                 let mut active = a.clone();
                 if self.live {
                     let v = self.visibility.entry(el.id.clone()).or_insert_with(|| Visibility {
