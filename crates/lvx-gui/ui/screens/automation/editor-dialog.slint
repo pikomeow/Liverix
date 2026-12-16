@@ -12,7 +12,7 @@ import { Checkbox } from "../../components/checkbox.slint";
 import { Switch } from "../../components/switch.slint";
 import { Label } from "../../components/label.slint";
 import { Interactive } from "../../components/interactive.slint";
-import { Expander, ExpanderBody } from "../../components/expander.slint";
+import { Expander } from "../../components/expander.slint";
 import { MediaField } from "../../components/media-field.slint";
 import { DateField } from "../../components/date-field.slint";
 import { TimeField } from "../../components/time-field.slint";
@@ -472,8 +472,6 @@ export component AutomationEditor inherits Dialog {
             title: "Обратный отсчёт и другие каналы";
             summary: (Auto.countdown-element >= 0 ? "отсчёт за " + Auto.countdown-min + " мин" : "без отсчёта");
             open <=> root.x-countdown;
-        }
-        if countdown.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 Select {
@@ -547,8 +545,6 @@ export component AutomationEditor inherits Dialog {
             title: "Анонс в Telegram";
             summary: Auto.telegram-min != "" ? "за " + Auto.telegram-min + " мин" : "не отправлять";
             open <=> root.x-telegram;
-        }
-        if telegram.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 TextField {

@@ -10,7 +10,7 @@ import { Select } from "../../components/select.slint";
 import { Slider } from "../../components/slider.slint";
 import { Switch } from "../../components/switch.slint";
 import { Label } from "../../components/label.slint";
-import { Expander, ExpanderBody } from "../../components/expander.slint";
+import { Expander } from "../../components/expander.slint";
 import { Src } from "../../state/sources-state.slint";
 
 component Caption inherits Label {
@@ -152,8 +152,6 @@ export component EncoderDialog inherits Dialog {
             title: "Профиль и уровень";
             summary: Src.k-profiles[Src.k-profile] + (Src.k-level != "" ? " · " + Src.k-level : "");
             open <=> root.x-profile;
-        }
-        if vprof.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 Choice {
@@ -184,8 +182,6 @@ export component EncoderDialog inherits Dialog {
             title: "Кадры и буфер";
             summary: "ключевой кадр " + (Src.k-gop != "" ? Src.k-gop : "2") + " с";
             open <=> root.x-frames;
-        }
-        if vframes.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 Field {
@@ -304,8 +300,6 @@ export component EncoderDialog inherits Dialog {
             title: "Языки дорожек";
             summary: Src.k-audio-lang == "" ? "основная дорожка файла" : Src.k-audio-lang + (Src.k-audio-lang2 != "" ? " + " + Src.k-audio-lang2 : "");
             open <=> root.x-langs;
-        }
-        if alangs.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 Field {
@@ -381,8 +375,6 @@ export component EncoderDialog inherits Dialog {
             title: "Оформление субтитров";
             summary: (Src.k-subs-font != "" ? Src.k-subs-font : "Arial") + " · " + (Src.k-subs-size != "" ? Src.k-subs-size : "48");
             open <=> root.x-subs-font;
-        }
-        if sfont.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 Field {

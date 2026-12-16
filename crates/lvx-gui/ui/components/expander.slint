@@ -1,10 +1,15 @@
-// Header of a collapsible group for rarely changed settings: a chevron,
-// the title and a short summary of what is inside ("ru · нет",
-// "до 31.12.2026"). The body goes right after it under `if header.open:`
-// (Slint has no conditional @children), so a closed group costs nothing:
+// A collapsible group for rarely changed settings: a header (chevron, title,
+// a short summary of what is inside: "ru · нет", "до 31.12.2026") and the
+// fields under it, indented. The body slides open and closed (its height
+// animates, the content fades); the header has the press ripple and state
+// layer of every clickable element.
 //
-//   sound := Expander { title: "Звук"; summary: "ru"; }
-//   if sound.open: ExpanderBody { ... }
+//   Expander {
+//       title: "Звук";
+//       summary: "ru";
+//       open <=> root.x-sound;
+//       Field { ... }
+//   }
 
 import { Theme } from "../theme/tokens.slint";
 import { Icons } from "../theme/icons.slint";
@@ -12,13 +17,11 @@ import { Interactive } from "interactive.slint";
 import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 
-export component Expander inherits Interactive {
+component ExpanderHeader inherits Interactive {
     in property <string> title;
     in property <string> summary;
-    // the summary is a problem (shown in the error colour)
     in property <bool> alert;
-    in-out property <bool> open;
-    callback toggled(bool);
+    in property <bool> open;
 
     height: Theme.dense(36px, 40px);
     radius: Theme.radius-s;
@@ -28,20 +31,27 @@ export component Expander inherits Interactive {
     accessible-action-default => {
         self.clicked();
     }
-    clicked => {
-        root.open = !root.open;
-        root.toggled(root.open);
-    }
     HorizontalLayout {
         padding-left: Theme.sp1;
         padding-right: Theme.sp2;
         spacing: Theme.sp2;
-        VerticalLayout {
-            alignment: center;
+        // the chevron turns from "›" to "⌄" by a crossfade: the software
+        // renderer (the fallback without a GPU) does not rotate images
+        Rectangle {
+            width: Theme.icon-small;
             Icon {
-                source: root.open ? Icons.expand-more : Icons.chevron-right;
+                source: Icons.chevron-right;
                 size: Theme.icon-small;
                 tint: Theme.color.on-surface-variant;
+                opacity: root.open ? 0 : 1;
+                animate opacity { duration: Theme.motion-medium; easing: ease-in-out; }
+            }
+            Icon {
+                source: Icons.expand-more;
+                size: Theme.icon-small;
+                tint: Theme.color.on-surface-variant;
+                opacity: root.open ? 1 : 0;
+                animate opacity { duration: Theme.motion-medium; easing: ease-in-out; }
             }
         }
         Label {
@@ -62,9 +72,44 @@ export component Expander inherits Interactive {
     }
 }
 
-// The body of an open group: indented under the header.
-export component ExpanderBody inherits VerticalLayout {
-    padding-left: Theme.sp6;
-    padding-bottom: Theme.sp2;
-    spacing: Theme.sp3;
+export component Expander inherits VerticalLayout {
+    in property <string> title;
+    in property <string> summary;
+    // the summary is a problem (shown in the error colour)
+    in property <bool> alert;
+    in-out property <bool> open;
+    callback toggled(bool);
+
+    // the body's shown height: 0 closed, the content's height open; it
+    // animates both ways and follows the content when fields appear inside
+    property <length> body-h: root.open ? content.preferred-height : 0px;
+    animate body-h { duration: Theme.motion-long; easing: ease-in-out; }
+
+    ExpanderHeader {
+        title: root.title;
+        summary: root.summary;
+        alert: root.alert;
+        open: root.open;
+        clicked => {
+            root.open = !root.open;
+            root.toggled(root.open);
+        }
+    }
+    Rectangle {
+        height: root.body-h;
+        clip: true;
+        content := VerticalLayout {
+            y: 0;
+            height: self.preferred-height;
+            padding-top: Theme.sp2;
+            padding-left: Theme.sp6;
+            padding-bottom: Theme.sp2;
+            spacing: Theme.sp3;
+            // closed and fully collapsed: out of the tab order
+            visible: root.open || root.body-h > 0px;
+            opacity: root.open ? 1 : 0;
+            animate opacity { duration: Theme.motion-medium; easing: ease-out; }
+            @children
+        }
+    }
 }

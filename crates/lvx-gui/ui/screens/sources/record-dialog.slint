@@ -11,7 +11,7 @@ import { Select } from "../../components/select.slint";
 import { Switch } from "../../components/switch.slint";
 import { Label } from "../../components/label.slint";
 import { IconButton } from "../../components/icon-button.slint";
-import { Expander, ExpanderBody } from "../../components/expander.slint";
+import { Expander } from "../../components/expander.slint";
 import { Src } from "../../state/sources-state.slint";
 
 component Field inherits TextField {
@@ -110,8 +110,6 @@ export component RecordDialog inherits Dialog {
             title: "Длина и размер файлов";
             summary: (Src.r-segment != "" ? Src.r-segment + " мин" : "") + (Src.r-max-mb != "" ? " · до " + Src.r-max-mb + " МБ" : "");
             open <=> root.x-files;
-        }
-        if files.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 Field {
@@ -138,8 +136,6 @@ export component RecordDialog inherits Dialog {
             title: "Изображение";
             summary: Src.r-vcodec == 0 ? "как в эфире" : Src.r-vcodecs[Src.r-vcodec];
             open <=> root.x-picture;
-        }
-        if picture.open: ExpanderBody {
             Label {
                 text: "«Как в эфире» не нагружает компьютер; своё сжатие кодирует ещё раз.";
                 wrap: word-wrap;
@@ -195,8 +191,6 @@ export component RecordDialog inherits Dialog {
             title: "Звук";
             summary: Src.r-a-copy ? "как в эфире" : Src.r-acodecs[Src.r-acodec];
             open <=> root.x-sound;
-        }
-        if sound.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 Choice {
@@ -244,8 +238,6 @@ export component RecordDialog inherits Dialog {
             title: "Хранение";
             summary: (Src.r-keep-days != "" ? Src.r-keep-days + " дн." : "всегда") + (Src.r-max-gb != "" ? " · до " + Src.r-max-gb + " ГБ" : "");
             open <=> root.x-keep;
-        }
-        if keep.open: ExpanderBody {
             HorizontalLayout {
                 spacing: Theme.sp3;
                 Field {
