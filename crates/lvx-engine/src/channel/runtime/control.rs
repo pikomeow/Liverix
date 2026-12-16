@@ -311,6 +311,12 @@ impl Runtime {
             encoder_settings_changed(&old.config, &fresh.config)
                 || self.encoder_config.as_ref().is_some_and(|run| encoder_settings_changed(run, &fresh.config))
         };
+        let airing = self.on_air.as_ref().map(|o| o.item.media.clone()).filter(|m| !m.is_empty());
+        let framing = |d: &ChannelData| airing.as_deref().and_then(|m| crate::channel::job::framing(d, m));
+        let reframe = {
+            let old = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
+            framing(&old) != framing(&fresh)
+        };
         *self.shared.data.write().unwrap_or_else(|e| e.into_inner()) = fresh;
         // the guide follows schedule and settings edits
         self.epg_due = None;
@@ -339,8 +345,33 @@ impl Runtime {
             // recording settings: the recorder restarts, the broadcast goes on
             let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner()).clone();
             self.output.apply_record(&self.shared.app.ffmpeg, &data).await;
+            if reframe && self.reframe_on_air().await {
+                return Ok("reloaded (picture of the airing item updated)".into());
+            }
         }
         Ok("reloaded".into())
+    }
+
+    /// Restart the airing item at its current position, so new scale /
+    /// aspect / crop settings show at once; the item keeps airing (no
+    /// as-run record, no new start).
+    async fn reframe_on_air(&mut self) -> bool {
+        let Some(cur) = self.on_air.as_ref() else { return false };
+        // streams and pictures have no position to seek to: they just reopen
+        let pos = cur.offset_ms + lvx_core::diff_ms(now(), cur.started);
+        if pos >= cur.item.duration_ms - 1500 {
+            return false; // about to end: the next item picks the change up
+        }
+        // never offset 0: that counts as a new start of the item
+        let target = pos.max(1);
+        let Some(cur) = self.on_air.take() else { return false };
+        if let Some(p) = &cur.play {
+            p.stop();
+        }
+        if !self.start_item(cur.item, target).await {
+            self.start_next().await;
+        }
+        true
     }
 
     /// Start broadcasting.

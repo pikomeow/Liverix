@@ -201,3 +201,16 @@ fn scene_job(
 pub fn needs_probe(m: &MediaItem) -> bool {
     m.scene.is_none() && m.probe.video.is_none() && !m.probe.has_audio && m.probe.error.is_none() && m.kind != MediaKind::Image
 }
+
+/// What decides how `media` is framed on air: its scale, aspect and crop
+/// (a scene's background's for a scene) and the channel's frame. A change
+/// here restarts the airing item at its position so the edit shows at once.
+pub fn framing(data: &ChannelData, media: &str) -> Option<String> {
+    use lvx_core::media::scene::Background;
+    let m = data.library.get(media)?;
+    let display = match m.scene.as_ref().map(|s| &s.background) {
+        Some(Background::Media { media }) => data.library.get(media).map(|b| b.display.clone()),
+        _ => Some(m.display.clone()),
+    };
+    serde_json::to_string(&(display, &data.config.video)).ok()
+}
