@@ -558,8 +558,10 @@ impl Ctx {
             }
             Msg::Event(v) => {
                 notifications::event(self, &v);
-                self.model.push_log(LogLine::from_event(&v));
-                self.log_added();
+                if let Some(line) = LogLine::from_event(&v) {
+                    self.model.push_log(line);
+                    self.log_added();
+                }
             }
             Msg::Done(text) => self.toast(text, false),
             Msg::Error(e) => {

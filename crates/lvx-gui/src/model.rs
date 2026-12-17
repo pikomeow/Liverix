@@ -144,31 +144,45 @@ pub struct LogLine {
 }
 
 impl LogLine {
-    pub fn from_event(v: &Value) -> Self {
+    /// The log line for an event; `None` for events that only refresh the
+    /// screens (the rundown is replanned after every item).
+    pub fn from_event(v: &Value) -> Option<Self> {
         let kind = v["type"].as_str().unwrap_or("event");
+        if kind == "rundown_changed" {
+            return None;
+        }
         let text = match kind {
             "item_started" => format!("▶ {}", v["item"]["title"].as_str().unwrap_or("")),
             "item_ended" => format!("■ {} ({})", v["record"]["title"].as_str().unwrap_or(""), v["record"]["status"].as_str().unwrap_or("")),
             "message" => v["text"].as_str().unwrap_or("").to_string(),
-            "encoder_stopped" => format!("encoder stopped: {}", v["error"].as_str().unwrap_or("")),
-            "encoder_started" => format!("encoder started ({})", v["codec"].as_str().unwrap_or("")),
-            "mode_changed" => format!("manual mode: {}", v["manual"]),
-            "schedule_switched" => format!("schedule: {}", v["schedule"].as_str().unwrap_or("auto")),
-            "rundown_changed" => format!("rundown updated ({} items, {} warnings)", v["items"], v["warnings"]),
+            "encoder_stopped" => format!("РєРѕРґРёСЂРѕРІС‰РёРє РѕСЃС‚Р°РЅРѕРІР»РµРЅ: {}", crate::ru::server(v["error"].as_str().unwrap_or(""))),
+            "encoder_started" => format!("РєРѕРґРёСЂРѕРІС‰РёРє Р·Р°РїСѓС‰РµРЅ ({})", v["codec"].as_str().unwrap_or("")),
+            "mode_changed" => if v["manual"].as_bool() == Some(true) { "СЂСѓС‡РЅРѕР№ СЂРµР¶РёРј РІРєР»СЋС‡С‘РЅ" } else { "СЂСѓС‡РЅРѕР№ СЂРµР¶РёРј РІС‹РєР»СЋС‡РµРЅ" }.to_string(),
+            "schedule_switched" => format!("СЂР°СЃРїРёСЃР°РЅРёРµ: {}", v["schedule"].as_str().unwrap_or("Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё")),
             "media_watched" => format!(
                 "отслеживаемая папка {}: добавлено роликов — {}",
                 v["folder"].as_str().unwrap_or(""),
                 v["media"].as_array().map_or(0, Vec::len)
             ),
-            "signal_problem" => format!("signal problem: {}", v["problem"].as_str().unwrap_or("")),
-            "signal_restored" => format!("signal restored: {} after {} s", v["problem"].as_str().unwrap_or(""), v["secs"]),
+            "signal_problem" => format!("РїСЂРѕР±Р»РµРјР° СЃ СЃРёРіРЅР°Р»РѕРј: {}", signal_name(v["problem"].as_str().unwrap_or(""))),
+            "signal_restored" => format!("СЃРёРіРЅР°Р» РІ РЅРѕСЂРјРµ: {} РґР»РёР»Р°СЃСЊ {} СЃ", signal_name(v["problem"].as_str().unwrap_or("")), v["secs"]),
             other => other.replace('_', " "),
         };
-        LogLine {
+        Some(LogLine {
             at: v["at"].as_str().map(|s| s.get(11..19).unwrap_or(s).to_string()).unwrap_or_default(),
             level: v["level"].as_str().unwrap_or("info").to_string(),
             text: format!("[{}] {text}", v["channel"].as_str().unwrap_or("")),
-        }
+        })
+    }
+}
+
+/// Problem of the broadcast signal, in words.
+fn signal_name(p: &str) -> &str {
+    match p {
+        "silence" => "С‚РёС€РёРЅР°",
+        "black" => "С‡С‘СЂРЅС‹Р№ РєР°РґСЂ",
+        "freeze" => "СЃС‚РѕРї-РєР°РґСЂ",
+        other => other,
     }
 }
 
