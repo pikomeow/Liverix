@@ -550,7 +550,7 @@ impl Ctx {
                     self.flush();
                 }
                 match self.section().as_str() {
-                    "playlists" => playlists::rows_changed(self),
+                    "playlists" => playlists::thumb_arrived(self, &id),
                     "library" => library::thumb_arrived(self, &id),
                     "scenes" => scenes::thumb_arrived(self),
                     _ => {}

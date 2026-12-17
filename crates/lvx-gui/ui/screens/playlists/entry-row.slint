@@ -20,6 +20,20 @@ export component EntryRowView inherits ListRow {
     property <bool> drop-above: Pl.drag-from >= 0 && Pl.drag-to == entry.index && Pl.drag-to < Pl.drag-from;
     property <bool> drop-below: Pl.drag-from >= 0 && Pl.drag-to == entry.index && Pl.drag-to > Pl.drag-from;
 
+    // only rows on screen exist (ListView): they ask for their thumbnails,
+    // so a long playlist does not fetch hundreds at once
+    property <string> wanted: entry.has-thumb || entry.missing ? "" : entry.media;
+    init => {
+        if self.wanted != "" {
+            Pl.want-thumb(self.wanted);
+        }
+    }
+    changed wanted => {
+        if self.wanted != "" {
+            Pl.want-thumb(self.wanted);
+        }
+    }
+
     height: Theme.dense(40px, 48px);
     selected: Pl.selected == entry.index;
     opacity: entry.disabled ? 0.55 : (Pl.drag-from == entry.index ? 0.6 : 1);
