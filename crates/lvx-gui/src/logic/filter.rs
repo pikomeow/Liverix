@@ -74,7 +74,7 @@ impl MediaFilter {
             || m.id.to_lowercase().contains(&t)
             || m.category.as_deref().is_some_and(|c| c.to_lowercase().contains(&t))
             || m.tags.iter().any(|x| x.to_lowercase().contains(&t))
-            || m.path.to_lowercase().contains(&t)
+            || (m.original_name.is_none() && m.path.to_lowercase().contains(&t))
             || m.original_name.as_deref().is_some_and(|n| n.to_lowercase().contains(&t))
     }
 }
