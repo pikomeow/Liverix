@@ -41,7 +41,14 @@ impl Runtime {
             }
             Command::Skip => {
                 self.require_running()?;
+                let placeholder = self.on_air.as_ref().is_some_and(|o| o.item.is_placeholder());
                 self.interrupt_current("skipped by operator");
+                if placeholder && !self.sched.manual {
+                    // the rundown was planned from the slate's end (up to a
+                    // day ahead): the schedule goes on from now instead
+                    let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
+                    self.sched.replan_hard(&data, now());
+                }
                 self.start_next().await;
                 Ok("skipped".into())
             }
@@ -323,12 +330,23 @@ impl Runtime {
         // the guide follows schedule and settings edits
         self.epg_due = None;
         self.sync_graphics_config();
-        let from = self.expected_end();
-        {
+        // a slate on air only stands in for a missing schedule: plan from
+        // now, and cut it when the new plan has something to air already
+        let placeholder = self.on_air.as_ref().is_some_and(|o| o.item.is_placeholder()) && self.opening.is_empty();
+        let from = if placeholder { now() } else { self.expected_end() };
+        let cut_slate = {
             let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
             if !self.sched.manual {
                 self.sched.replan_hard(&data, from);
             }
+            placeholder
+                && !self.sched.manual
+                && self.running
+                && self.sched.rundown.items.first().is_some_and(|i| !i.is_placeholder() && i.start <= add_ms(now(), 2_000))
+        };
+        if cut_slate {
+            self.interrupt_current("the schedule has content now");
+            self.start_next().await;
         }
         self.update_graphics_state();
         // graphics edits apply on the fly (the overlay stays attached);

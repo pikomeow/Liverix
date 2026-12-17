@@ -89,6 +89,12 @@ impl RundownItem {
     pub fn is_slate(&self) -> bool {
         self.origin == Origin::Slate
     }
+
+    /// Stands in while nothing is planned: the planner's slate or the
+    /// engine's standby (slate or fallback media), outside any block.
+    pub fn is_placeholder(&self) -> bool {
+        self.block_key.is_none() && self.priority <= -1000 && matches!(self.origin, Origin::Slate | Origin::Filler)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -201,11 +201,17 @@ impl Runtime {
     /// Auto-start after process start: resume if the channel was running
     /// before, or start if `autostart` is set.
     async fn boot(&mut self) {
-        let (autostart, enabled, dir) = {
+        let (autostart, enabled, dir, nothing_to_air) = {
             let d = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
-            (d.config.autostart, d.config.enabled, d.dir.clone())
+            (d.config.autostart, d.config.enabled, d.dir.clone(), nothing_to_air(&d))
         };
         let saved = state::load(&dir.join("state"));
+        // a channel just made (no grid, no outputs) would air a day of the
+        // black slate: it waits for the operator to start it
+        let autostart = autostart && !nothing_to_air;
+        if nothing_to_air && !saved.running {
+            tracing::info!(channel = %self.shared.id, "not started automatically: no schedule blocks and no outputs yet");
+        }
         if enabled
             && (autostart || saved.running)
             && let Err(e) = self.start(true).await
@@ -215,4 +221,12 @@ impl Runtime {
         }
         self.publish_status();
     }
+}
+
+/// Nothing to broadcast yet: grid mode without a single block and no
+/// outputs (a freshly created channel).
+fn nothing_to_air(d: &lvx_core::project::ChannelData) -> bool {
+    matches!(d.config.planning.mode, lvx_core::planner::PlanMode::Grid)
+        && d.config.outputs.is_empty()
+        && d.schedules.schedules.iter().all(|s| s.templates.iter().all(|t| t.blocks.is_empty()))
 }
