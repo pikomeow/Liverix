@@ -94,6 +94,10 @@ pub struct GraphicsState {
     pub(crate) scope: Option<String>,
     /// Drafts drawn in this process when the project is on this computer.
     local: local::LocalRender,
+    /// The graphics last sent to be saved: the server may put copies of
+    /// the picked files into the channel folder and store their new paths,
+    /// so the saved version comes back different from the draft.
+    sent: Option<GraphicsConfig>,
     /// Frame format being laid out (`None`: the main frame). The draft then
     /// holds its placements; `base` is the main layout they fold back into.
     pub(crate) format: Option<String>,
@@ -307,9 +311,15 @@ pub fn connect(ui: &AppWindow) {
 }
 
 pub fn reloaded(c: &mut Ctx) {
-    let was_dirty = c.gfx.dirty();
     let source = scope::source(c);
     let changed = c.gfx.saved.as_ref() != Some(&source);
+    // the answer to our own save, the draft untouched since: the server's
+    // version (with its paths of the copied files) is the draft now
+    let ours = changed && c.gfx.sent.is_some() && c.gfx.main_draft() == c.gfx.sent;
+    if changed {
+        c.gfx.sent = None;
+    }
+    let was_dirty = c.gfx.dirty() && !ours;
     c.gfx.saved = Some(source.clone());
     if !was_dirty {
         formats::adopt(c, source);
@@ -2009,6 +2019,7 @@ fn save(c: &mut Ctx) {
         return;
     }
     if let Some(cfg) = c.gfx.main_draft() {
+        c.gfx.sent = Some(cfg.clone());
         scope::save(c, cfg);
     }
 }
