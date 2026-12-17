@@ -155,17 +155,17 @@ impl LogLine {
             "item_started" => format!("▶ {}", v["item"]["title"].as_str().unwrap_or("")),
             "item_ended" => format!("■ {} ({})", v["record"]["title"].as_str().unwrap_or(""), v["record"]["status"].as_str().unwrap_or("")),
             "message" => v["text"].as_str().unwrap_or("").to_string(),
-            "encoder_stopped" => format!("РєРѕРґРёСЂРѕРІС‰РёРє РѕСЃС‚Р°РЅРѕРІР»РµРЅ: {}", crate::ru::server(v["error"].as_str().unwrap_or(""))),
-            "encoder_started" => format!("РєРѕРґРёСЂРѕРІС‰РёРє Р·Р°РїСѓС‰РµРЅ ({})", v["codec"].as_str().unwrap_or("")),
-            "mode_changed" => if v["manual"].as_bool() == Some(true) { "СЂСѓС‡РЅРѕР№ СЂРµР¶РёРј РІРєР»СЋС‡С‘РЅ" } else { "СЂСѓС‡РЅРѕР№ СЂРµР¶РёРј РІС‹РєР»СЋС‡РµРЅ" }.to_string(),
-            "schedule_switched" => format!("СЂР°СЃРїРёСЃР°РЅРёРµ: {}", v["schedule"].as_str().unwrap_or("Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё")),
+            "encoder_stopped" => format!("кодировщик остановлен: {}", crate::ru::server(v["error"].as_str().unwrap_or(""))),
+            "encoder_started" => format!("кодировщик запущен ({})", v["codec"].as_str().unwrap_or("")),
+            "mode_changed" => if v["manual"].as_bool() == Some(true) { "ручной режим включён" } else { "ручной режим выключен" }.to_string(),
+            "schedule_switched" => format!("расписание: {}", v["schedule"].as_str().unwrap_or("автоматически")),
             "media_watched" => format!(
                 "отслеживаемая папка {}: добавлено роликов — {}",
                 v["folder"].as_str().unwrap_or(""),
                 v["media"].as_array().map_or(0, Vec::len)
             ),
-            "signal_problem" => format!("РїСЂРѕР±Р»РµРјР° СЃ СЃРёРіРЅР°Р»РѕРј: {}", signal_name(v["problem"].as_str().unwrap_or(""))),
-            "signal_restored" => format!("СЃРёРіРЅР°Р» РІ РЅРѕСЂРјРµ: {} РґР»РёР»Р°СЃСЊ {} СЃ", signal_name(v["problem"].as_str().unwrap_or("")), v["secs"]),
+            "signal_problem" => format!("проблема с сигналом: {}", signal_name(v["problem"].as_str().unwrap_or(""))),
+            "signal_restored" => format!("сигнал в норме: {} длилась {} с", signal_name(v["problem"].as_str().unwrap_or("")), v["secs"]),
             other => other.replace('_', " "),
         };
         Some(LogLine {
@@ -179,9 +179,9 @@ impl LogLine {
 /// Problem of the broadcast signal, in words.
 fn signal_name(p: &str) -> &str {
     match p {
-        "silence" => "С‚РёС€РёРЅР°",
-        "black" => "С‡С‘СЂРЅС‹Р№ РєР°РґСЂ",
-        "freeze" => "СЃС‚РѕРї-РєР°РґСЂ",
+        "silence" => "тишина",
+        "black" => "чёрный кадр",
+        "freeze" => "стоп-кадр",
         other => other,
     }
 }
