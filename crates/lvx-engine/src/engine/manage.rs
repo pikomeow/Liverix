@@ -200,6 +200,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn copied_channel_gets_its_own_lan_port() {
+        use lvx_core::project::Project;
+        let project = tempfile::tempdir().unwrap();
+        let mut p = Project::init(project.path(), "main").unwrap();
+        p.channel_mut("main").unwrap().config.autostart = false;
+        p.channel("main").unwrap().save().unwrap();
+        let engine = Engine::start(project.path()).unwrap();
+        let port = |id: &str| engine.channel(id).unwrap().read(|d| d.config.local_hls.port);
+        engine.create_channel("second", "", Some("main")).unwrap();
+        engine.create_channel("third", "", None).unwrap();
+        let ports = [port("main"), port("second"), port("third")];
+        assert!(ports[0] != ports[1] && ports[1] != ports[2] && ports[0] != ports[2], "{ports:?}");
+        engine.shutdown().await;
+    }
+
+    #[tokio::test]
     async fn external_channel_survives_reload_rename_and_delete() {
         use lvx_core::project::{Project, paths};
         let project = tempfile::tempdir().unwrap();

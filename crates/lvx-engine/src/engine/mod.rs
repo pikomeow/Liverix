@@ -100,6 +100,8 @@ impl Engine {
         config.autostart = false;
         config.outputs.clear();
         config.local_hls.enabled = false;
+        // its own LAN port, so that turning the sharing on just works
+        config.local_hls.port = self.free_hls_port(config.local_hls.port);
         let data = ChannelData::new(dir, config);
         data.save()?;
         self.save_channel_location(id, &data.dir)?;
@@ -111,6 +113,12 @@ impl Engine {
         let handle = self.register(data);
         tracing::info!(channel = %id, "channel created");
         Ok(handle)
+    }
+
+    /// `wanted`, or the next port no other channel has for LAN sharing.
+    fn free_hls_port(&self, wanted: u16) -> u16 {
+        let used: Vec<u16> = self.channels().iter().map(|c| c.read(|d| d.config.local_hls.port)).collect();
+        (wanted.max(1024)..=u16::MAX).find(|p| !used.contains(p)).unwrap_or(wanted)
     }
 
     /// The selected directory is a parent; each channel gets its own folder.
