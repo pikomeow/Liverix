@@ -79,12 +79,21 @@ component Tile inherits Interactive {
         if root.can-edit: VerticalLayout {
             alignment: start;
             IconButton {
-                width: 32px;
-                height: 32px;
+                width: 28px;
+                height: 28px;
                 icon: Icons.edit;
                 tooltip: "Изменить";
                 clicked => {
                     Auto.edit("macro", data.index);
+                }
+            }
+            IconButton {
+                width: 28px;
+                height: 28px;
+                icon: Icons.delete;
+                tooltip: "Удалить кнопку";
+                clicked => {
+                    Auto.remove("macro", data.index);
                 }
             }
         }
