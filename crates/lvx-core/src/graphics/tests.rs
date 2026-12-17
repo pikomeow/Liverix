@@ -150,6 +150,21 @@ fn templates() {
 }
 
 #[test]
+fn variables_in_a_variable_are_expanded() {
+    let mut v = HashMap::new();
+    v.insert("title".to_string(), "News".to_string());
+    v.insert("anons".to_string(), "Скоро: концерт".to_string());
+    v.insert("ticker".to_string(), "Срочно: {anons} · сейчас {title}".to_string());
+    assert_eq!(render_template("{ticker}", &v), "Срочно: Скоро: концерт · сейчас News");
+    // braces in a value that are no variable stay as they are
+    v.insert("name".to_string(), "Шоу {Live}".to_string());
+    assert_eq!(render_template("{name}", &v), "Шоу {Live}");
+    // a loop of variables ends
+    v.insert("a".to_string(), "<{a}>".to_string());
+    assert_eq!(render_template("{a}", &v), "<<<<{a}>>>>");
+}
+
+#[test]
 fn last_window_for_next_up_plate() {
     let mut r = rule("next", "n", 0);
     r.timing.last = Some(Dur::secs(30));
