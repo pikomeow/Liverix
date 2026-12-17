@@ -52,6 +52,7 @@ pub mod stats;
 pub mod storage;
 #[cfg(debug_assertions)]
 mod stress;
+mod profile;
 pub mod symbols;
 pub mod system;
 mod telegram;
@@ -167,6 +168,7 @@ pub fn with(f: impl FnOnce(&mut Ctx) + 'static) {
 
 /// Create the context and connect everything (called once, on the UI thread).
 pub fn start(ui: &AppWindow, opts: &GuiOptions, prefs: UiPrefs) {
+    profile::watch(ui);
     let api = Api::new(&opts.base_url, opts.token.clone());
     // Coalesce wake-ups: one pending pump at a time.
     let queued = Arc::new(AtomicBool::new(false));
@@ -400,17 +402,32 @@ impl Ctx {
         let started = std::time::Instant::now();
         self.in_pump = true;
         let mut n = 0;
+        let profiling = profile::enabled();
         while let Ok(m) = self.rx.try_recv() {
-            self.apply(m);
+            if profiling {
+                let (kind, t) = (profile::kind(&m), std::time::Instant::now());
+                self.apply(m);
+                profile::record(kind, t.elapsed());
+            } else {
+                self.apply(m);
+            }
             n += 1;
         }
         self.in_pump = false;
+        let t = std::time::Instant::now();
         self.flush();
+        if profiling {
+            profile::record("flush", t.elapsed());
+        }
         #[cfg(debug_assertions)]
         stress::pumped(n, started.elapsed());
         let _ = n;
         if let Some(m) = self.poller.take_preview() {
+            let t = std::time::Instant::now();
             self.apply(m);
+            if profiling {
+                profile::record("Preview", t.elapsed());
+            }
         }
         if self.remote && crate::net::api::take_session_lost() {
             shell::session_lost(self);
