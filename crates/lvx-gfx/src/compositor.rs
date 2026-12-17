@@ -313,7 +313,10 @@ impl Compositor {
                 true
             });
         }
-        draws.sort_by_key(|(a, _)| a.layer);
+        // as on the editor's canvas: by layer, then by the element list
+        // (later on top), elements fading out included
+        let pos = |id: &str| cfg.elements.iter().position(|e| e.id == id).unwrap_or(usize::MAX);
+        draws.sort_by_key(|(a, e)| (a.layer, pos(&e.id)));
         if !self.empty || !draws.is_empty() {
             self.canvas.fill(tiny_skia::Color::TRANSPARENT);
         }

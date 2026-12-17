@@ -150,6 +150,24 @@ fn templates() {
 }
 
 #[test]
+fn one_layer_keeps_the_order_of_the_element_list() {
+    // "logo" sorts before "clock" by name and has the higher priority:
+    // the list order still decides, as on the editor's canvas
+    let cfg = GraphicsConfig {
+        layers: vec![],
+        elements: vec![el("logo", 1), el("clock", 1), el("bug", 0)],
+        rules: vec![rule("r1", "clock", 0), rule("r2", "logo", 5), rule("r3", "bug", 0)],
+        vars: Default::default(),
+        formats: vec![],
+    };
+    let manual = HashMap::new();
+    let it = item(MediaKind::Program, "x");
+    let ctx = GfxContext { now: now(), item: Some(&it), elapsed_ms: 0, remaining_ms: 60_000, profile: None, manual: &manual, vars: None };
+    let order: Vec<String> = evaluate(&cfg, &ctx).into_iter().map(|a| a.element).collect();
+    assert_eq!(order, ["bug", "logo", "clock"]);
+}
+
+#[test]
 fn variables_in_a_variable_are_expanded() {
     let mut v = HashMap::new();
     v.insert("title".to_string(), "News".to_string());

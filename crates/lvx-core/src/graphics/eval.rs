@@ -203,5 +203,9 @@ pub fn evaluate(cfg: &GraphicsConfig, ctx: &GfxContext) -> Vec<ActiveGraphic> {
         seen_exclusive.push(a.layer);
         true
     });
+    // within a layer, the order of the element list: the editor's canvas
+    // draws them so, later ones on top
+    let pos = |id: &str| cfg.elements.iter().position(|e| e.id == id).unwrap_or(usize::MAX);
+    out.sort_by_key(|a| (a.layer, pos(&a.element)));
     out
 }

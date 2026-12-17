@@ -1057,12 +1057,13 @@ fn add(c: &mut Ctx, id: &str) {
             60.0,
             50.0,
         ),
+        // under the logo (320×180 from the same corner), not on top of it
         "clock" => (
             ElementKind::Clock { format: "%H:%M".into(), style: style.clone(), tz: None },
             "Часы",
             lvx_core::graphics::Anchor::TopRight,
             60.0,
-            50.0,
+            250.0,
         ),
         "countdown" => (
             ElementKind::Countdown {
@@ -1164,6 +1165,15 @@ fn add(c: &mut Ctx, id: &str) {
     };
     if let Some(v) = variant {
         presets::apply(&mut e, v, frame(c));
+    }
+    // never exactly over another element: one would hide the other on air
+    // while both count as shown
+    let same = |a: &Placement, b: &Placement| a.anchor == b.anchor && (a.x - b.x).abs() < 1.0 && (a.y - b.y).abs() < 1.0;
+    for _ in 0..20 {
+        if !cfg.elements.iter().any(|o| same(&o.placement, &e.placement)) {
+            break;
+        }
+        e.placement.y += 60.0;
     }
     // the layer of its kind (made when new), not a layer of its own
     let layer = layers::layer_for_new(c, &mut cfg, &e.kind);
