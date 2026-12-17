@@ -83,8 +83,14 @@ pub fn render_text(font: &FontArc, style: &TextStyle, text: &str) -> Option<Pixm
     let outline = style.outline_width.max(0.0);
     let (sx, sy) = if style.shadow_color.is_some() { style.shadow_offset } else { (0.0, 0.0) };
     let margin = outline.ceil() + 1.0;
-    let w = (width + 2.0 * (pad + margin) + sx.abs()).ceil().max(1.0) as u32;
-    let h = (height + 2.0 * (pad + margin) + sy.abs()).ceil().max(1.0) as u32;
+    // ink outside the advance box (the bar of a bold "7", an italic slant,
+    // tall accents): widen the pixmap so it is not cut off
+    let (left, right, top, bottom) = path.as_ref().map_or((0.0, width, 0.0, height), |p| {
+        let b = p.bounds();
+        (b.left().min(0.0), b.right().max(width), b.top().min(0.0), b.bottom().max(height))
+    });
+    let w = (right - left + 2.0 * (pad + margin) + sx.abs()).ceil().max(1.0) as u32;
+    let h = (bottom - top + 2.0 * (pad + margin) + sy.abs()).ceil().max(1.0) as u32;
     let mut pm = Pixmap::new(w, h)?;
     if let Some(bg) = style.background.as_deref().and_then(try_parse) {
         let mut paint = Paint::default();
@@ -95,8 +101,8 @@ pub fn render_text(font: &FontArc, style: &TextStyle, text: &str) -> Option<Pixm
         }
     }
     let Some(path) = path else { return Some(pm) };
-    let ox = pad + margin + if sx < 0.0 { -sx } else { 0.0 };
-    let oy = pad + margin + if sy < 0.0 { -sy } else { 0.0 };
+    let ox = pad + margin - left + if sx < 0.0 { -sx } else { 0.0 };
+    let oy = pad + margin - top + if sy < 0.0 { -sy } else { 0.0 };
     let base = Transform::from_translate(ox, oy);
     let mut paint = Paint { anti_alias: true, ..Default::default() };
     if let Some(sc) = style.shadow_color.as_deref().and_then(try_parse) {
@@ -113,4 +119,32 @@ pub fn render_text(font: &FontArc, style: &TextStyle, text: &str) -> Option<Pixm
     paint.set_color(parse_color(&style.color));
     pm.fill_path(&path, &paint, FillRule::Winding, base, None);
     Some(pm)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fonts::FontStore;
+
+    /// No ink on the outer columns / rows: nothing of the glyphs was cut off.
+    fn edges_clear(pm: &Pixmap) -> bool {
+        let (w, h) = (pm.width(), pm.height());
+        let a = |x: u32, y: u32| pm.pixel(x, y).map_or(0, |p| p.alpha());
+        (0..h).all(|y| a(0, y) == 0 && a(w - 1, y) == 0) && (0..w).all(|x| a(x, 0) == 0 && a(x, h - 1) == 0)
+    }
+
+    #[test]
+    fn glyphs_past_their_advance_are_not_cut() {
+        let mut fonts = FontStore::new(std::path::Path::new("."));
+        let mut style = TextStyle { size: 96.0, ..TextStyle::default() };
+        for (bold, italic) in [(false, false), (true, false), (false, true), (true, true)] {
+            let Some(font) = fonts.get_styled(None, bold, italic) else { return };
+            style.bold = bold;
+            style.italic = italic;
+            for text in ["11:58:17", "7", "f", "Jy"] {
+                let pm = render_text(&font, &style, text).expect("pixmap");
+                assert!(edges_clear(&pm), "'{text}' bold={bold} italic={italic} is cut ({}x{})", pm.width(), pm.height());
+            }
+        }
+    }
 }
