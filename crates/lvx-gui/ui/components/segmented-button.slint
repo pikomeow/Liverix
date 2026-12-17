@@ -23,8 +23,6 @@ export component SegmentedButton inherits Rectangle {
 
     height: Theme.control-height;
     border-radius: self.height / 2;
-    border-width: 1px;
-    border-color: Theme.color.outline;
     accessible-role: tab-list;
 
     HorizontalLayout {
@@ -82,5 +80,12 @@ export component SegmentedButton inherits Rectangle {
                 background: Theme.color.outline;
             }
         }
+    }
+
+    // the outline goes over the segment fills: a filled end segment hid it
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Theme.color.outline;
     }
 }

@@ -454,7 +454,6 @@ fn double_rate(r: &str) -> String {
 }
 
 fn tee_spec(j: &EncodeJob) -> String {
-    let dual = j.audio.second_lang.is_some();
     let mut slaves: Vec<String> = j
         .outputs
         .iter()
