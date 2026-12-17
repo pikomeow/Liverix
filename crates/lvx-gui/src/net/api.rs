@@ -263,7 +263,17 @@ pub fn enc(s: &str) -> String {
 pub fn humanize(status: u16, msg: &str) -> String {
     let msg = msg.trim();
     if let Some(list) = msg.strip_prefix("validation failed:") {
-        let items: Vec<String> = list.split("; ").map(|x| format!("• {}", x.trim())).filter(|x| x.len() > 4).collect();
+        let items: Vec<String> = list
+            .split("; ")
+            .map(|x| {
+                let x = x.trim();
+                // "schedule/main/day: block 'b' at …": a known message says
+                // it in Russian, without the internal location
+                let known = x.split_once(": ").map(|(_, m)| (m.trim(), crate::ru::server(m))).filter(|(m, ru)| ru != m);
+                format!("• {}", known.map_or_else(|| x.to_string(), |(_, ru)| ru))
+            })
+            .filter(|x| x.len() > 4)
+            .collect();
         return format!(
             "Не сохранено — проверка канала нашла ошибки:
 {}",
@@ -305,6 +315,13 @@ pub fn humanize(status: u16, msg: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::humanize;
+
+    #[test]
+    fn known_validation_errors_are_in_russian() {
+        let t = humanize(400, "validation failed: schedule/main/day: block 'block-2' at 10:00:00 overlaps / is out of order");
+        assert!(t.contains("• Блок в 10:00:00 начинается не позже предыдущего"), "{t}");
+        assert!(!t.contains("block-2"), "{t}");
+    }
 
     #[test]
     fn validation_errors_are_listed() {

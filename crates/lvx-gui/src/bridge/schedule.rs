@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use chrono::{Datelike, Local, NaiveDate, Weekday};
+use chrono::{Datelike, Local, NaiveDate, Timelike, Weekday};
 use serde_json::json;
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 
@@ -615,6 +615,7 @@ fn block_edited(c: &mut Ctx, i: usize, field: &str, v: &str) {
             }
             Err(e) => update_row(c, i, e),
         },
+        "start-done" => sort_blocks(c, i),
         "title" => with_block(c, i, field, |b| b.title = v.to_string()),
         "source-type" => {
             let first_pl = c.model.playlists.first().map(|p| p.id.clone()).unwrap_or_default();
@@ -711,6 +712,45 @@ fn block_edited(c: &mut Ctx, i: usize, field: &str, v: &str) {
         _ => {}
     }
     details(c);
+}
+
+/// Put the blocks of the current template in time order (after the start
+/// of block `i` was edited); the selection follows the moved block.
+fn sort_blocks(c: &mut Ctx, i: usize) {
+    let (s, t) = (c.grid.sched, c.grid.tpl);
+    let Some(tpl) = c.grid.draft.as_ref().and_then(|d| d.schedules.get(s)?.templates.get(t)) else { return };
+    let Some(id) = tpl.blocks.get(i).map(|b| b.id.clone()) else { return };
+    let mut sorted = tpl.blocks.clone();
+    sort_by_time(&mut sorted);
+    if sorted.iter().map(|b| &b.id).eq(tpl.blocks.iter().map(|b| &b.id)) {
+        return;
+    }
+    let selected = c.grid.block.and_then(|k| tpl.blocks.get(k)).map(|b| b.id.clone());
+    mutate(c, None, move |set| {
+        if let Some(tpl) = set.schedules.get_mut(s).and_then(|x| x.templates.get_mut(t)) {
+            tpl.blocks = sorted;
+        }
+    });
+    let at = |id: &str, c: &Ctx| {
+        c.grid.draft.as_ref().and_then(|d| d.schedules.get(s)?.templates.get(t)?.blocks.iter().position(|b| b.id == id))
+    };
+    c.grid.block = selected.and_then(|sel| at(&sel, c)).or_else(|| at(&id, c));
+    refresh(c);
+}
+
+/// Fixed-time blocks keep their order by time; a block without a time stays
+/// right after the block it follows.
+fn sort_by_time(blocks: &mut Vec<Block>) {
+    // group each "follows the previous" block with the timed block before it
+    let mut groups: Vec<Vec<Block>> = Vec::new();
+    for b in blocks.drain(..) {
+        match groups.last_mut() {
+            Some(g) if b.start.is_none() => g.push(b),
+            _ => groups.push(vec![b]),
+        }
+    }
+    groups.sort_by_key(|g| g[0].start.map(|t| i64::from(t.num_seconds_from_midnight())).unwrap_or(-1));
+    blocks.extend(groups.into_iter().flatten());
 }
 
 fn add_block(c: &mut Ctx, fixed: bool) {
@@ -1067,6 +1107,24 @@ pub fn marks_changed(c: &mut Ctx) {
     timeline_changed(c);
 }
 
+/// Day templates whose fixed-time blocks are not in strictly increasing
+/// order (two blocks at the same time): the server refuses such a save.
+fn order_problems(c: &Ctx) -> Vec<String> {
+    let Some(set) = c.grid.draft.as_ref() else { return vec![] };
+    let mut out = Vec::new();
+    for t in set.schedules.iter().flat_map(|s| &s.templates) {
+        let name = if t.name.is_empty() { &t.id } else { &t.name };
+        let mut last = None;
+        for st in t.blocks.iter().filter_map(|b| b.start) {
+            if last.is_some_and(|l| st <= l) {
+                out.push(format!("Шаблон «{name}»: блок в {} начинается не позже предыдущего — поменяйте время", st.format("%H:%M:%S")));
+            }
+            last = Some(st);
+        }
+    }
+    out
+}
+
 fn timeline_changed(c: &mut Ctx) {
     let Some(ui) = c.window() else { return };
     let g = ui.global::<Grid>();
@@ -1078,17 +1136,20 @@ fn timeline_changed(c: &mut Ctx) {
     // what already aired is in the as-run log: a forecast of the past
     // (ads already used up by their daily caps…) warns about nothing real
     let upcoming: Vec<_> = p.warnings.iter().filter(|w| w.at.is_none_or(|t| t >= now)).collect();
-    g.set_conflicts(upcoming.len() as i32);
+    // blocks out of time order: the save would be refused
+    let order = order_problems(c);
+    g.set_conflicts((order.len() + upcoming.len()) as i32);
     g.set_warnings(vec_model(
-        upcoming
-            .iter()
-            .map(|w| {
+        order
+            .into_iter()
+            .map(SharedString::from)
+            .chain(upcoming.iter().map(|w| {
                 SharedString::from(format!(
                     "{} {}",
                     w.at.map(|t| t.format("%d.%m %H:%M").to_string()).unwrap_or_default(),
                     crate::ru::server(&w.message)
                 ))
-            })
+            }))
             .collect(),
     ));
     if g.get_mode() == 1 {

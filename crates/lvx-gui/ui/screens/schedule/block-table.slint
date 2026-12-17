@@ -52,6 +52,15 @@ component BlockRowView inherits ListRow {
             edited(t) => {
                 Grid.block-edited(root.b.index, "start", t);
             }
+            // the block moves to its place by time once typing is done
+            accepted(t) => {
+                Grid.block-edited(root.b.index, "start-done", t);
+            }
+            changed has-focus => {
+                if !self.has-focus {
+                    Grid.block-edited(root.b.index, "start-done", self.text);
+                }
+            }
         }
     }
     VerticalLayout {
