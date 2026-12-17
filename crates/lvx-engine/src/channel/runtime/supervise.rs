@@ -172,7 +172,9 @@ impl Runtime {
             if let Some(p) = &cur.play {
                 p.stop();
             }
-            self.resume = Some((cur.item.clone(), cur.offset_ms + diff_ms(now(), cur.started)));
+            // the same as-run record continues after the restart
+            let t = now();
+            self.resume = Some(super::Resume { item: cur.item.clone(), offset_ms: cur.offset_ms + diff_ms(t, cur.started), aired: Some((cur.aired_from, t)) });
         }
         self.output.stop().await;
         self.start_encoder().await;

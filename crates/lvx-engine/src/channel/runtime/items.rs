@@ -7,7 +7,7 @@ use lvx_core::{Ms, add_ms, diff_ms};
 use super::super::events::{EventKind, Level};
 use super::super::playout::{self, PlayOutcome};
 use super::super::{job, vars};
-use super::{OnAir, Runtime, now};
+use super::{OnAir, Resume, Runtime, now};
 use crate::persist::asrun;
 
 /// Consecutive failures before falling back to the standby slate.
@@ -19,9 +19,15 @@ impl Runtime {
     /// Start the next item from the queue / rundown (or standby).
     pub(super) async fn start_next(&mut self) {
         for _ in 0..50 {
-            if let Some((item, offset)) = self.resume.take() {
-                if self.start_item(item, offset).await {
+            if let Some(Resume { item, offset_ms, aired }) = self.resume.take() {
+                if self.start_item(item.clone(), offset_ms).await {
+                    if let (Some((from, _)), Some(cur)) = (aired, self.on_air.as_mut()) {
+                        cur.aired_from = from;
+                    }
                     return;
+                }
+                if let Some((from, until)) = aired {
+                    self.write_asrun(&item, from, until, AsRunStatus::Interrupted, "encoder stopped");
                 }
                 continue;
             }
@@ -150,7 +156,7 @@ impl Runtime {
         tracing::info!(channel = %self.shared.id, media = %item.media, title = %item.title, "on air");
         let framing = crate::channel::job::framing(&self.shared.data.read().unwrap_or_else(|e| e.into_inner()), &item.media);
         self.on_air =
-            Some(OnAir { item: item.clone(), started, offset_ms, source, generation: self.generation, play: Some(play), framing });
+            Some(OnAir { item: item.clone(), started, aired_from: started, offset_ms, source, generation: self.generation, play: Some(play), framing });
         self.sync_graphics_config();
         self.update_graphics_state();
         self.emit(Level::Info, EventKind::ItemStarted { item });
@@ -215,18 +221,19 @@ impl Runtime {
         let played = diff_ms(t, cur.started);
         match outcome {
             PlayOutcome::Completed if self.needs_fail_over(&cur, played) => {
-                self.write_asrun(&cur.item, cur.started, t, AsRunStatus::Interrupted, "stream ended early");
+                self.write_asrun(&cur.item, cur.aired_from, t, AsRunStatus::Interrupted, "stream ended early");
                 self.fail_over(&cur, played, "the stream ended").await;
             }
             PlayOutcome::Completed => {
                 self.fail_streak = 0;
                 let status = if cur.item.truncated { AsRunStatus::Truncated } else { AsRunStatus::Completed };
-                self.write_asrun(&cur.item, cur.started, t, status, "");
+                self.write_asrun(&cur.item, cur.aired_from, t, status, "");
                 self.start_next_if_running().await;
             }
             PlayOutcome::Failed { error, bytes } => {
-                let status = if bytes == 0 { AsRunStatus::Skipped } else { AsRunStatus::Interrupted };
-                self.write_asrun(&cur.item, cur.started, t, status, &error);
+                let aired = bytes > 0 || cur.aired_from < cur.started;
+                let status = if aired { AsRunStatus::Interrupted } else { AsRunStatus::Skipped };
+                self.write_asrun(&cur.item, cur.aired_from, t, status, &error);
                 self.rescue_missed(&cur.item);
                 if self.needs_fail_over(&cur, played) {
                     self.fail_over(&cur, played, &error).await;
@@ -238,14 +245,14 @@ impl Runtime {
             }
             PlayOutcome::Stopped => {
                 // stop requested while still current (should not happen): move on
-                self.write_asrun(&cur.item, cur.started, t, AsRunStatus::Interrupted, "stopped");
+                self.write_asrun(&cur.item, cur.aired_from, t, AsRunStatus::Interrupted, "stopped");
                 self.start_next_if_running().await;
             }
             PlayOutcome::EncoderGone => {
-                // resume this item once the encoder is back
-                self.write_asrun(&cur.item, cur.started, t, AsRunStatus::Interrupted, "encoder stopped");
+                // resume this item once the encoder is back; its as-run
+                // record is written when it ends, from its first start
                 let offset = (cur.offset_ms + played).min(cur.item.duration_ms - 500).max(0);
-                self.resume = Some((cur.item, offset));
+                self.resume = Some(Resume { item: cur.item, offset_ms: offset, aired: Some((cur.aired_from, t)) });
             }
         }
         self.publish_status();
@@ -264,8 +271,16 @@ impl Runtime {
             p.stop();
         }
         let t = now();
-        self.write_asrun(&cur.item, cur.started, t, AsRunStatus::Interrupted, note);
+        self.write_asrun(&cur.item, cur.aired_from, t, AsRunStatus::Interrupted, note);
         Some(cur)
+    }
+
+    /// Forget the item waiting for the encoder; what of it aired goes to
+    /// the as-run log.
+    pub(super) fn drop_resume(&mut self, note: &str) {
+        if let Some(Resume { item, aired: Some((from, until)), .. }) = self.resume.take() {
+            self.write_asrun(&item, from, until, AsRunStatus::Interrupted, note);
+        }
     }
 
     pub(super) fn write_asrun(

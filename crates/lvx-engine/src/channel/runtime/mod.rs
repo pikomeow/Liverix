@@ -35,6 +35,16 @@ use super::{ChannelShared, ChannelStatus, Command, Event, Request};
 use crate::persist::lock::InstanceLock;
 use crate::persist::{asrun, state};
 
+/// An item to play again from `offset_ms` once the encoder is back.
+#[derive(Debug, Clone)]
+pub(crate) struct Resume {
+    pub item: RundownItem,
+    pub offset_ms: i64,
+    /// It aired in this run, from the first time to the moment the encoder
+    /// took it off: one as-run record covers it with the rest.
+    pub aired: Option<(WallTime, WallTime)>,
+}
+
 pub(crate) fn now() -> WallTime {
     chrono::Local::now().naive_local()
 }
@@ -44,6 +54,9 @@ pub(crate) fn now() -> WallTime {
 pub(crate) struct OnAir {
     pub item: RundownItem,
     pub started: WallTime,
+    /// When the item first went on air: earlier than `started` when it
+    /// resumed after an encoder restart. Its as-run record starts here.
+    pub aired_from: WallTime,
     /// Offset into the item at which playback started (resume).
     pub offset_ms: i64,
     /// Address of a stream being played: 0 = main, then its backups.
@@ -75,7 +88,7 @@ pub struct Runtime {
     opening: std::collections::VecDeque<(RundownItem, i64)>,
     on_air: Option<OnAir>,
     /// Item to resume once the encoder is back.
-    resume: Option<(RundownItem, i64)>,
+    resume: Option<Resume>,
     generation: u64,
     user_vars: HashMap<String, String>,
     lock: Option<InstanceLock>,

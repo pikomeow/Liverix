@@ -454,7 +454,7 @@ impl Runtime {
         if let Some((item, offset)) = resume {
             tracing::info!(channel = %self.shared.id, media = %item.media, offset, "resuming after restart");
             if self.opening.is_empty() {
-                self.resume = Some((item, offset));
+                self.resume = Some(super::Resume { item, offset_ms: offset, aired: None });
             } else {
                 self.opening.push_back((item, offset));
             }
@@ -484,7 +484,7 @@ impl Runtime {
         }
         self.save_state_with(false);
         self.interrupt_current("broadcast closing");
-        self.resume = None;
+        self.drop_resume("broadcast closing");
         self.closing = Some(items.into());
         self.start_next().await;
     }
@@ -504,7 +504,7 @@ impl Runtime {
         self.running = false;
         self.closing = None;
         self.opening.clear();
-        self.resume = None;
+        self.drop_resume("broadcast stopped");
         self.lock = None;
         self.emit(Level::Info, EventKind::Stopped);
     }
