@@ -43,6 +43,8 @@ where
     'a: 'h,
 {
     /// Fill one block instance starting at `t`. Returns the end time.
+    /// `opened`: the block's intro and `block_start` rules already aired.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn fill_block(
         &mut self,
         inst: &Inst<'a>,
@@ -50,6 +52,7 @@ where
         hard_end: Option<WallTime>,
         next_is_follow: bool,
         items_done: usize,
+        opened: bool,
         until: WallTime,
     ) -> WallTime {
         let b = inst.block;
@@ -64,7 +67,7 @@ where
                 let items = self.build_ad_break(brk, t, None, false, 0);
                 return self.push_ad_items(items, t, Some(inst), false);
             }
-            Src::Scene { m, duration } => return self.fill_scene_block(inst, m, duration, t, hard_end, items_done),
+            Src::Scene { m, duration } => return self.fill_scene_block(inst, m, duration, t, hard_end, items_done, opened),
             _ => {}
         }
         let bounds = BlockBounds {
@@ -76,7 +79,7 @@ where
         // before the intro: a time rule due at the block's start time fires
         // in it even when the intro moves the first item past that time
         let block_start = t;
-        if items_done == 0 {
+        if items_done == 0 && !opened {
             self.open_block(inst, &mut t);
         }
         if items_done > 0 {
@@ -97,6 +100,7 @@ where
     }
 
     /// A scene block: block rules around one scene stretched to its length.
+    #[allow(clippy::too_many_arguments)]
     fn fill_scene_block(
         &mut self,
         inst: &Inst<'a>,
@@ -105,13 +109,16 @@ where
         mut t: WallTime,
         hard_end: Option<WallTime>,
         items_done: usize,
+        opened: bool,
     ) -> WallTime {
         let b = inst.block;
         if items_done > 0 {
             return t;
         }
         let block_start = t;
-        self.open_block(inst, &mut t);
+        if !opened {
+            self.open_block(inst, &mut t);
+        }
         let limit = [hard_end, b.max_duration.map(|d| add_ms(block_start, d.ms()))].into_iter().flatten().min();
         let (len, end_at) = match (duration.map(|d| d.ms()).filter(|d| *d > 0), limit) {
             (Some(d), Some(e)) if diff_ms(e, t) < d => (diff_ms(e, t), Some(e)),

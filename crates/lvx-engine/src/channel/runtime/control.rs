@@ -428,6 +428,7 @@ impl Runtime {
                 None => {
                     self.sched.block_key = None;
                     self.sched.block_items_done = 0;
+                    self.sched.block_opened = false;
                     self.sched.replan_hard(&data, from);
                 }
             }

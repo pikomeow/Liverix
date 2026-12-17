@@ -43,6 +43,9 @@ pub struct Scheduler {
     /// Block of the last started item and how many main items of it aired.
     pub block_key: Option<String>,
     pub block_items_done: usize,
+    /// Something of that block already aired (intro, `block_start` rule):
+    /// a replan does not open it again.
+    pub block_opened: bool,
     /// Incremented whenever the rundown is replaced.
     pub version: u64,
     seq: u64,
@@ -61,6 +64,7 @@ impl Scheduler {
             force_schedule: None,
             block_key: None,
             block_items_done: 0,
+            block_opened: false,
             version: 0,
             seq: 0,
             skipped: Vec::new(),
@@ -93,6 +97,7 @@ impl Scheduler {
         let mut req = PlanRequest::new(from, add_ms(from, Self::horizon(data)));
         req.current_block = self.block_key.clone();
         req.block_items_done = self.block_items_done;
+        req.block_opened = self.block_opened;
         self.rundown = planner::plan_req(&self.input(data), &self.plan, &req);
         self.drop_skipped();
         self.version += 1;
@@ -191,6 +196,7 @@ impl Scheduler {
             self.block_key = item.block_key.clone();
             self.block_items_done = 0;
         }
+        self.block_opened = self.block_key.is_some();
         if item.origin == Origin::Main {
             self.block_items_done += 1;
         }
@@ -388,6 +394,31 @@ mod tests {
         assert!((news.1 - at(7, 0)).num_seconds().abs() <= 6, "news at {}", news.1);
     }
 
+    /// Hard replans while the intro of a block is on air (before its first
+    /// main item) must not put the intro in again (issue #42).
+    #[test]
+    fn intro_is_not_repeated_by_replans_before_main_content() {
+        let mut d = data();
+        d.library.upsert(MediaItem::new("intro", "intro.mp4", MediaKind::Jingle, Dur::secs(10)));
+        d.schedules.schedules[0].templates[0].blocks[1].intro = Some("intro".into());
+        let mut s = Scheduler::new(PlanState::default(), MemHistory::new());
+        let mut now = add_ms(at(7, 0), 5_000);
+        s.replan_hard(&d, now);
+        let mut aired = vec![];
+        for _ in 0..4 {
+            let Some(it) = s.take_next(&d, now) else { break };
+            s.on_start(&it);
+            let end = add_ms(now, it.duration_ms);
+            s.replan_soft(&d, &it, end);
+            // something replans the channel while the item is on air
+            s.replan_hard(&d, end);
+            aired.push(it.media.clone());
+            now = end;
+        }
+        assert_eq!(aired.iter().filter(|m| *m == "intro").count(), 1, "aired: {aired:?}");
+        assert_eq!(aired[1], "news", "aired: {aired:?}");
+    }
+
     /// A one-block day of playlist "day" and a scene rule after its passes.
     fn scene_day() -> ChannelData {
         use lvx_core::rules::{Conditions, InsertAction, InsertionRule, SelectMode, Trigger};
@@ -447,6 +478,7 @@ mod tests {
         assert_eq!(s.rundown.items[0].media, "a");
     }
 
+    #[test]
     fn stopped_rundown_goes_stale_and_replans_to_a_future_programme() {
         let d = data();
         let mut s = Scheduler::new(PlanState::default(), MemHistory::new());

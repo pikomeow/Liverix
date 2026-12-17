@@ -129,6 +129,8 @@ impl Runtime {
         sched.force_schedule = saved.force_schedule.clone();
         sched.block_key = saved.on_air.as_ref().and_then(|i| i.block_key.clone());
         sched.block_items_done = saved.block_items_done;
+        // the item on air belongs to its block: the block was opened
+        sched.block_opened = sched.block_key.is_some();
         let gfx = Arc::new(Mutex::new(GfxState::default()));
         Runtime {
             shared,
