@@ -15,7 +15,9 @@ import { Label } from "../components/label.slint";
 export component NewChannelDialog inherits Dialog {
     open: App.new-channel-open;
     title: "Новый канал";
-    text: "Канал появится сразу, без перезапуска. Эфир не запускается сам — настройте выходы в «Источниках и сценах» и нажмите «Старт».";
+    // the copy checkbox does not wrap its label: room for it on one line
+    dialog-width: 540px;
+    text: "Канал появится сразу, без перезапуска. Эфир не запускается сам — настройте точки вещания в разделе «Выход и запись» и нажмите «Старт».";
     has-icon: true;
     icon: Icons.live-tv;
     dismissed => {
@@ -32,7 +34,7 @@ export component NewChannelDialog inherits Dialog {
         accepted => { if App.new-channel-id != "" && App.new-channel-error == "" { App.create-channel(); } }
     }
     if App.channel-index >= 0: Checkbox {
-        text: "Скопировать настройки текущего канала (кроме выходов)";
+        text: "Скопировать настройки текущего канала (без выходов)";
         checked <=> App.new-channel-copy;
     }
     HorizontalLayout {
