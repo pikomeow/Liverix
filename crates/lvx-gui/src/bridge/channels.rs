@@ -52,7 +52,7 @@ pub fn connect(ui: &AppWindow) {
 }
 
 /// Fetch the channel list without reloading the documents of the channel.
-fn reload_list(c: &mut Ctx) {
+pub(super) fn reload_list(c: &mut Ctx) {
     c.worker.spawn(|api| {
         let list: Vec<Value> = api.get("/channels")?;
         let info: Vec<ChannelEntry> = list.iter().filter_map(ChannelEntry::from_json).collect();
