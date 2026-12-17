@@ -516,7 +516,40 @@ fn block_row(c: &Ctx, i: usize, b: &Block) -> BlockRow {
         truncate: b.allow_truncate,
         fixed: b.start.is_some(),
         problem: problem.into(),
+        summary: block_summary(c, b).into(),
     }
+}
+
+/// "Плейлист «main» · при опоздании: обрезать · можно обрезать ролики".
+fn block_summary(c: &Ctx, b: &Block) -> String {
+    let quoted = |s: &str, empty: &str| if s.is_empty() { empty.to_string() } else { format!("«{s}»") };
+    let source = match &b.source {
+        BlockSource::Playlist { playlist, .. } => format!("Плейлист {}", quoted(playlist, "не выбран")),
+        BlockSource::Media { items } => match items.len() {
+            0 => "Ролики не выбраны".to_string(),
+            n => format!("Ролики: {n} шт."),
+        },
+        BlockSource::Category { category, .. } => format!("Категория {}", quoted(category, "не задана")),
+        BlockSource::AdBreak { ad_break } => format!("Рекламный блок {}", quoted(ad_break, "не выбран")),
+        BlockSource::Scene { scene, duration } => {
+            let name = scenes(c).find(|m| &m.id == scene).map(|m| if m.title.is_empty() { m.id.clone() } else { m.title.clone() });
+            let mut s = format!("Сцена {}", quoted(name.as_deref().unwrap_or(""), "не выбрана"));
+            if let Some(d) = duration {
+                s.push_str(&format!(", {d}"));
+            }
+            s
+        }
+    };
+    let late = match b.late_policy {
+        LatePolicy::Strict => "не начинать лишнее",
+        LatePolicy::Finish => "доиграть и сдвинуть",
+        LatePolicy::Truncate => "обрезать",
+    };
+    let mut out = format!("{source} · при опоздании: {late}");
+    if b.allow_truncate {
+        out.push_str(" · можно обрезать ролики");
+    }
+    out
 }
 
 /// Rebuild the block rows (structural changes only: keeps text focus otherwise).
