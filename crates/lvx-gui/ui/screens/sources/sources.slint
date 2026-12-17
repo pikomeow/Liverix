@@ -94,9 +94,16 @@ component OutputView inherits ListRow {
     }
     if item.index >= 0: VerticalLayout {
         alignment: center;
-        Switch {
+        // the switch shows the saved state: a toggle may wait for the
+        // operator to confirm the encoder restart, or be cancelled
+        property <bool> saved: item.enabled;
+        changed saved => {
+            sw.checked = self.saved;
+        }
+        sw := Switch {
             checked: item.enabled;
             toggled => {
+                self.checked = item.enabled;
                 Src.output-toggle(item.index);
             }
         }

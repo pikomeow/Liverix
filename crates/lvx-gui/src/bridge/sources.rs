@@ -25,15 +25,7 @@ pub struct SourcesState {
 pub fn connect(ui: &AppWindow) {
     let g = ui.global::<Src>();
     g.on_output_edit(|i| with(move |c| output_edit(c, usize::try_from(i).ok())));
-    g.on_output_toggle(|i| {
-        with(move |c| {
-            change_outputs(c, "Точка вещания", move |o| {
-                if let Some(t) = o.get_mut(i as usize) {
-                    t.enabled = !t.enabled;
-                }
-            })
-        })
-    });
+    g.on_output_toggle(|i| with(move |c| output_toggle(c, i as usize)));
     g.on_output_remove(|i| with(move |c| output_remove(c, i as usize)));
     g.on_stream_edit(|i| with(move |c| stream_edit(c, usize::try_from(i).ok())));
     g.on_dialog_save(|| with(dialog_save));
@@ -95,6 +87,33 @@ pub(super) fn valid_bitrate(s: &str) -> bool {
     let s = s.trim();
     let num = s.strip_suffix(['k', 'K', 'm', 'M']).unwrap_or(s);
     !num.is_empty() && num.parse::<f64>().is_ok_and(|n| n > 0.0)
+}
+
+/// Turn an output on or off. On air the encoder restarts for it (every
+/// output and the recording break for a moment): ask first.
+fn output_toggle(c: &mut Ctx, i: usize) {
+    let Some(t) = config(c).and_then(|cfg| cfg.outputs.get(i).cloned()) else { return };
+    let toggle = move |c: &mut Ctx| {
+        change_outputs(c, "Точка вещания", move |o| {
+            if let Some(t) = o.get_mut(i) {
+                t.enabled = !t.enabled;
+            }
+        })
+    };
+    if !c.model.status.output.running {
+        toggle(c);
+        return;
+    }
+    let (title, action) = if t.enabled { ("Выключить точку вещания?", "Выключить") } else { ("Включить точку вещания?", "Включить") };
+    c.confirm(
+        title,
+        &format!(
+            "«{}»: кодировщик перезапустится — остальные точки вещания прервутся на 1–2 секунды, а запись эфира продолжится в новом файле.",
+            t.name
+        ),
+        action,
+        toggle,
+    );
 }
 
 fn output_remove(c: &mut Ctx, i: usize) {
