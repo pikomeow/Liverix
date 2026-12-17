@@ -221,6 +221,8 @@ pub fn navigate(c: &mut Ctx, id: &str) {
     };
     let id = if SECTIONS.contains(&id) || dev { id } else { "air" };
     ui.global::<App>().set_section(id.into());
+    // the live picture is on the air screen and in the graphics editor
+    c.poller.set_preview(matches!(id, "air" | "graphics"));
     c.prefs.section = id.to_string();
     c.prefs.save();
     // documents may have changed elsewhere (CLI, other operator); own
