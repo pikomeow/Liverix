@@ -30,8 +30,8 @@ pub fn trigger_text(t: &Trigger) -> String {
 pub fn action_text(a: &InsertAction) -> String {
     match a {
         InsertAction::Jingle { category, items } => match (category, items.is_empty()) {
-            (Some(c), _) => format!("заставка из «{c}»"),
-            (None, false) => format!("заставка: {}", items.join(", ")),
+            (Some(c), true) => format!("заставка из «{c}»"),
+            (_, false) => format!("заставка: {}", items.join(", ")),
             (None, true) => "заставка (не выбрана)".into(),
         },
         InsertAction::AdBreak { ad_break } => format!("рекламный блок «{ad_break}»"),
@@ -117,7 +117,7 @@ pub fn problems(set: &RuleSet, i: usize, categories: &HashSet<String>) -> Vec<St
         InsertAction::Jingle { category: None, items } if items.is_empty() => {
             out.push("Не выбраны заставки: укажите категорию или ролики".into())
         }
-        InsertAction::Jingle { category: Some(c), .. } if !categories.is_empty() && !categories.contains(c) => {
+        InsertAction::Jingle { category: Some(c), items } if items.is_empty() && !categories.is_empty() && !categories.contains(c) => {
             out.push(format!("В медиатеке нет категории «{c}»"))
         }
         InsertAction::Media { items } if items.is_empty() => out.push("Не выбраны ролики".into()),

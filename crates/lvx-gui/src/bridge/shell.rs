@@ -221,6 +221,8 @@ pub fn navigate(c: &mut Ctx, id: &str) {
     };
     let id = if SECTIONS.contains(&id) || dev { id } else { "air" };
     ui.global::<App>().set_section(id.into());
+    // the live picture is on the air screen and in the graphics editor
+    c.poller.set_preview(matches!(id, "air" | "graphics"));
     c.prefs.section = id.to_string();
     c.prefs.save();
     // documents may have changed elsewhere (CLI, other operator); own
@@ -415,6 +417,7 @@ pub fn status_changed(c: &mut Ctx) {
         to_next_program: s.time_to_next_program_ms.map(|t| hms(t.max(0))).unwrap_or_default().into(),
         outputs: o.targets.join(", ").into(),
         manual_queue: s.manual_queue as i32,
+        maintenance: s.maintenance,
         force_schedule: s.force_schedule.clone().unwrap_or_default().into(),
         signal_alarm: if o.running { signal_alarm(&o.alarms) } else { String::new() }.into(),
         loudness: if o.running { loudness(&o.stats.signal) } else { String::new() }.into(),

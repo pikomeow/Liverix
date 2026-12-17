@@ -117,8 +117,14 @@ fn command_detail(body: &[u8]) -> String {
         }
         .into(),
         "standby" => "Заставка".into(),
+        "maintenance" => "Эфир прерван на профилактику".into(),
+        "resume" => match s("media") {
+            m if m.is_empty() => "Эфир возобновлён по расписанию".into(),
+            m => format!("Эфир возобновлён: {m}"),
+        },
         "play_now" => format!("Сразу в эфир: {}", s("media")),
         "play_item" => "Ролик из эфирного листа сейчас".into(),
+        "skip_item" => "Ролик пропущен в очереди".into(),
         "queue" => format!("В очередь: {}", s("media")),
         "clear_queue" => "Очередь очищена".into(),
         "ad_break" => format!("Рекламная пауза {}", s("ad_break")),

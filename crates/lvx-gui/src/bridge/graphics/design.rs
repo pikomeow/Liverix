@@ -205,6 +205,8 @@ fn show_video(g: &Gfx, id: &str, video: Option<&PlateVideo>) {
     g.set_pv_text_effect(REVEALS.iter().position(|r| *r == v.text_in.effect).unwrap_or(0) as i32);
     g.set_pv_text_delay(s(v.text_in.delay_ms.to_string()));
     g.set_pv_text_ms(s(v.text_in.duration_ms.to_string()));
+    g.set_pv_intro(s(v.intro.clone()));
+    g.set_pv_outro(s(v.outro.clone()));
 }
 
 /// The video of a plate as typed (`None` when switched to a shape; a
@@ -242,6 +244,8 @@ fn read_video(g: &Gfx, id: &str, old: Option<PlateVideo>, num: &mut Num) -> Opti
             delay_ms: delay,
             duration_ms: dur,
         },
+        intro: g.get_pv_intro().trim().to_string(),
+        outro: g.get_pv_outro().trim().to_string(),
     })
 }
 

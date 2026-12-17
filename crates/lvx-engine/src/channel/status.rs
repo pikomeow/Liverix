@@ -65,6 +65,9 @@ pub struct ChannelStatus {
     pub state: RunState,
     /// Schedule paused, operator in control.
     pub manual: bool,
+    /// Off air for maintenance (`maintenance` command) until `resume`.
+    #[serde(default)]
+    pub maintenance: bool,
     pub force_schedule: Option<String>,
     pub now: Option<WallTime>,
     pub on_air: Option<OnAirInfo>,

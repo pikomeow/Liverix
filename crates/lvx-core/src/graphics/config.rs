@@ -146,6 +146,17 @@ impl GraphicRule {
     }
 }
 
+/// Point the element's `{variables}` at the values of the rule `scope`
+/// shows it by (see [`super::scope_template`]).
+pub fn scope_texts(el: &mut Element, vars: &std::collections::HashMap<String, String>, scope: &str) {
+    let fix = |t: &mut String| *t = super::scope_template(t, vars, scope);
+    match &mut el.kind {
+        ElementKind::Plate { fields, .. } => fields.iter_mut().for_each(|f| fix(&mut f.text)),
+        ElementKind::Text { text, .. } | ElementKind::Ticker { text, .. } => fix(text),
+        _ => {}
+    }
+}
+
 /// Text templates of an element (plate lines, text, ticker); `None` for
 /// kinds without text of their own.
 pub fn element_texts(el: &Element) -> Option<Vec<&str>> {

@@ -78,7 +78,7 @@ export component HealthStrip inherits HorizontalLayout {
         title: "Вещание";
         value: App.status.state-text;
         tone: StateTone.of(App.status.state);
-        detail: App.status.manual ? "Ручной режим: расписание приостановлено" : (App.status.force-schedule != "" ? "Расписание: " + App.status.force-schedule : "По расписанию");
+        detail: App.status.maintenance ? "Профилактика: расписание и очередь ждут" : App.status.manual ? "Ручной режим: расписание приостановлено" : (App.status.force-schedule != "" ? "Расписание: " + App.status.force-schedule : "По расписанию");
         target: "schedule";
         compact: root.compact;
     }

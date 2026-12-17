@@ -120,7 +120,7 @@ export global Air {
     in-out property <bool> detail-open;
     in property <ItemDetail> detail;
     callback inspect-queue(string);
-    // queue row context menu: uid, action (play-item, queue-again, skip, restart, video-edit, details)
+    // queue row context menu: uid, action (play-item, skip-item, queue-again, skip, restart, video-edit, details)
     callback queue-action(string, string);
     in property <NowInfo> now;
     in property <NextInfo> next;
@@ -141,6 +141,18 @@ export global Air {
     in-out property <int> quick-tab: 0;
     // ⋮ menu dialog: 0 closed, 1 ad break, 2 graphics, 3 ticker
     in-out property <int> action-dialog: 0;
+    // emergency maintenance: 0 closed, 1 interrupt the broadcast, 2 resume it.
+    // maint-media: what to show (1: instead of the broadcast; 2: first,
+    // before the schedule), "" = the standby slate / straight to the schedule
+    in-out property <int> maint-dialog: 0;
+    in property <string> maint-media;
+    in property <string> maint-title;
+    in property <string> maint-kind;
+    in property <string> maint-duration;
+    callback maint-open(int);
+    callback maint-pick();
+    callback maint-clear();
+    callback maint-confirm();
 
     // layout
     in-out property <length> side-width: 420px;

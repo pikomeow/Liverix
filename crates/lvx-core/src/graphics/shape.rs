@@ -305,6 +305,13 @@ pub struct PlateVideo {
     pub text_area: [f32; 4],
     #[serde(default)]
     pub text_in: TextReveal,
+    /// A file of its own for the entrance, played once before `path`
+    /// (empty: none). Decoded at the size of `path`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub intro: String,
+    /// A file of its own for the exit, played on hiding (empty: none).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub outro: String,
 }
 
 fn one() -> f32 {
@@ -321,7 +328,34 @@ impl PlateVideo {
             mark_b_ms: 0,
             text_area: [0.0; 4],
             text_in: TextReveal::default(),
+            intro: String::new(),
+            outro: String::new(),
         }
+    }
+
+    /// Entrance or exit come from files of their own.
+    pub fn has_parts(&self) -> bool {
+        !self.intro.trim().is_empty() || !self.outro.trim().is_empty()
+    }
+
+    /// The entrance, the main file and the exit as one time line (the
+    /// entrance `intro_ms` long, 0 without one; the exit runs from mark B
+    /// to the end of the line): a copy that
+    /// plays that line — the main file round and round between them, or
+    /// held on its last frame when the mode holds (once / hold).
+    pub fn joined(&self, intro_ms: u32, main_ms: u32) -> PlateVideo {
+        let mut v = self.clone();
+        let main_ms = main_ms.max(1);
+        let end = intro_ms + main_ms;
+        if matches!(self.mode, VideoMode::Once | VideoMode::IntroHoldOutro) {
+            v.mode = VideoMode::IntroHoldOutro;
+            v.mark_a_ms = end - 1;
+        } else {
+            v.mode = VideoMode::IntroLoopOutro;
+            v.mark_a_ms = intro_ms;
+        }
+        v.mark_b_ms = end;
+        v
     }
 
     /// Length of the part played on hiding, given the file's duration.

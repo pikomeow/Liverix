@@ -121,7 +121,8 @@ fn cap_window(el: &super::model::Element, (shown, hide_in): (Ms, Option<Ms>)) ->
 fn text_is_empty(r: &GraphicRule, el: &super::model::Element, vars: &HashMap<String, String>) -> bool {
     let applied = r.apply_texts(el);
     let el = applied.as_ref().unwrap_or(el);
-    super::config::element_texts(el).is_some_and(|t| t.iter().all(|t| super::render_template(t, vars).trim().is_empty()))
+    super::config::element_texts(el)
+        .is_some_and(|t| t.iter().all(|t| super::render_template(&super::scope_template(t, vars, &r.id), vars).trim().is_empty()))
 }
 
 /// Compute visible elements, ordered by layer then priority.
@@ -202,5 +203,9 @@ pub fn evaluate(cfg: &GraphicsConfig, ctx: &GfxContext) -> Vec<ActiveGraphic> {
         seen_exclusive.push(a.layer);
         true
     });
+    // within a layer, the order of the element list: the editor's canvas
+    // draws them so, later ones on top
+    let pos = |id: &str| cfg.elements.iter().position(|e| e.id == id).unwrap_or(usize::MAX);
+    out.sort_by_key(|a| (a.layer, pos(&a.element)));
     out
 }

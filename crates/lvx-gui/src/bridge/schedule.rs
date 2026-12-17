@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use chrono::{Datelike, Local, NaiveDate, Weekday};
+use chrono::{Datelike, Local, NaiveDate, Timelike, Weekday};
 use serde_json::json;
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 
@@ -142,16 +142,7 @@ pub fn connect(ui: &AppWindow) {
     g.on_view_changed(|| {});
     g.on_mode_changed(|| with(replan));
     g.on_save(|| with(save));
-    g.on_revert(|| {
-        with(|c| {
-            let saved = c.grid.saved.clone();
-            mutate(c, None, move |set| {
-                if let Some(s) = saved {
-                    *set = s;
-                }
-            });
-        })
-    });
+    g.on_revert(|| with(revert));
     g.on_undo(|| with(undo));
     g.on_redo(|| with(redo));
     g.on_menu_action(|a| with(move |c| menu_action(c, a.as_str())));
@@ -525,7 +516,40 @@ fn block_row(c: &Ctx, i: usize, b: &Block) -> BlockRow {
         truncate: b.allow_truncate,
         fixed: b.start.is_some(),
         problem: problem.into(),
+        summary: block_summary(c, b).into(),
     }
+}
+
+/// "Плейлист «main» · при опоздании: обрезать · можно обрезать ролики".
+fn block_summary(c: &Ctx, b: &Block) -> String {
+    let quoted = |s: &str, empty: &str| if s.is_empty() { empty.to_string() } else { format!("«{s}»") };
+    let source = match &b.source {
+        BlockSource::Playlist { playlist, .. } => format!("Плейлист {}", quoted(playlist, "не выбран")),
+        BlockSource::Media { items } => match items.len() {
+            0 => "Ролики не выбраны".to_string(),
+            n => format!("Ролики: {n} шт."),
+        },
+        BlockSource::Category { category, .. } => format!("Категория {}", quoted(category, "не задана")),
+        BlockSource::AdBreak { ad_break } => format!("Рекламный блок {}", quoted(ad_break, "не выбран")),
+        BlockSource::Scene { scene, duration } => {
+            let name = scenes(c).find(|m| &m.id == scene).map(|m| if m.title.is_empty() { m.id.clone() } else { m.title.clone() });
+            let mut s = format!("Сцена {}", quoted(name.as_deref().unwrap_or(""), "не выбрана"));
+            if let Some(d) = duration {
+                s.push_str(&format!(", {d}"));
+            }
+            s
+        }
+    };
+    let late = match b.late_policy {
+        LatePolicy::Strict => "не начинать лишнее",
+        LatePolicy::Finish => "доиграть и сдвинуть",
+        LatePolicy::Truncate => "обрезать",
+    };
+    let mut out = format!("{source} · при опоздании: {late}");
+    if b.allow_truncate {
+        out.push_str(" · можно обрезать ролики");
+    }
+    out
 }
 
 /// Rebuild the block rows (structural changes only: keeps text focus otherwise).
@@ -615,6 +639,7 @@ fn block_edited(c: &mut Ctx, i: usize, field: &str, v: &str) {
             }
             Err(e) => update_row(c, i, e),
         },
+        "start-done" => sort_blocks(c, i),
         "title" => with_block(c, i, field, |b| b.title = v.to_string()),
         "source-type" => {
             let first_pl = c.model.playlists.first().map(|p| p.id.clone()).unwrap_or_default();
@@ -713,6 +738,45 @@ fn block_edited(c: &mut Ctx, i: usize, field: &str, v: &str) {
     details(c);
 }
 
+/// Put the blocks of the current template in time order (after the start
+/// of block `i` was edited); the selection follows the moved block.
+fn sort_blocks(c: &mut Ctx, i: usize) {
+    let (s, t) = (c.grid.sched, c.grid.tpl);
+    let Some(tpl) = c.grid.draft.as_ref().and_then(|d| d.schedules.get(s)?.templates.get(t)) else { return };
+    let Some(id) = tpl.blocks.get(i).map(|b| b.id.clone()) else { return };
+    let mut sorted = tpl.blocks.clone();
+    sort_by_time(&mut sorted);
+    if sorted.iter().map(|b| &b.id).eq(tpl.blocks.iter().map(|b| &b.id)) {
+        return;
+    }
+    let selected = c.grid.block.and_then(|k| tpl.blocks.get(k)).map(|b| b.id.clone());
+    mutate(c, None, move |set| {
+        if let Some(tpl) = set.schedules.get_mut(s).and_then(|x| x.templates.get_mut(t)) {
+            tpl.blocks = sorted;
+        }
+    });
+    let at = |id: &str, c: &Ctx| {
+        c.grid.draft.as_ref().and_then(|d| d.schedules.get(s)?.templates.get(t)?.blocks.iter().position(|b| b.id == id))
+    };
+    c.grid.block = selected.and_then(|sel| at(&sel, c)).or_else(|| at(&id, c));
+    refresh(c);
+}
+
+/// Fixed-time blocks keep their order by time; a block without a time stays
+/// right after the block it follows.
+fn sort_by_time(blocks: &mut Vec<Block>) {
+    // group each "follows the previous" block with the timed block before it
+    let mut groups: Vec<Vec<Block>> = Vec::new();
+    for b in blocks.drain(..) {
+        match groups.last_mut() {
+            Some(g) if b.start.is_none() => g.push(b),
+            _ => groups.push(vec![b]),
+        }
+    }
+    groups.sort_by_key(|g| g[0].start.map(|t| i64::from(t.num_seconds_from_midnight())).unwrap_or(-1));
+    blocks.extend(groups.into_iter().flatten());
+}
+
 fn add_block(c: &mut Ctx, fixed: bool) {
     let (s, t) = (c.grid.sched, c.grid.tpl);
     let pl = c.model.playlists.first().map(|p| p.id.clone()).unwrap_or_default();
@@ -807,6 +871,18 @@ fn toggle_day(c: &mut Ctx, i: usize) {
             *sch.week.slot_mut(wd) = if assigned { None } else { Some(id) };
         }
     });
+    refresh(c);
+}
+
+/// Back to the saved schedules (with undo). The block list, the details
+/// pane and the selection are rebuilt too: rows left from the discarded
+/// draft would send later edits to blocks that no longer exist.
+fn revert(c: &mut Ctx) {
+    let Some(saved) = c.grid.saved.clone() else { return };
+    mutate(c, None, move |set| *set = saved);
+    c.grid.last_edit = None;
+    let blocks = c.grid.draft.as_ref().and_then(|d| template(d, c.grid.sched, c.grid.tpl)).map_or(0, |t| t.blocks.len());
+    c.grid.block = c.grid.block.filter(|&i| i < blocks);
     refresh(c);
 }
 
@@ -1067,6 +1143,24 @@ pub fn marks_changed(c: &mut Ctx) {
     timeline_changed(c);
 }
 
+/// Day templates whose fixed-time blocks are not in strictly increasing
+/// order (two blocks at the same time): the server refuses such a save.
+fn order_problems(c: &Ctx) -> Vec<String> {
+    let Some(set) = c.grid.draft.as_ref() else { return vec![] };
+    let mut out = Vec::new();
+    for t in set.schedules.iter().flat_map(|s| &s.templates) {
+        let name = if t.name.is_empty() { &t.id } else { &t.name };
+        let mut last = None;
+        for st in t.blocks.iter().filter_map(|b| b.start) {
+            if last.is_some_and(|l| st <= l) {
+                out.push(format!("Шаблон «{name}»: блок в {} начинается не позже предыдущего — поменяйте время", st.format("%H:%M:%S")));
+            }
+            last = Some(st);
+        }
+    }
+    out
+}
+
 fn timeline_changed(c: &mut Ctx) {
     let Some(ui) = c.window() else { return };
     let g = ui.global::<Grid>();
@@ -1075,17 +1169,23 @@ fn timeline_changed(c: &mut Ctx) {
     let p = &c.grid.plan;
     let gaps = p.items.iter().filter(|i| i.is_slate()).count();
     g.set_gaps(gaps as i32);
-    g.set_conflicts(p.warnings.len() as i32);
+    // what already aired is in the as-run log: a forecast of the past
+    // (ads already used up by their daily caps…) warns about nothing real
+    let upcoming: Vec<_> = p.warnings.iter().filter(|w| w.at.is_none_or(|t| t >= now)).collect();
+    // blocks out of time order: the save would be refused
+    let order = order_problems(c);
+    g.set_conflicts((order.len() + upcoming.len()) as i32);
     g.set_warnings(vec_model(
-        p.warnings
-            .iter()
-            .map(|w| {
+        order
+            .into_iter()
+            .map(SharedString::from)
+            .chain(upcoming.iter().map(|w| {
                 SharedString::from(format!(
                     "{} {}",
                     w.at.map(|t| t.format("%d.%m %H:%M").to_string()).unwrap_or_default(),
                     crate::ru::server(&w.message)
                 ))
-            })
+            }))
             .collect(),
     ));
     if g.get_mode() == 1 {

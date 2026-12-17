@@ -36,6 +36,8 @@ pub enum Target {
     /// The clip of an action in the automation editor: the chain (0 the
     /// actions, 1 "when it ends") and the action; chain -1: the premiere.
     AutoMedia(i32, usize),
+    /// What to show during maintenance / first when the broadcast resumes.
+    Maintenance,
 }
 
 impl Target {
@@ -173,6 +175,11 @@ fn confirm(c: &mut Ctx) {
         | Target::GapScenes => super::rules::picked(c, target, ids),
         Target::BlockMedia(_) | Target::BlockIntro(_) | Target::BlockOutro(_) => super::schedule::picked(c, target, ids),
         Target::SceneBackground | Target::SceneTracks(_) => super::scenes::picked(c, target, ids),
+        Target::Maintenance => {
+            if let Some(id) = ids.into_iter().next() {
+                super::air::maint_picked(c, id);
+            }
+        }
         Target::AutoMedia(list, i) => {
             if let Some(id) = ids.into_iter().next() {
                 super::automation::media_picked(c, list, i, id);

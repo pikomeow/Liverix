@@ -728,7 +728,7 @@ conditions = { categories = ["news"] }
 Переменные в текстах:
 
 - `{title}`, `{category}`, `{block}`, `{channel}`;
-- `{next_title}`, `{next_start}`, `{next_program}`, `{next_program_title}`, `{next_program_start}`;
+- `{next_title}`, `{next_start}`, `{next_program}`, `{next_program_title}`, `{next_program_start}` (у элемента, который показывает правило с условиями по категориям, типам, плейлистам или блокам, `{next_*}` — следующий ролик, подходящий под эти условия);
 - поля `meta` ролика и блока, например `{presenter}`;
 - переменные из `vars` и заданные оператором через `ctl var` или API.
 

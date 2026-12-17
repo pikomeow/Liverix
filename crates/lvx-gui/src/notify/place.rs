@@ -74,8 +74,13 @@ fn apply_clip(win: &NotifyWindow) {
 /// fails quietly when another platform is already set (snapshots).
 pub fn select_backend() {
     let selector = slint::BackendSelector::new();
+    // OpenGL on Windows: over WGPU (Vulkan) a frame took 25–35 ms instead
+    // of 4–5 ms, the UI thread waiting for the GPU, and every screen with
+    // many elements lagged. `SLINT_BACKEND=winit-femtovg-wgpu` brings it back.
+    #[cfg(windows)]
+    let selector = if std::env::var_os("SLINT_BACKEND").is_none() { selector.renderer_name("femtovg".into()) } else { selector };
     // Slint's built-in fallback skips OpenGL when WGPU is compiled in.
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(target_os = "linux")]
     let selector = if std::env::var_os("SLINT_BACKEND").is_none() && !has_vulkan() {
         eprintln!("No Vulkan adapter; using OpenGL");
         selector.renderer_name("femtovg".into())
@@ -97,7 +102,7 @@ pub fn select_backend() {
     }
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 fn has_vulkan() -> bool {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::VULKAN,

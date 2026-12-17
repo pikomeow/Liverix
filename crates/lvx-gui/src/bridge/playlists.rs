@@ -51,6 +51,7 @@ pub fn connect(ui: &AppWindow) {
     p.on_add_media(|id| with(move |c| add_media(c, id.to_string())));
     p.on_search_add(|_| with(add_results));
     p.on_filter_entries(|| with(rows_changed));
+    p.on_want_thumb(|id| with(move |c| thumbs::request(c, id.as_str())));
     p.on_save(|| with(save));
     p.on_revert(|| {
         with(|c| {
@@ -320,7 +321,6 @@ pub fn rows_changed(c: &mut Ctx) {
     let mut rows = Vec::new();
     let mut offset = 0;
     let mut missing = 0;
-    let mut wanted = Vec::new();
     for (i, e) in p.entries.iter().enumerate() {
         let m = lib.get(&e.media);
         let d = m.map(|m| m.play_duration()).unwrap_or(0);
@@ -341,9 +341,6 @@ pub fn rows_changed(c: &mut Ctx) {
             continue;
         }
         let thumb = c.thumbs.get(&e.media);
-        if thumb.is_none() && m.is_some() {
-            wanted.push(e.media.clone());
-        }
         rows.push(EntryRow {
             index: i as i32,
             media: e.media.clone().into(),
@@ -416,9 +413,17 @@ pub fn rows_changed(c: &mut Ctx) {
         }
         None => EntryProps::default(),
     });
-    for id in wanted.into_iter().take(64) {
-        thumbs::request(c, &id);
-    }
+}
+
+/// A thumbnail arrived: only the rows showing it change. Rebuilding the
+/// whole list for each one asked again for the thumbnails the bounded cache
+/// had just dropped, and a playlist of more than 300 videos never settled.
+pub fn thumb_arrived(c: &mut Ctx, media: &str) {
+    let (Some(img), Some(ui)) = (c.thumbs.get(media), c.window()) else { return };
+    thumbs::patch(ui.global::<Pl>().get_entries(), media, &img, |r| r.media.as_str(), |r, i| {
+        r.thumb = i;
+        r.has_thumb = true;
+    });
 }
 
 pub fn add_results(c: &mut Ctx) {

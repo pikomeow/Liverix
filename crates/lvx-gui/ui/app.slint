@@ -39,6 +39,7 @@ import { EncoderDialog } from "screens/sources/encoder-dialog.slint";
 import { RecordDialog } from "screens/sources/record-dialog.slint";
 import { MediaPickerDialog } from "shell/media-picker-dialog.slint";
 import { AirActionDialog } from "screens/air/action-dialog.slint";
+import { MaintenanceDialog } from "screens/air/maintenance-dialog.slint";
 import { Gallery } from "screens/gallery/gallery.slint";
 import { AirScreen } from "screens/air/air.slint";
 import { PlaylistsScreen } from "screens/playlists/playlists.slint";
@@ -130,12 +131,17 @@ export component AppWindow inherits Window {
         self.roomy = self.width >= 1440px;
         self.tight = self.width < 900px;
         App.narrow = self.narrow;
+        App.roomy = self.roomy;
         MenuBounds.width = self.width;
         WindowChrome.resized();
     }
     changed height => {
         MenuBounds.height = self.height;
         WindowChrome.resized();
+    }
+    property <int> refocus: App.refocus;
+    changed refocus => {
+        keys.focus();
     }
 
     title: "Liverix — управление эфиром";
@@ -289,6 +295,9 @@ export component AppWindow inherits Window {
     if Src.dialog == "encoder": EncoderDialog { }
     if Src.dialog == "record": RecordDialog { }
 
+    // under the picker: "Выбрать…" opens it over this dialog
+    if Air.maint-dialog > 0: MaintenanceDialog { }
+
     if Picker.open: MediaPickerDialog { }
 
     if Air.action-dialog > 0: AirActionDialog { }
@@ -365,6 +374,7 @@ export component AppWindow inherits Window {
         self.narrow = self.width < 1200px;
         self.roomy = self.width >= 1440px;
         App.narrow = self.narrow;
+        App.roomy = self.roomy;
         MenuBounds.width = self.width;
         MenuBounds.height = self.height;
         Theme.density = self.density;

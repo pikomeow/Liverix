@@ -104,16 +104,10 @@ pub fn encoder_args(j: &EncodeJob) -> Vec<String> {
     }
     args.extend(sv(&["-filter_complex", &filter_graph(j)]));
     args.extend(sv(&["-map", "[vout]", "-map", "[aout]"]));
-    if let Some(l) = &j.audio.second_lang {
+    if j.audio.second_lang.is_some() {
         args.extend(sv(&["-map", "[aout2]"]));
-        // language tags tell players which track is which
-        let main = j.audio.preferred_lang.as_deref().and_then(lvx_core::media::lang_tag);
-        for (k, tag) in [(0, main), (1, lvx_core::media::lang_tag(l))] {
-            if let Some(t) = tag {
-                args.extend(sv(&[&format!("-metadata:s:a:{k}"), &format!("language={t}")]));
-            }
-        }
     }
+    args.extend(lang_tags(j));
     args.extend(video_codec_args(j));
     // Main output only: the preview has its own frame rate and must never
     // contribute bytes or synchronization losses to broadcast statistics.
@@ -152,6 +146,10 @@ pub fn encoder_args(j: &EncodeJob) -> Vec<String> {
             e.audio_bitrate = p.audio_bitrate.trim().to_string();
         }
         args.extend(sv(&["-map", &format!("[vo{k}]"), "-map", &format!("[ao{k}]")]));
+        if j.audio.second_lang.is_some() {
+            args.extend(sv(&["-map", &format!("[ao2_{k}]")]));
+        }
+        args.extend(lang_tags(j));
         args.extend(video_codec_args_for(j, &e));
         args.extend(sv(&[
             "-c:a",
@@ -164,7 +162,7 @@ pub fn encoder_args(j: &EncodeJob) -> Vec<String> {
             &j.audio.channels.to_string(),
         ]));
         args.extend(e.extra_args.iter().cloned());
-        args.extend(sv(&["-flags", "+global_header", "-f", "tee", &tee_slave(o)]));
+        args.extend(sv(&["-flags", "+global_header", "-f", "tee", &single_audio_for_flv(j, tee_slave(o))]));
     }
     if let Some(p) = &j.preview {
         let _ = p;
@@ -201,6 +199,27 @@ fn listen_args(port: u16) -> Vec<String> {
         "200",
         &format!("tcp://127.0.0.1:{port}"),
     ])
+}
+
+/// Language tags of the audio tracks (with a second language only): they
+/// tell players which track is which.
+fn lang_tags(j: &EncodeJob) -> Vec<String> {
+    let Some(l) = &j.audio.second_lang else { return Vec::new() };
+    let main = j.audio.preferred_lang.as_deref().and_then(lvx_core::media::lang_tag);
+    [(0, main), (1, lvx_core::media::lang_tag(l))]
+        .into_iter()
+        .filter_map(|(k, tag)| tag.map(|t| sv(&[&format!("-metadata:s:a:{k}"), &format!("language={t}")])))
+        .flatten()
+        .collect()
+}
+
+/// FLV (RTMP) carries a single audio track: with two, it gets the first.
+fn single_audio_for_flv(j: &EncodeJob, slave: String) -> String {
+    if j.audio.second_lang.is_some() && slave.starts_with("[f=flv") {
+        slave.replacen("[f=flv", r"[select=\'v,a\:0\':f=flv", 1)
+    } else {
+        slave
+    }
 }
 
 /// Enabled outputs with a quality of their own.
@@ -276,9 +295,15 @@ fn filter_graph(j: &EncodeJob) -> String {
         ));
     }
     // the second language track (decoders always carry it then) gets the
-    // same overlay sound; it feeds the main outputs only
+    // same overlay sound; outputs with a quality of their own get it too
     let dual = j.audio.second_lang.is_some();
-    let tails: Vec<String> = if dual { vec![atail, "anull[aout2]".into()] } else { vec![atail] };
+    let atail2 = if own.is_empty() {
+        "anull[aout2]".to_string()
+    } else {
+        let labels: String = (0..own.len()).map(|k| format!("[ao2_{k}]")).collect();
+        format!("asplit={}[aout2]{labels}", own.len() + 1)
+    };
+    let tails: Vec<String> = if dual { vec![atail, atail2] } else { vec![atail] };
     if j.gfx.is_some() {
         let fan = if dual { "asplit=2[agfx][agfx2]" } else { "anull[agfx]" };
         parts.push(format!("[2:a]aresample={},{fan}", j.audio.sample_rate));
@@ -434,11 +459,7 @@ fn tee_spec(j: &EncodeJob) -> String {
         .outputs
         .iter()
         .filter(|o| o.enabled && o.profile.is_none())
-        .map(|o| {
-            let s = tee_slave(o);
-            // FLV (RTMP) carries a single audio track
-            if dual && s.starts_with("[f=flv") { s.replacen("[f=flv", r"[select=\'v,a\:0\':f=flv", 1) } else { s }
-        })
+        .map(|o| single_audio_for_flv(j, tee_slave(o)))
         .collect();
     if let Some(port) = j.record_feed {
         slaves.push(record_feed_slave(port));
@@ -594,6 +615,20 @@ mod tests {
         assert!(g.contains("[agfx]asplit=2[agkey][agmix]"), "{g}");
         assert!(g.contains("[amain][agkey]sidechaincompress=threshold=0.01:ratio=1.75:attack=60:release=700:makeup=1[aduck]"), "{g}");
         assert!(g.contains("[aduck][agmix]amix=inputs=2"), "{g}");
+    }
+
+    #[test]
+    fn output_with_own_quality_keeps_the_second_language_track() {
+        let (e, v) = (EncoderConfig::default(), VideoFormat::default());
+        let a = AudioFormat { preferred_lang: Some("ru".into()), second_lang: Some("en".into()), ..Default::default() };
+        let mut srt = OutputTarget::new("srt", "srt://1.2.3.4:9000");
+        srt.profile = Some(lvx_core::config::OutputProfile { height: 360, ..Default::default() });
+        let outs = [OutputTarget::new("yt", "rtmp://a/live/key"), srt];
+        let j = job(&e, &v, &a, &outs);
+        let s = encoder_args(&j).join(" ");
+        assert!(s.contains("-map [vo0] -map [ao0] -map [ao2_0] -metadata:s:a:0 language=rus -metadata:s:a:1 language=eng"), "{s}");
+        let g = filter_graph(&j);
+        assert!(g.contains("asplit=2[aout2][ao2_0]"), "{g}");
     }
 
     #[test]

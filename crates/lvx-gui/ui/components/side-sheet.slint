@@ -11,6 +11,7 @@ import { IconButton } from "icon-button.slint";
 import { Button, ButtonVariant } from "button.slint";
 import { StatusChip, StatusTone } from "indicators.slint";
 import { TabStrip, TabItem } from "tab-strip.slint";
+import { App } from "../state/app-state.slint";
 
 export component SideSheet inherits Rectangle {
     in property <string> title;
@@ -36,6 +37,14 @@ export component SideSheet inherits Rectangle {
     callback primary();
     callback cancel();
     callback close();
+
+    // the focus may have been in the sheet (its search field): give the
+    // window's shortcuts the keyboard back, or Ctrl+S waits for a click
+    changed open => {
+        if !self.open {
+            App.refocus += 1;
+        }
+    }
 
     property <length> w: min(root.sheet-width, root.room);
     width: open ? w : 0;

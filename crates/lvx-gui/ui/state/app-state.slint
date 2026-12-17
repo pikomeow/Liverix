@@ -11,6 +11,8 @@ export struct StatusInfo {
     state: string,
     state-text: string,
     manual: bool,
+    // off air for maintenance until "Возобновить эфир"
+    maintenance: bool,
     encoder-ok: bool,
     encoder-text: string,
     encoder-detail: string,
@@ -37,6 +39,11 @@ export global App {
     in-out property <bool> nav-expanded: true;
     // window narrower than 1200 px: screens switch to compact layouts
     in-out property <bool> narrow;
+    // window at least 1440 px wide: room for a side sheet next to two panels
+    in-out property <bool> roomy;
+    // bumped when a panel that took the keyboard closes: the window's
+    // shortcuts (Ctrl+S) get the focus back without a click
+    in-out property <int> refocus;
     in property <[NavItem]> nav-items: [
         { id: "air", title: "Эфир", icon: Icons.live-tv, icon-active: Icons.live-tv-fill },
         { id: "playlists", title: "Плейлисты", icon: Icons.playlist-play, icon-active: Icons.playlist-play-fill, group-start: true },

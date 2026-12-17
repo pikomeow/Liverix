@@ -217,7 +217,7 @@ pub async fn put_config(
         }
         for other in s.engine.channels() {
             if other.id() != id && other.read(|d| d.config.local_hls.enabled && d.config.local_hls.port == v.local_hls.port) {
-                return Err(ApiError::bad_request("HLS port is already used by another channel"));
+                return Err(ApiError::bad_request(format!("HLS port {} is already used by channel '{}'", v.local_hls.port, other.id())));
             }
         }
         let previous = channel(&s, &id)?.read(|d| d.config.local_hls.clone());

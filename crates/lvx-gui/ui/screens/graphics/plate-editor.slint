@@ -388,12 +388,55 @@ component ShapeMore inherits Pane {
     }
 }
 
+// A file of its own for the entrance or the exit of a video plate.
+component PartRow inherits HorizontalLayout {
+    in-out property <string> file;
+    in property <string> label;
+    in property <string> tip;
+    in property <int> ms;
+    callback pick();
+    spacing: Theme.sp2;
+    Field {
+        horizontal-stretch: 1;
+        label: root.label;
+        text <=> root.file;
+        placeholder: "Не нужен — из основного видео";
+        supporting: root.file != "" && root.ms > 0 ? root.tip + " · " + round(root.ms / 100) / 10 + " с" : root.tip;
+    }
+    VerticalLayout {
+        alignment: start;
+        padding-top: 4px;
+        Button {
+            text: "Обзор…";
+            icon: Icons.folder-open;
+            has-icon: true;
+            variant: ButtonVariant.text;
+            clicked => {
+                root.pick();
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: start;
+        padding-top: 8px;
+        IconButton {
+            icon: Icons.close;
+            tooltip: "Убрать файл";
+            enabled: root.file != "";
+            clicked => {
+                root.file = "";
+                Gfx.props-changed();
+            }
+        }
+    }
+}
+
 component VideoMain inherits Pane {
     HorizontalLayout {
         spacing: Theme.sp2;
         Field {
             horizontal-stretch: 1;
-            label: "Видео с прозрачностью";
+            label: Gfx.pv-intro != "" || Gfx.pv-outro != "" ? "Основное видео (между входом и выходом)" : "Видео с прозрачностью";
             text <=> Gfx.pv-path;
             placeholder: "WebM VP8/VP9 с альфой или MOV ProRes 4444";
             supporting: Gfx.pv-error != "" ? Gfx.pv-error : Gfx.pv-about;
@@ -417,7 +460,9 @@ component VideoMain inherits Pane {
         Select {
             horizontal-stretch: 2;
             label: "Как играет";
-            options: ["По кругу", "Один раз (стоп на последнем кадре)", "Вход → стоп-кадр → выход", "Вход → цикл A–B → выход"];
+            options: Gfx.pv-intro != "" || Gfx.pv-outro != ""
+                ? ["Основное по кругу", "Основное один раз, стоп-кадр", "Основное один раз, стоп-кадр", "Основное по кругу"]
+                : ["По кругу", "Один раз (стоп на последнем кадре)", "Вход → стоп-кадр → выход", "Вход → цикл A–B → выход"];
             current-index <=> Gfx.pv-mode;
             container-color: Theme.color.surface-container-low;
             selected => {
@@ -426,7 +471,46 @@ component VideoMain inherits Pane {
         }
         Field { min-width: 72px; horizontal-stretch: 1; label: "Масштаб, %"; text <=> Gfx.pv-scale; mono: true; }
     }
-    if Gfx.pv-mode >= 2: HorizontalLayout {
+    // the size by hand: the field, this slider or the corner on the frame
+    HorizontalLayout {
+        spacing: Theme.sp2;
+        Caption {
+            text: "Размер";
+            vertical-alignment: center;
+        }
+        Slider {
+            horizontal-stretch: 1;
+            minimum: 10;
+            maximum: 300;
+            step: 1;
+            value: Gfx.pv-scale.to-float() > 0 ? Gfx.pv-scale.to-float() : 100;
+            value-text: round(self.value) + " %";
+            changed(v) => {
+                Gfx.pv-scale = round(v);
+                Gfx.props-changed();
+            }
+        }
+    }
+    // entrance and exit from files of their own
+    PartRow {
+        file <=> Gfx.pv-intro;
+        label: "Вход — отдельный файл";
+        tip: "Играет один раз, когда плашка появляется";
+        ms: Gfx.pv-intro-ms;
+        pick => {
+            Gfx.pick-plate-part(0);
+        }
+    }
+    PartRow {
+        file <=> Gfx.pv-outro;
+        label: "Выход — отдельный файл";
+        tip: "Играет, когда плашка уходит";
+        ms: Gfx.pv-outro-ms;
+        pick => {
+            Gfx.pick-plate-part(1);
+        }
+    }
+    if Gfx.pv-mode >= 2 && Gfx.pv-intro == "" && Gfx.pv-outro == "": HorizontalLayout {
         spacing: Theme.sp2;
         Field { horizontal-stretch: 1; label: "Отметка A, с"; text <=> Gfx.pv-a; mono: true; }
         Field { horizontal-stretch: 1; label: "Отметка B, с"; text <=> Gfx.pv-b; mono: true; }
@@ -895,6 +979,81 @@ component Safe inherits Rectangle {
     background: transparent;
 }
 
+// A box on the preview: drag inside it to move what it stands for, drag
+// the corner square to size it. Deltas are screen lengths from the press.
+component DragBox inherits Rectangle {
+    in property <color> tint;
+    in property <string> caption;
+    callback begin();
+    callback drag(length, length);
+    callback size(length, length);
+    callback finish();
+    property <length> sx;
+    property <length> sy;
+    border-width: 1.5px;
+    border-color: root.tint;
+    background: move-ta.has-hover || move-ta.pressed ? root.tint.with-alpha(0.14) : root.tint.with-alpha(0.05);
+    move-ta := TouchArea {
+        mouse-cursor: MouseCursor.move;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.sx = self.absolute-position.x + self.mouse-x;
+                root.sy = self.absolute-position.y + self.mouse-y;
+                root.begin();
+            }
+            if e.kind == PointerEventKind.up {
+                root.finish();
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.drag(self.absolute-position.x + self.mouse-x - root.sx, self.absolute-position.y + self.mouse-y - root.sy);
+            }
+        }
+    }
+    if root.caption != "" && root.width > 60px: Rectangle {
+        x: 0;
+        y: root.y >= 18px ? -18px : root.height + 2px;
+        width: tag.preferred-width + 10px;
+        height: 16px;
+        border-radius: 3px;
+        background: root.tint;
+        tag := Label {
+            text: root.caption;
+            type-style: Theme.label-small;
+            color: #0b1220;
+        }
+    }
+    Rectangle {
+        x: root.width - 8px;
+        y: root.height - 8px;
+        width: 16px;
+        height: 16px;
+        border-radius: 3px;
+        background: #ffffff;
+        border-width: 2px;
+        border-color: root.tint;
+        TouchArea {
+            mouse-cursor: MouseCursor.nwse-resize;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    root.sx = self.absolute-position.x + self.mouse-x;
+                    root.sy = self.absolute-position.y + self.mouse-y;
+                    root.begin();
+                }
+                if e.kind == PointerEventKind.up {
+                    root.finish();
+                }
+            }
+            moved => {
+                if self.pressed {
+                    root.size(self.absolute-position.x + self.mouse-x - root.sx, self.absolute-position.y + self.mouse-y - root.sy);
+                }
+            }
+        }
+    }
+}
+
 component Preview inherits Rectangle {
     border-radius: Theme.radius-l;
     clip: true;
@@ -959,16 +1118,120 @@ component Preview inherits Rectangle {
             Gfx.pe-frame-changed();
         }
     }
-    // the text area of a video plate (the preview is the whole video frame)
-    if !Gfx.pe-frame && Gfx.pe-has-preview && Gfx.pv-on && Gfx.pe-tab == 2 && Gfx.pv-width > 0 && Gfx.pv-w.to-float() > 0: Rectangle {
-        property <float> k: root.img-w / 1px / Gfx.pv-width;
-        x: root.img-x + Gfx.pv-x.to-float() * self.k * 1px;
-        y: root.img-y + Gfx.pv-y.to-float() * self.k * 1px;
-        width: Gfx.pv-w.to-float() * self.k * 1px;
-        height: Gfx.pv-h.to-float() * self.k * 1px;
-        border-width: 1.5px;
-        border-color: #38bdf8;
-        background: #38bdf8.with-alpha(0.08);
+    // the text area of a video plate (up close the preview is the whole
+    // video frame): drag to move, the corner to size; video pixels
+    property <float> vk: root.img-w / 1px / max(1, Gfx.pv-width);
+    property <float> a-x0;
+    property <float> a-y0;
+    property <float> a-w0;
+    property <float> a-h0;
+    if !Gfx.pe-frame && Gfx.pe-has-preview && Gfx.pv-on && Gfx.pv-width > 0 && Gfx.pv-w.to-float() > 0: DragBox {
+        x: root.img-x + Gfx.pv-x.to-float() * root.vk * 1px;
+        y: root.img-y + Gfx.pv-y.to-float() * root.vk * 1px;
+        width: Gfx.pv-w.to-float() * root.vk * 1px;
+        height: Gfx.pv-h.to-float() * root.vk * 1px;
+        tint: #38bdf8;
+        caption: "Область текста";
+        begin => {
+            root.a-x0 = Gfx.pv-x.to-float();
+            root.a-y0 = Gfx.pv-y.to-float();
+            root.a-w0 = Gfx.pv-w.to-float();
+            root.a-h0 = Gfx.pv-h.to-float();
+        }
+        drag(dx, dy) => {
+            Gfx.pv-x = round(clamp(root.a-x0 + dx / 1px / root.vk, 0, max(0, Gfx.pv-width - root.a-w0)));
+            Gfx.pv-y = round(clamp(root.a-y0 + dy / 1px / root.vk, 0, max(0, Gfx.pv-height - root.a-h0)));
+            Gfx.props-changed();
+        }
+        size(dw, dh) => {
+            Gfx.pv-w = round(clamp(root.a-w0 + dw / 1px / root.vk, 8, max(8, Gfx.pv-width - root.a-x0)));
+            Gfx.pv-h = round(clamp(root.a-h0 + dh / 1px / root.vk, 8, max(8, Gfx.pv-height - root.a-y0)));
+            Gfx.props-changed();
+        }
+    }
+    // the plate on the frame: drag to move it, the corner to size it (a
+    // video plate by its scale, a shape plate by width and height); the
+    // box follows the pointer until the new picture comes
+    property <float> sk: root.img-w / 1px / max(1, Gfx.pe-preview.width);
+    property <float> fpp: Gfx.frame-w / max(1, root.img-w / 1px);
+    property <int> anc-col: mod(Gfx.p-anchor, 3);
+    property <int> anc-row: floor(Gfx.p-anchor / 3);
+    property <[float]> box: Gfx.pe-box;
+    property <float> b-x0;
+    property <float> b-y0;
+    property <float> b-w0;
+    property <float> b-h0;
+    property <float> b-s0;
+    property <length> off-x;
+    property <length> off-y;
+    property <length> grow-w;
+    property <length> grow-h;
+    changed box => {
+        root.off-x = 0;
+        root.off-y = 0;
+        root.grow-w = 0;
+        root.grow-h = 0;
+    }
+    if Gfx.pe-frame && Gfx.pe-has-preview && root.box[2] > 0: DragBox {
+        x: root.img-x + root.box[0] * root.sk * 1px + root.off-x;
+        y: root.img-y + root.box[1] * root.sk * 1px + root.off-y;
+        width: max(12px, root.box[2] * root.sk * 1px + root.grow-w);
+        height: max(12px, root.box[3] * root.sk * 1px + root.grow-h);
+        tint: #f59e0b;
+        caption: "Плашка";
+        begin => {
+            root.b-x0 = Gfx.p-x.to-float();
+            root.b-y0 = Gfx.p-y.to-float();
+            // a size set in the fields, or the drawn one
+            root.b-w0 = Gfx.p-w.to-float() > 0 ? Gfx.p-w.to-float() : Gfx.pl-width.to-float() > 0 ? Gfx.pl-width.to-float() : root.box[2] * root.sk * root.fpp;
+            root.b-h0 = Gfx.p-h.to-float() > 0 ? Gfx.p-h.to-float() : root.box[3] * root.sk * root.fpp;
+            root.b-s0 = Gfx.pv-scale.to-float() > 0 ? Gfx.pv-scale.to-float() : 100;
+        }
+        drag(dx, dy) => {
+            root.off-x = dx;
+            root.off-y = dy;
+            Gfx.p-x = round(root.b-x0 + (root.anc-col == 2 ? -1 : 1) * dx / 1px * root.fpp);
+            Gfx.p-y = round(root.b-y0 + (root.anc-row == 2 ? -1 : 1) * dy / 1px * root.fpp);
+            Gfx.props-changed();
+        }
+        size(dw, dh) => {
+            // frame pixels the plate grows by
+            let bw = root.box[2] * root.sk * root.fpp;
+            let bh = root.box[3] * root.sk * root.fpp;
+            if Gfx.pv-on {
+                Gfx.pv-scale = round(clamp(root.b-s0 * (bw + dw / 1px * root.fpp) / max(1, bw), 5, 400));
+                root.grow-w = (Gfx.pv-scale.to-float() / root.b-s0 - 1) * bw / root.fpp * 1px;
+                root.grow-h = (Gfx.pv-scale.to-float() / root.b-s0 - 1) * bh / root.fpp * 1px;
+            } else {
+                // the plate's own width (tab «Раскладка»), the height as
+                // its least height
+                Gfx.p-w = "";
+                Gfx.pl-width = round(max(20, root.b-w0 + dw / 1px * root.fpp));
+                Gfx.p-h = round(max(10, root.b-h0 + dh / 1px * root.fpp));
+                root.grow-w = (Gfx.pl-width.to-float() - root.b-w0) / root.fpp * 1px;
+                root.grow-h = (Gfx.p-h.to-float() - root.b-h0) / root.fpp * 1px;
+            }
+            // the anchored edge stays: keep the top-left corner where it was
+            Gfx.p-x = round(root.b-x0 + (root.anc-col == 1 ? 0.5 : root.anc-col == 2 ? -1 : 0) * root.grow-w / 1px * root.fpp);
+            Gfx.p-y = round(root.b-y0 + (root.anc-row == 1 ? 0.5 : root.anc-row == 2 ? -1 : 0) * root.grow-h / 1px * root.fpp);
+            Gfx.props-changed();
+        }
+    }
+    // what can be done here
+    if Gfx.pe-has-preview && (Gfx.pe-frame || Gfx.pv-on): Rectangle {
+        x: 12px;
+        y: root.height - 12px - self.height;
+        width: hint.preferred-width + 16px;
+        height: 24px;
+        border-radius: 12px;
+        background: #000000a0;
+        hint := Label {
+            text: Gfx.pe-frame
+                ? "Тяните плашку, чтобы переместить; уголок — размер" + (Gfx.pv-on ? " (масштаб видео)" : "")
+                : "Тяните синюю рамку — область текста; уголок — её размер. Положение плашки — «На кадре»";
+            type-style: Theme.label-small;
+            color: #ffffff;
+        }
     }
     if !Gfx.pe-has-preview && !Gfx.pe-busy: Label {
         text: Gfx.pv-on && Gfx.pv-path == "" ? "Выберите видео на вкладке «Фон»" : "Плашка пустая: заполните строку текстом или переменной";
@@ -1008,7 +1271,8 @@ component Mark inherits Rectangle {
 
 // Time line of a video plate: play the whole show, scrub, marks A and B.
 component VideoTime inherits HorizontalLayout {
-    property <float> length: max(1, Gfx.pv-duration);
+    property <bool> parts: Gfx.pv-intro != "" || Gfx.pv-outro != "";
+    property <float> length: max(1, Gfx.pv-duration + (self.parts ? Gfx.pv-intro-ms + Gfx.pv-outro-ms : 0));
     spacing: Theme.sp2;
     VerticalLayout {
         alignment: center;
@@ -1033,8 +1297,10 @@ component VideoTime inherits HorizontalLayout {
                 Gfx.pe-seek(v);
             }
         }
-        if Gfx.pv-mode >= 2: Mark { t: Gfx.pv-a.to-float(); name: "A"; length: root.length; track: parent.width; }
-        if Gfx.pv-mode >= 2: Mark { t: Gfx.pv-b.to-float(); name: "B"; length: root.length; track: parent.width; }
+        if Gfx.pv-mode >= 2 && !root.parts: Mark { t: Gfx.pv-a.to-float(); name: "A"; length: root.length; track: parent.width; }
+        if Gfx.pv-mode >= 2 && !root.parts: Mark { t: Gfx.pv-b.to-float(); name: "B"; length: root.length; track: parent.width; }
+        if root.parts && Gfx.pv-intro != "": Mark { t: Gfx.pv-intro-ms / 1000; name: "вход"; length: root.length; track: parent.width; }
+        if root.parts && Gfx.pv-outro != "": Mark { t: (Gfx.pv-intro-ms + Gfx.pv-duration) / 1000; name: "выход"; length: root.length; track: parent.width; }
     }
     VerticalLayout {
         alignment: center;

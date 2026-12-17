@@ -1,5 +1,6 @@
-// Blocks of the day template with inline editing: start (validated),
-// title, source, late policy, truncation; details open in the side sheet.
+// Blocks of the day template with inline editing: start (validated) and
+// title on every row; the selected row also edits the source, late policy
+// and truncation. Details open in the side sheet.
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../theme/tokens.slint";
@@ -11,18 +12,26 @@ import { Select } from "../../components/select.slint";
 import { Checkbox } from "../../components/checkbox.slint";
 import { IconButton } from "../../components/icon-button.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
-import { ListRow, ListHeader } from "../../components/list-row.slint";
+import { ListRow } from "../../components/list-row.slint";
+import { SegmentedButton } from "../../components/segmented-button.slint";
 import { EmptyState } from "../../components/feedback.slint";
 import { MenuBounds } from "../../components/menu.slint";
 import { Grid, BlockRow } from "../../state/schedule-state.slint";
 
+// Two lines: start, title and actions on top; below, the source and the
+// late policy (the selected row) or a one-line summary (the others).
 component BlockRowView inherits ListRow {
     in property <BlockRow> b;
-    // narrow: late policy / truncation are edited in the side sheet
+    // narrow: the source type is a select; late policy and truncation are
+    // edited in the side sheet
     in property <bool> narrow;
-    height: Theme.dense(60px, 68px);
+    // the source editors line up with the title field
+    property <length> indent: 18px + 112px + 2 * Theme.sp2;
+    property <color> field: root.selected ? Theme.color.surface-container-low : Theme.color.surface-container-low.with-alpha(0);
+    height: lines.preferred-height;
     selected: Grid.selected-block == b.index;
     focusable: false;
+    divider: true;
     clicked => {
         Grid.block-select(root.b.index);
     }
@@ -31,173 +40,228 @@ component BlockRowView inherits ListRow {
         Grid.details-open = true;
     }
 
-    VerticalLayout {
-        alignment: center;
-        Icon {
-            source: root.b.fixed ? Icons.schedule : Icons.arrow-downward;
-            size: 18px;
-            tint: root.b.fixed ? Theme.color.primary : Theme.color.on-surface-variant;
-            accessible-description: root.b.fixed ? "фиксированное время" : "следом за предыдущим";
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        TextField {
-            width: 112px;
-            text: root.b.start;
-            placeholder: "следом";
-            mono: true;
-            error: root.b.start-error;
-            container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
-            edited(t) => {
-                Grid.block-edited(root.b.index, "start", t);
-            }
-        }
-    }
-    VerticalLayout {
-        horizontal-stretch: 1;
-        preferred-width: 0;
-        min-width: 120px;
-        alignment: center;
-        TextField {
-            text: root.b.title;
-            placeholder: root.b.id;
-            container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
-            edited(t) => {
-                Grid.block-edited(root.b.index, "title", t);
-            }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        Select {
-            width: 130px;
-            options: ["Плейлист", "Ролики", "Категория", "Реклама", "Сцена"];
-            current-index: root.b.source-type;
-            container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
-            selected(i, _) => {
-                Grid.block-edited(root.b.index, "source-type", i);
-            }
-        }
-    }
-    VerticalLayout {
-        horizontal-stretch: 1;
-        preferred-width: 0;
-        min-width: 230px;
-        alignment: center;
-        if root.b.source-type == 0: Select {
-            options: Grid.playlists;
-            current-index: root.b.source-index;
-            placeholder: "Выберите плейлист";
-            container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
-            selected(i, _) => {
-                Grid.block-edited(root.b.index, "source-index", i);
-            }
-        }
-        if root.b.source-type == 3: Select {
-            options: Grid.ad-breaks;
-            current-index: root.b.source-index;
-            placeholder: "Выберите блок";
-            container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
-            selected(i, _) => {
-                Grid.block-edited(root.b.index, "source-index", i);
-            }
-        }
-        if root.b.source-type == 4: HorizontalLayout {
-            spacing: Theme.sp1;
-            Select {
-                horizontal-stretch: 1;
-                min-width: 100px;
-                options: Grid.scenes;
-                current-index: root.b.source-index;
-                placeholder: Grid.scenes.length > 0 ? "Выберите сцену" : "Нет сцен";
-                container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
-                selected(i, _) => {
-                    Grid.block-edited(root.b.index, "source-index", i);
+    lines := VerticalLayout {
+        padding-top: Theme.sp2;
+        padding-bottom: Theme.sp2;
+        spacing: Theme.sp1;
+
+        HorizontalLayout {
+            spacing: Theme.sp2;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: root.b.fixed ? Icons.schedule : Icons.arrow-downward;
+                    size: 18px;
+                    tint: root.b.fixed ? Theme.color.primary : Theme.color.on-surface-variant;
+                    accessible-description: root.b.fixed ? "фиксированное время" : "следом за предыдущим";
                 }
             }
             TextField {
-                width: 116px;
-                text: root.b.source-text;
-                placeholder: "до след.";
+                width: 112px;
+                text: root.b.start;
+                placeholder: "следом";
                 mono: true;
-                container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
+                error: root.b.start-error;
+                container-color: root.field;
                 edited(t) => {
-                    Grid.block-edited(root.b.index, "source-text", t);
+                    Grid.block-edited(root.b.index, "start", t);
+                }
+                // the block moves to its place by time once typing is done
+                accepted(t) => {
+                    Grid.block-edited(root.b.index, "start-done", t);
+                }
+                changed has-focus => {
+                    if self.has-focus {
+                        Grid.block-select(root.b.index);
+                    } else {
+                        Grid.block-edited(root.b.index, "start-done", self.text);
+                    }
                 }
             }
-        }
-        if root.b.source-type == 2: TextField {
-            text: root.b.source-text;
-            placeholder: "категория";
-            container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
-            edited(t) => {
-                Grid.block-edited(root.b.index, "source-text", t);
-            }
-        }
-        if root.b.source-type == 1: HorizontalLayout {
-            spacing: Theme.sp1;
             TextField {
                 horizontal-stretch: 1;
-                text: root.b.source-text;
-                placeholder: "выберите ролики →";
-                container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
+                min-width: 120px;
+                text: root.b.title;
+                placeholder: root.b.id;
+                container-color: root.field;
                 edited(t) => {
-                    Grid.block-edited(root.b.index, "source-text", t);
+                    Grid.block-edited(root.b.index, "title", t);
+                }
+                changed has-focus => {
+                    if self.has-focus {
+                        Grid.block-select(root.b.index);
+                    }
                 }
             }
             VerticalLayout {
                 alignment: center;
                 IconButton {
-                    icon: Icons.video-library;
-                    tooltip: "Добавить ролики из медиатеки";
+                    icon: Icons.tune;
+                    tooltip: "Свойства блока";
                     clicked => {
-                        Grid.pick("media", root.b.index);
+                        Grid.block-select(root.b.index);
+                        Grid.details-open = true;
+                    }
+                }
+            }
+            // kept in place on every row so the columns do not shift
+            VerticalLayout {
+                alignment: center;
+                width: 40px;
+                if root.selected: IconButton {
+                    icon: Icons.delete;
+                    tooltip: "Удалить блок";
+                    clicked => {
+                        Grid.remove-block(root.b.index);
                     }
                 }
             }
         }
-    }
-    if !root.narrow: VerticalLayout {
-        alignment: center;
-        Select {
-            width: 170px;
-            options: ["Не начинать лишнее", "Доиграть, сдвинуть", "Обрезать"];
-            current-index: root.b.late;
-            container-color: root.selected ? Theme.color.secondary-container : Theme.color.surface-container-low;
-            selected(i, _) => {
-                Grid.block-edited(root.b.index, "late", i);
+
+        if !root.selected: HorizontalLayout {
+            padding-left: root.indent + Theme.sp3;
+            padding-right: 40px + 40px + 2 * Theme.sp2;
+            Label {
+                horizontal-stretch: 1;
+                text: root.b.problem != "" ? root.b.problem + " · " + root.b.summary : root.b.summary;
+                type-style: Theme.body-small;
+                color: root.b.problem != "" ? Theme.color.error : Theme.color.on-surface-variant;
+                overflow: elide;
             }
         }
-    }
-    if !root.narrow: VerticalLayout {
-        alignment: center;
-        Checkbox {
-            text: "обрезка";
-            checked: root.b.truncate;
-            toggled(on) => {
-                Grid.block-edited(root.b.index, "truncate", on ? "1" : "0");
+
+        if root.selected: HorizontalLayout {
+            padding-left: root.indent;
+            padding-right: 40px + 40px + 2 * Theme.sp2;
+            spacing: Theme.sp2;
+            if !root.narrow: SegmentedButton {
+                dense: true;
+                width: 470px;
+                segments: [
+                    { text: "Плейлист" },
+                    { text: "Ролики" },
+                    { text: "Категория" },
+                    { text: "Реклама" },
+                    { text: "Сцена" },
+                ];
+                selected: root.b.source-type;
+                changed(i) => {
+                    Grid.block-edited(root.b.index, "source-type", i);
+                }
             }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        IconButton {
-            icon: Icons.tune;
-            tooltip: "Свойства блока";
-            clicked => {
-                Grid.block-select(root.b.index);
-                Grid.details-open = true;
+            if root.narrow: Select {
+                width: 130px;
+                options: ["Плейлист", "Ролики", "Категория", "Реклама", "Сцена"];
+                current-index: root.b.source-type;
+                container-color: root.field;
+                selected(i, _) => {
+                    Grid.block-edited(root.b.index, "source-type", i);
+                }
             }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        IconButton {
-            icon: Icons.delete;
-            tooltip: "Удалить блок";
-            clicked => {
-                Grid.remove-block(root.b.index);
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 180px;
+                alignment: center;
+                if root.b.source-type == 0: Select {
+                    options: Grid.playlists;
+                    current-index: root.b.source-index;
+                    placeholder: "Выберите плейлист";
+                    container-color: root.field;
+                    selected(i, _) => {
+                        Grid.block-edited(root.b.index, "source-index", i);
+                    }
+                }
+                if root.b.source-type == 3: Select {
+                    options: Grid.ad-breaks;
+                    current-index: root.b.source-index;
+                    placeholder: "Выберите блок";
+                    container-color: root.field;
+                    selected(i, _) => {
+                        Grid.block-edited(root.b.index, "source-index", i);
+                    }
+                }
+                if root.b.source-type == 4: HorizontalLayout {
+                    spacing: Theme.sp1;
+                    Select {
+                        horizontal-stretch: 1;
+                        min-width: 100px;
+                        options: Grid.scenes;
+                        current-index: root.b.source-index;
+                        placeholder: Grid.scenes.length > 0 ? "Выберите сцену" : "Нет сцен";
+                        container-color: root.field;
+                        selected(i, _) => {
+                            Grid.block-edited(root.b.index, "source-index", i);
+                        }
+                    }
+                    TextField {
+                        width: 116px;
+                        text: root.b.source-text;
+                        placeholder: "до след.";
+                        mono: true;
+                        container-color: root.field;
+                        edited(t) => {
+                            Grid.block-edited(root.b.index, "source-text", t);
+                        }
+                    }
+                }
+                if root.b.source-type == 2: TextField {
+                    text: root.b.source-text;
+                    placeholder: "категория";
+                    container-color: root.field;
+                    edited(t) => {
+                        Grid.block-edited(root.b.index, "source-text", t);
+                    }
+                }
+                if root.b.source-type == 1: HorizontalLayout {
+                    spacing: Theme.sp1;
+                    TextField {
+                        horizontal-stretch: 1;
+                        text: root.b.source-text;
+                        placeholder: "выберите ролики →";
+                        container-color: root.field;
+                        edited(t) => {
+                            Grid.block-edited(root.b.index, "source-text", t);
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.video-library;
+                            tooltip: "Добавить ролики из медиатеки";
+                            clicked => {
+                                Grid.pick("media", root.b.index);
+                            }
+                        }
+                    }
+                }
+            }
+            if !root.narrow: Label {
+                text: "при опоздании";
+                type-style: Theme.body-small;
+                color: Theme.color.on-surface-variant;
+                vertical-alignment: center;
+            }
+            if !root.narrow: VerticalLayout {
+                alignment: center;
+                Select {
+                    width: 190px;
+                    options: ["Не начинать лишнее", "Доиграть, сдвинуть", "Обрезать"];
+                    current-index: root.b.late;
+                    container-color: root.field;
+                    selected(i, _) => {
+                        Grid.block-edited(root.b.index, "late", i);
+                    }
+                }
+            }
+            if !root.narrow: VerticalLayout {
+                alignment: center;
+                Checkbox {
+                    text: "обрезать ролики";
+                    checked: root.b.truncate;
+                    toggled(on) => {
+                        Grid.block-edited(root.b.index, "truncate", on ? "1" : "0");
+                    }
+                }
             }
         }
     }
@@ -206,7 +270,7 @@ component BlockRowView inherits ListRow {
 export component BlockTable inherits Rectangle {
     // assigned on resize (a binding would loop through the layout)
     // every column at its minimum width plus paddings and gaps
-    property <bool> wide: self.width >= 1120px;
+    property <bool> wide: self.width >= 1320px;
     property <bool> narrow: false;
     changed wide => {
         self.narrow = !self.wide;
@@ -247,16 +311,6 @@ export component BlockTable inherits Rectangle {
                     Grid.add-block(false);
                 }
             }
-        }
-        ListHeader {
-            Rectangle { width: 18px; }
-            Label { width: 112px; text: "НАЧАЛО"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
-            Label { horizontal-stretch: 1; preferred-width: 0; min-width: 120px; text: "НАЗВАНИЕ"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
-            Label { width: 130px; text: "ИСТОЧНИК"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
-            Label { horizontal-stretch: 1; preferred-width: 0; min-width: 230px; text: ""; }
-            if !root.narrow: Label { width: 170px; text: "ПРИ ОПОЗДАНИИ"; type-style: Theme.label-small; color: Theme.color.on-surface-variant; }
-            if !root.narrow: Rectangle { width: 100px; }
-            Rectangle { width: 80px; }
         }
         if Grid.blocks.length == 0: EmptyState {
             vertical-stretch: 1;

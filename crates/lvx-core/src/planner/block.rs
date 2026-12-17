@@ -43,6 +43,8 @@ where
     'a: 'h,
 {
     /// Fill one block instance starting at `t`. Returns the end time.
+    /// `opened`: the block's intro and `block_start` rules already aired.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn fill_block(
         &mut self,
         inst: &Inst<'a>,
@@ -50,6 +52,7 @@ where
         hard_end: Option<WallTime>,
         next_is_follow: bool,
         items_done: usize,
+        opened: bool,
         until: WallTime,
     ) -> WallTime {
         let b = inst.block;
@@ -64,7 +67,7 @@ where
                 let items = self.build_ad_break(brk, t, None, false, 0);
                 return self.push_ad_items(items, t, Some(inst), false);
             }
-            Src::Scene { m, duration } => return self.fill_scene_block(inst, m, duration, t, hard_end, items_done),
+            Src::Scene { m, duration } => return self.fill_scene_block(inst, m, duration, t, hard_end, items_done, opened),
             _ => {}
         }
         let bounds = BlockBounds {
@@ -76,10 +79,13 @@ where
         // before the intro: a time rule due at the block's start time fires
         // in it even when the intro moves the first item past that time
         let block_start = t;
-        if items_done == 0 {
+        if items_done == 0 && !opened {
             self.open_block(inst, &mut t);
         }
         if items_done > 0 {
+            // a timed insertion the item on air was cut for comes first:
+            // rules owed after that item must not push it past its time
+            self.owed_timed_rules(inst, &mut t);
             self.owed_after_rules(inst, &src, &mut t, items_done, block_start);
         }
         let mut pr = Progress { src, count: items_done, last_main: None, block_start, alt_tries: 8 };
@@ -97,6 +103,7 @@ where
     }
 
     /// A scene block: block rules around one scene stretched to its length.
+    #[allow(clippy::too_many_arguments)]
     fn fill_scene_block(
         &mut self,
         inst: &Inst<'a>,
@@ -105,13 +112,16 @@ where
         mut t: WallTime,
         hard_end: Option<WallTime>,
         items_done: usize,
+        opened: bool,
     ) -> WallTime {
         let b = inst.block;
         if items_done > 0 {
             return t;
         }
         let block_start = t;
-        self.open_block(inst, &mut t);
+        if !opened {
+            self.open_block(inst, &mut t);
+        }
         let limit = [hard_end, b.max_duration.map(|d| add_ms(block_start, d.ms()))].into_iter().flatten().min();
         let (len, end_at) = match (duration.map(|d| d.ms()).filter(|d| *d > 0), limit) {
             (Some(d), Some(e)) if diff_ms(e, t) < d => (diff_ms(e, t), Some(e)),
@@ -340,6 +350,36 @@ where
             |r| matches!(&r.trigger, Trigger::BeforeCategory { category } if cat.is_some_and(|c| c.eq_ignore_ascii_case(category))),
             &ctx,
         )
+    }
+
+    /// A replan continuing the block at `t`, the end of the item on air:
+    /// a timed rule that cuts content (`truncate`) due right then was
+    /// decided inside that item by the previous plan, which is gone —
+    /// place it again, at `t`, before anything else.
+    fn owed_timed_rules(&mut self, inst: &Inst<'a>, t: &mut WallTime) {
+        if !inst.block.rules {
+            return;
+        }
+        let (from, to) = (add_ms(*t, -5_000), add_ms(*t, 1_000));
+        let ctx = self.block_ctx(inst.block, *t);
+        let last_fired = &self.st.rule_last_fired;
+        let due = self.firing_rules(
+            |r| {
+                r.time_conflict == crate::rules::TimeConflict::Truncate
+                    && r.trigger.occurrence(from, to).is_some_and(|at| last_fired.get(&r.id).is_none_or(|f| *f < at))
+            },
+            &ctx,
+        );
+        let mark = self.out.len();
+        for r in due {
+            self.apply_rule(r, t, Some(inst));
+        }
+        for (index, item) in self.out[mark..].iter_mut().enumerate() {
+            if index == 0 {
+                item.fixed_start = Some(item.start);
+            }
+            item.optional = false;
+        }
     }
 
     /// A replan continuing the block of the item on air: the rules that

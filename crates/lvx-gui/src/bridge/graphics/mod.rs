@@ -94,6 +94,10 @@ pub struct GraphicsState {
     pub(crate) scope: Option<String>,
     /// Drafts drawn in this process when the project is on this computer.
     local: local::LocalRender,
+    /// The graphics last sent to be saved: the server may put copies of
+    /// the picked files into the channel folder and store their new paths,
+    /// so the saved version comes back different from the draft.
+    sent: Option<GraphicsConfig>,
     /// Frame format being laid out (`None`: the main frame). The draft then
     /// holds its placements; `base` is the main layout they fold back into.
     pub(crate) format: Option<String>,
@@ -307,9 +311,15 @@ pub fn connect(ui: &AppWindow) {
 }
 
 pub fn reloaded(c: &mut Ctx) {
-    let was_dirty = c.gfx.dirty();
     let source = scope::source(c);
     let changed = c.gfx.saved.as_ref() != Some(&source);
+    // the answer to our own save, the draft untouched since: the server's
+    // version (with its paths of the copied files) is the draft now
+    let ours = changed && c.gfx.sent.is_some() && c.gfx.main_draft() == c.gfx.sent;
+    if changed {
+        c.gfx.sent = None;
+    }
+    let was_dirty = c.gfx.dirty() && !ours;
     c.gfx.saved = Some(source.clone());
     if !was_dirty {
         formats::adopt(c, source);
@@ -1047,12 +1057,13 @@ fn add(c: &mut Ctx, id: &str) {
             60.0,
             50.0,
         ),
+        // under the logo (320×180 from the same corner), not on top of it
         "clock" => (
             ElementKind::Clock { format: "%H:%M".into(), style: style.clone(), tz: None },
             "Часы",
             lvx_core::graphics::Anchor::TopRight,
             60.0,
-            50.0,
+            250.0,
         ),
         "countdown" => (
             ElementKind::Countdown {
@@ -1154,6 +1165,15 @@ fn add(c: &mut Ctx, id: &str) {
     };
     if let Some(v) = variant {
         presets::apply(&mut e, v, frame(c));
+    }
+    // never exactly over another element: one would hide the other on air
+    // while both count as shown
+    let same = |a: &Placement, b: &Placement| a.anchor == b.anchor && (a.x - b.x).abs() < 1.0 && (a.y - b.y).abs() < 1.0;
+    for _ in 0..20 {
+        if !cfg.elements.iter().any(|o| same(&o.placement, &e.placement)) {
+            break;
+        }
+        e.placement.y += 60.0;
     }
     // the layer of its kind (made when new), not a layer of its own
     let layer = layers::layer_for_new(c, &mut cfg, &e.kind);
@@ -2009,6 +2029,7 @@ fn save(c: &mut Ctx) {
         return;
     }
     if let Some(cfg) = c.gfx.main_draft() {
+        c.gfx.sent = Some(cfg.clone());
         scope::save(c, cfg);
     }
 }

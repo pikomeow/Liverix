@@ -448,6 +448,9 @@ fn undo(c: &mut Ctx, r: JournalRow) {
                 Ok(_) => {
                     c.toast("Канал возвращён к прежнему состоянию", false);
                     c.load_all();
+                    // the name may be the one rolled back: the channel
+                    // switcher and its avatar come from the channel list
+                    super::channels::reload_list(c);
                     load_journal(c);
                 }
                 Err(e) => c.toast(crate::ru::server(&e), true),

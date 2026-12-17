@@ -41,7 +41,14 @@ impl Runtime {
             }
             Command::Skip => {
                 self.require_running()?;
+                let placeholder = self.on_air.as_ref().is_some_and(|o| o.item.is_placeholder());
                 self.interrupt_current("skipped by operator");
+                if placeholder && !self.sched.manual {
+                    // the rundown was planned from the slate's end (up to a
+                    // day ahead): the schedule goes on from now instead
+                    let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
+                    self.sched.replan_hard(&data, now());
+                }
                 self.start_next().await;
                 Ok("skipped".into())
             }
@@ -77,8 +84,57 @@ impl Runtime {
                 }
                 Ok(format!("position {}", lvx_core::Dur(target / 1000 * 1000)))
             }
+            Command::Maintenance { media } => {
+                self.require_running()?;
+                let media = media.filter(|m| !m.is_empty());
+                if let Some(m) = &media {
+                    let known = self.shared.data.read().unwrap_or_else(|e| e.into_inner()).library.get(m).is_some();
+                    if !known {
+                        return Err(format!("unknown media '{m}'"));
+                    }
+                }
+                self.sched.maintenance = Some(media.unwrap_or_default());
+                self.sched.manual = true;
+                self.emit(Level::Warning, EventKind::ModeChanged { manual: true });
+                self.save_state();
+                self.interrupt_current("interrupted for maintenance");
+                self.start_next().await;
+                Ok("maintenance".into())
+            }
+            Command::Resume { media } => {
+                let item = match media.filter(|m| !m.is_empty()) {
+                    Some(m) => {
+                        let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
+                        Some(self.sched.manual_item(&data, &m, now()).ok_or_else(|| format!("unknown media '{m}'"))?)
+                    }
+                    None => None,
+                };
+                self.sched.maintenance = None;
+                self.sched.manual = false;
+                // the schedule goes on from where the chosen item ends
+                let from = add_ms(now(), item.as_ref().map_or(0, |i| i.duration_ms));
+                {
+                    let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
+                    self.sched.replan_hard(&data, from);
+                }
+                if let Some(it) = item {
+                    self.sched.queue.push_front(it);
+                }
+                self.emit(Level::Info, EventKind::ModeChanged { manual: false });
+                self.save_state();
+                if !self.running {
+                    self.start(false).await?;
+                    return Ok("started".into());
+                }
+                self.interrupt_current("maintenance over");
+                self.start_next().await;
+                Ok("resumed".into())
+            }
             Command::Manual { enabled } => {
                 self.sched.manual = enabled;
+                if !enabled {
+                    self.sched.maintenance = None;
+                }
                 if !enabled {
                     let from = self.expected_end();
                     let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
@@ -133,6 +189,13 @@ impl Runtime {
                     return Err("could not start the item".into());
                 }
                 Ok("started early".into())
+            }
+            Command::SkipItem { uid } => {
+                if self.on_air.as_ref().is_some_and(|o| o.item.uid == uid) {
+                    return Err("the item is on air: skip it with Skip".into());
+                }
+                let it = self.sched.skip_item(&uid).ok_or("the item is no longer in the rundown")?;
+                Ok(format!("'{}' will not air", it.title))
             }
             Command::Queue { media } => {
                 let item = {
@@ -255,16 +318,35 @@ impl Runtime {
             encoder_settings_changed(&old.config, &fresh.config)
                 || self.encoder_config.as_ref().is_some_and(|run| encoder_settings_changed(run, &fresh.config))
         };
+        // the airing item shown with other settings than it started with
+        // (an edit through the API is already in memory: compare with what
+        // it started with, not with the data before this reload)
+        let reframe = self
+            .on_air
+            .as_ref()
+            .filter(|o| !o.item.media.is_empty())
+            .is_some_and(|o| o.framing != crate::channel::job::framing(&fresh, &o.item.media));
         *self.shared.data.write().unwrap_or_else(|e| e.into_inner()) = fresh;
         // the guide follows schedule and settings edits
         self.epg_due = None;
         self.sync_graphics_config();
-        let from = self.expected_end();
-        {
+        // a slate on air only stands in for a missing schedule: plan from
+        // now, and cut it when the new plan has something to air already
+        let placeholder = self.on_air.as_ref().is_some_and(|o| o.item.is_placeholder()) && self.opening.is_empty();
+        let from = if placeholder { now() } else { self.expected_end() };
+        let cut_slate = {
             let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner());
             if !self.sched.manual {
                 self.sched.replan_hard(&data, from);
             }
+            placeholder
+                && !self.sched.manual
+                && self.running
+                && self.sched.rundown.items.first().is_some_and(|i| !i.is_placeholder() && i.start <= add_ms(now(), 2_000))
+        };
+        if cut_slate {
+            self.interrupt_current("the schedule has content now");
+            self.start_next().await;
         }
         self.update_graphics_state();
         // graphics edits apply on the fly (the overlay stays attached);
@@ -283,8 +365,33 @@ impl Runtime {
             // recording settings: the recorder restarts, the broadcast goes on
             let data = self.shared.data.read().unwrap_or_else(|e| e.into_inner()).clone();
             self.output.apply_record(&self.shared.app.ffmpeg, &data).await;
+            if reframe && self.reframe_on_air().await {
+                return Ok("reloaded (picture of the airing item updated)".into());
+            }
         }
         Ok("reloaded".into())
+    }
+
+    /// Restart the airing item at its current position, so new scale /
+    /// aspect / crop settings show at once; the item keeps airing (no
+    /// as-run record, no new start).
+    async fn reframe_on_air(&mut self) -> bool {
+        let Some(cur) = self.on_air.as_ref() else { return false };
+        // streams and pictures have no position to seek to: they just reopen
+        let pos = cur.offset_ms + lvx_core::diff_ms(now(), cur.started);
+        if pos >= cur.item.duration_ms - 1500 {
+            return false; // about to end: the next item picks the change up
+        }
+        // never offset 0: that counts as a new start of the item
+        let target = pos.max(1);
+        let Some(cur) = self.on_air.take() else { return false };
+        if let Some(p) = &cur.play {
+            p.stop();
+        }
+        if !self.start_item(cur.item, target).await {
+            self.start_next().await;
+        }
+        true
     }
 
     /// Start broadcasting.
@@ -339,6 +446,7 @@ impl Runtime {
                 None => {
                     self.sched.block_key = None;
                     self.sched.block_items_done = 0;
+                    self.sched.block_opened = false;
                     self.sched.replan_hard(&data, from);
                 }
             }
@@ -346,7 +454,7 @@ impl Runtime {
         if let Some((item, offset)) = resume {
             tracing::info!(channel = %self.shared.id, media = %item.media, offset, "resuming after restart");
             if self.opening.is_empty() {
-                self.resume = Some((item, offset));
+                self.resume = Some(super::Resume { item, offset_ms: offset, aired: None });
             } else {
                 self.opening.push_back((item, offset));
             }
@@ -376,7 +484,7 @@ impl Runtime {
         }
         self.save_state_with(false);
         self.interrupt_current("broadcast closing");
-        self.resume = None;
+        self.drop_resume("broadcast closing");
         self.closing = Some(items.into());
         self.start_next().await;
     }
@@ -396,7 +504,7 @@ impl Runtime {
         self.running = false;
         self.closing = None;
         self.opening.clear();
-        self.resume = None;
+        self.drop_resume("broadcast stopped");
         self.lock = None;
         self.emit(Level::Info, EventKind::Stopped);
     }

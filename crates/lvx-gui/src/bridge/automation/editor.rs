@@ -389,6 +389,9 @@ impl Draft {
                 if self.name.trim().is_empty() {
                     return Err("Назовите кнопку".into());
                 }
+                if actions.is_empty() {
+                    return Err("Добавьте кнопке хотя бы одно действие".into());
+                }
                 let m = Macro {
                     id: if self.id.is_empty() { taken(auto, "button") } else { self.id.clone() },
                     name: self.name.trim().to_string(),

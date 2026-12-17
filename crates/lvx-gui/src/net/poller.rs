@@ -168,6 +168,14 @@ impl Poller {
         self.target.lock().unwrap_or_else(|e| e.into_inner()).revision
     }
 
+    /// Fetch preview frames only while a screen shows them: each new frame
+    /// redraws the whole window, on any screen.
+    pub fn set_preview(&self, on: bool) {
+        if let Ok(mut target) = self.target.lock() {
+            target.preview = on;
+        }
+    }
+
     pub fn set_fps(&self, fps: f64) {
         if let Ok(mut target) = self.target.lock() {
             target.fps = fps;

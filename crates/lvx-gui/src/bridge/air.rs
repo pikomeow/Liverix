@@ -23,6 +23,20 @@ pub fn connect(ui: &AppWindow) {
     a.on_inspect_queue(|uid| with(move |c| inspect_queue(c, uid.as_str())));
     a.on_queue_action(|uid, action| with(move |c| queue_action(c, uid.as_str(), action.as_str())));
     a.on_transport(|action| with(move |c| transport(c, action.as_str())));
+    a.on_maint_open(|mode| with(move |c| maint_open(c, mode)));
+    a.on_maint_pick(|| {
+        with(|c| {
+            let resume = c.window().is_some_and(|ui| ui.global::<Air>().get_maint_dialog() == 2);
+            let title = if resume {
+                "С чего возобновить эфир"
+            } else {
+                "Что показывать во время профилактики"
+            };
+            super::picker::open(c, super::picker::Target::Maintenance, title);
+        })
+    });
+    a.on_maint_clear(|| with(|c| maint_picked(c, String::new())));
+    a.on_maint_confirm(|| with(maint_confirm));
     a.on_search_media(|_| with(media_results));
     a.on_play_now(|id| {
         with(move |c| {
@@ -114,6 +128,40 @@ pub fn transport(c: &mut Ctx, action: &str) {
         ),
         _ => {}
     }
+}
+
+/// Open the maintenance dialog: 1 to interrupt the broadcast, 2 to resume it.
+/// Nothing is chosen at first: the standby slate / straight to the schedule.
+fn maint_open(c: &mut Ctx, mode: i32) {
+    maint_picked(c, String::new());
+    if let Some(ui) = c.window() {
+        ui.global::<Air>().set_maint_dialog(mode);
+    }
+}
+
+/// The media chosen in the maintenance dialog ("" = none).
+pub(super) fn maint_picked(c: &mut Ctx, id: String) {
+    let Some(ui) = c.window() else { return };
+    let a = ui.global::<Air>();
+    let (title, kind, dur) = if id.is_empty() { Default::default() } else { super::picker::describe(c, &id) };
+    a.set_maint_media(id.into());
+    a.set_maint_title(title.into());
+    a.set_maint_kind(kind.into());
+    a.set_maint_duration(dur.into());
+}
+
+fn maint_confirm(c: &mut Ctx) {
+    let Some(ui) = c.window() else { return };
+    let a = ui.global::<Air>();
+    let media = a.get_maint_media().to_string();
+    let media = (!media.is_empty()).then_some(media);
+    let body = if a.get_maint_dialog() == 2 {
+        json!({ "cmd": "resume", "media": media })
+    } else {
+        json!({ "cmd": "maintenance", "media": media })
+    };
+    a.set_maint_dialog(0);
+    c.command(body);
 }
 
 /// Live part: now / next (every status update).
@@ -284,6 +332,8 @@ fn queue_action(c: &mut Ctx, uid: &str, action: &str) {
             );
         }
         "queue-again" => c.command(json!({ "cmd": "queue", "media": it.media })),
+        // an upcoming item: off the air, the rest of the queue moves up
+        "skip-item" => c.command(json!({ "cmd": "skip_item", "uid": it.uid })),
         "skip" => c.ask(
             "Пропустить текущий элемент?",
             &format!("«{}» будет остановлен, в эфир пойдёт следующий.", it.title),

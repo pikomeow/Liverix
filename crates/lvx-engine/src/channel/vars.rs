@@ -52,6 +52,53 @@ pub fn build(
     v
 }
 
+/// For each enabled rule that limits what it airs over (categories, kinds,
+/// playlists, blocks), the `{next_*}` variables of the next item that meets
+/// those limits, as `<rule>/next_title` and so on: a "next up" plate shown
+/// only over, say, films names the next film, not the jingle between. The
+/// compositor reads them for elements that rule shows.
+pub fn rule_next(
+    data: &ChannelData,
+    rules: &[lvx_core::graphics::GraphicRule],
+    on_air: Option<&RundownItem>,
+    upcoming: &[&RundownItem],
+    v: &mut HashMap<String, String>,
+) {
+    for r in rules.iter().filter(|r| r.enabled) {
+        let c = &r.conditions;
+        if c.categories.is_empty() && c.kinds.is_empty() && c.playlists.is_empty() && c.blocks.is_empty() {
+            continue;
+        }
+        // no clock (`at: None`): the window and weekdays decide when the
+        // plate shows, not which item it names; the rest of the item on air
+        // (its next part after a break) is not "next"
+        let found = upcoming.iter().find(|it| {
+            on_air.is_none_or(|o| o.media != it.media)
+                && c.matches(&lvx_core::rules::MatchCtx {
+                    at: None,
+                    category: it.category.as_deref(),
+                    playlist: it.playlist.as_deref(),
+                    block: it.block.as_deref(),
+                    media: Some(it.media.as_str()),
+                    kind: Some(it.kind),
+                })
+        });
+        let mut own = HashMap::new();
+        if let Some(n) = found {
+            own.insert("next_title".to_string(), n.title.clone());
+            own.insert("next_start".to_string(), n.start.format("%H:%M").to_string());
+            item_vars(&mut own, data, "next", n);
+        } else {
+            // nothing of the kind ahead: say nothing rather than name another item
+            own.insert("next_title".into(), String::new());
+            own.insert("next_start".into(), String::new());
+        }
+        for (k, val) in own {
+            v.insert(format!("{}/{k}", r.id), val);
+        }
+    }
+}
+
 /// `{prefix_category}`, `{prefix_block}`, `{prefix_end}`, `{prefix_duration}`,
 /// `{prefix_date}` and every meta field of the item and its block as
 /// `{prefix_<field>}` (say `{next_program_presenter}`), so a plate can
@@ -100,4 +147,43 @@ fn kind_text(k: lvx_core::media::MediaKind) -> &'static str {
 
 fn find_block_meta<'a>(data: &'a ChannelData, block: &str) -> Option<&'a HashMap<String, String>> {
     data.schedules.schedules.iter().flat_map(|s| s.templates.iter()).flat_map(|t| t.blocks.iter()).find(|b| b.id == block).map(|b| &b.meta)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lvx_core::graphics::GraphicRule;
+    use lvx_core::media::MediaKind;
+
+    fn it(media: &str, title: &str, cat: &str, kind: MediaKind) -> RundownItem {
+        let mut i: RundownItem = serde_json::from_value(serde_json::json!({
+            "uid": media, "media": media, "title": title, "kind": "program", "origin": "main",
+            "start": "2026-10-21T12:00:00", "duration_ms": 60000
+        }))
+        .expect("item");
+        i.category = Some(cat.into());
+        i.kind = kind;
+        i
+    }
+
+    #[test]
+    fn a_category_rule_names_the_next_item_of_its_category() {
+        let data = ChannelData::new(".".into(), lvx_core::config::ChannelConfig::new("t"));
+        let rule: GraphicRule = serde_json::from_value(serde_json::json!({
+            "id": "films", "element": "next", "conditions": { "categories": ["Фильмы"] }
+        }))
+        .expect("rule");
+        let open: GraphicRule = serde_json::from_value(serde_json::json!({ "id": "any", "element": "next" })).expect("rule");
+        let on_air = it("a", "Фильм 1", "Фильмы", MediaKind::Program);
+        let rest = it("a", "Фильм 1", "Фильмы", MediaKind::Program);
+        let jingle = it("j", "Заставка", "Оформление", MediaKind::Jingle);
+        let news = it("n", "Новости", "Новости", MediaKind::Program);
+        let film = it("b", "Фильм 2", "Фильмы", MediaKind::Program);
+        let upcoming = [&rest, &jingle, &news, &film];
+        let mut v = HashMap::new();
+        rule_next(&data, &[rule, open], Some(&on_air), &upcoming, &mut v);
+        assert_eq!(v.get("films/next_title").map(String::as_str), Some("Фильм 2"));
+        assert_eq!(v.get("films/next_category").map(String::as_str), Some("Фильмы"));
+        assert!(!v.keys().any(|k| k.starts_with("any/")), "a rule without limits keeps the plain next item");
+    }
 }

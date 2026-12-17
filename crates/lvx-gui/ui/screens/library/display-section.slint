@@ -9,6 +9,7 @@ import { Select } from "../../components/select.slint";
 import { Switch } from "../../components/switch.slint";
 import { Slider } from "../../components/slider.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
+import { Icon } from "../../components/icon.slint";
 import { Lib } from "../../state/library-state.slint";
 
 component SectionTitle inherits Label {
@@ -83,6 +84,27 @@ export component DisplaySection inherits VerticalLayout {
             wrap: word-wrap;
             horizontal-alignment: center;
             vertical-alignment: center;
+        }
+        // a click plays the item, like "Просмотр" in its menu
+        if Lib.e-playable: Rectangle {
+            width: 56px;
+            height: 56px;
+            border-radius: 28px;
+            background: #000000a0;
+            opacity: pv-touch.has-hover ? 1 : 0.7;
+            animate opacity { duration: Theme.motion-short; }
+            Icon {
+                source: Icons.play-arrow;
+                size: 36px;
+                tint: #ffffff;
+            }
+        }
+        pv-touch := TouchArea {
+            enabled: Lib.e-playable;
+            mouse-cursor: Lib.e-playable ? pointer : default;
+            clicked => {
+                Lib.edit-preview();
+            }
         }
     }
 

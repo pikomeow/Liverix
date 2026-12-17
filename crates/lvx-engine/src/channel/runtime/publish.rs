@@ -57,6 +57,7 @@ impl Runtime {
             autostart: data.config.autostart,
             state,
             manual: self.sched.manual,
+            maintenance: self.sched.maintenance.is_some(),
             force_schedule: self.sched.force_schedule.clone(),
             now: Some(t),
             on_air,
@@ -93,6 +94,7 @@ impl Runtime {
             running: running && self.closing.is_none(),
             force_schedule: self.sched.force_schedule.clone(),
             manual: self.sched.manual,
+            maintenance: self.sched.maintenance.clone(),
             saved_at: Some(now()),
         };
         let dir = self.shared.data.read().unwrap_or_else(|e| e.into_inner()).state_dir();

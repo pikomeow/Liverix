@@ -50,9 +50,18 @@ component SortHeader inherits Interactive {
 
 component RowMenu inherits Menu {
     in property <MediaRow> item;
-    entries: [
-        { id: "preview", text: "Просмотр", icon: Icons.visibility, has-icon: true, enabled: item.kind != "stream" },
+    // no "Просмотр" for what has nothing to look at (a scene, a stream)
+    entries: item.playable ? [
+        { id: "preview", text: "Просмотр", icon: Icons.visibility, has-icon: true, enabled: true },
         { id: "edit", text: "Изменить свойства", icon: Icons.edit, has-icon: true, enabled: true, divider: true },
+        { id: "video-edit", text: "Монтаж…", icon: Icons.movie, has-icon: true, enabled: item.kind != "image" && item.kind != "stream" },
+        { id: "add-to-open-playlist", text: "В открытый плейлист", icon: Icons.playlist-add, has-icon: true, enabled: true },
+        { id: "queue", text: "В очередь эфира", icon: Icons.queue-music, has-icon: true, enabled: item.problem == "" },
+        { id: "play-now", text: "Показать сейчас…", icon: Icons.play-arrow, has-icon: true, enabled: item.problem == "" },
+        { id: "toggle", text: item.enabled ? "Выключить" : "Включить", icon: Icons.visibility-off, has-icon: true, enabled: true, divider: true },
+        { id: "delete", text: "Удалить из медиатеки…", icon: Icons.delete, has-icon: true, enabled: true, danger: true, divider: true },
+    ] : [
+        { id: "edit", text: "Изменить свойства", icon: Icons.edit, has-icon: true, enabled: true },
         { id: "video-edit", text: "Монтаж…", icon: Icons.movie, has-icon: true, enabled: item.kind != "image" && item.kind != "stream" },
         { id: "add-to-open-playlist", text: "В открытый плейлист", icon: Icons.playlist-add, has-icon: true, enabled: true },
         { id: "queue", text: "В очередь эфира", icon: Icons.queue-music, has-icon: true, enabled: item.problem == "" },
@@ -84,13 +93,17 @@ component MediaRowView inherits ListRow {
         menu.open-at(p.x - menu.x, p.y - menu.y);
     }
 
+    // fixed widths: the checkbox would otherwise stretch and push the
+    // thumbnail and title right of the folder entries' columns
     Checkbox {
+        width: Theme.touch-target;
         checked: root.item.checked;
         toggled => {
             Lib.toggle-check(root.item.row);
         }
     }
     VerticalLayout {
+        width: 68px;
         alignment: center;
         Thumbnail {
             height: root.height - 14px;
@@ -267,6 +280,7 @@ component DirRowView inherits ListRow {
     // the checkbox column stays empty
     Rectangle { width: Theme.touch-target; }
     VerticalLayout {
+        width: 68px;
         alignment: center;
         DirPicture {
             height: root.height - 14px;
@@ -411,6 +425,7 @@ export component MediaTable inherits Rectangle {
     if !Lib.loading && Lib.items.length > 0 && !Lib.grid: VerticalLayout {
         ListHeader {
             Checkbox {
+                width: Theme.touch-target;
                 checked: Lib.checked-count > 0 && Lib.checked-count == Lib.shown-count;
                 indeterminate: Lib.checked-count > 0 && Lib.checked-count < Lib.shown-count;
                 toggled(on) => {

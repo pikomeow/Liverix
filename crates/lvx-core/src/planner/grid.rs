@@ -46,6 +46,7 @@ where
         let mut t = self.out.last().map(|i| i.end()).unwrap_or(from);
         let continuing = after.is_some() || !self.out.is_empty();
         let mut items_done = if req.current_block.is_some() { req.block_items_done } else { 0 };
+        let mut opened = req.current_block.is_some() && req.block_opened;
         let mut window_start = 0;
         let mut prev_block: Option<Inst<'a>> = None;
 
@@ -69,11 +70,13 @@ where
             let next_fixed = insts[i + 1..].iter().find_map(|x| x.fixed);
             let next_is_follow = insts.get(i + 1).is_some_and(|x| x.fixed.is_none());
             let first_idx = self.out.len();
-            t = self.fill_block(&inst, t, next_fixed, next_is_follow, items_done, until);
+            let resumed = opened && req.current_block.as_deref() == Some(inst.key.as_str());
+            t = self.fill_block(&inst, t, next_fixed, next_is_follow, items_done, resumed, until);
             if let (Some(f), Some(first)) = (inst.fixed.filter(|f| *f >= from || i != start_idx), self.out.get_mut(first_idx)) {
                 first.fixed_start = Some(f);
             }
             items_done = 0;
+            opened = false;
             prev_block = Some(inst);
         }
     }
@@ -87,7 +90,7 @@ where
         }
         let inst = Inst { key: "sequential:main".into(), block, fixed: None };
         let start = self.out.last().map(|i| i.end()).unwrap_or(from);
-        let t = self.fill_block(&inst, start, None, false, req.block_items_done, until);
+        let t = self.fill_block(&inst, start, None, false, req.block_items_done, req.block_opened, until);
         if t < until && self.out.is_empty() {
             self.slate(t, diff_ms(until, t), None);
         }

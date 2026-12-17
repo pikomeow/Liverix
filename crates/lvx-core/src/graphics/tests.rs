@@ -150,6 +150,39 @@ fn templates() {
 }
 
 #[test]
+fn one_layer_keeps_the_order_of_the_element_list() {
+    // "logo" sorts before "clock" by name and has the higher priority:
+    // the list order still decides, as on the editor's canvas
+    let cfg = GraphicsConfig {
+        layers: vec![],
+        elements: vec![el("logo", 1), el("clock", 1), el("bug", 0)],
+        rules: vec![rule("r1", "clock", 0), rule("r2", "logo", 5), rule("r3", "bug", 0)],
+        vars: Default::default(),
+        formats: vec![],
+    };
+    let manual = HashMap::new();
+    let it = item(MediaKind::Program, "x");
+    let ctx = GfxContext { now: now(), item: Some(&it), elapsed_ms: 0, remaining_ms: 60_000, profile: None, manual: &manual, vars: None };
+    let order: Vec<String> = evaluate(&cfg, &ctx).into_iter().map(|a| a.element).collect();
+    assert_eq!(order, ["bug", "logo", "clock"]);
+}
+
+#[test]
+fn variables_in_a_variable_are_expanded() {
+    let mut v = HashMap::new();
+    v.insert("title".to_string(), "News".to_string());
+    v.insert("anons".to_string(), "Скоро: концерт".to_string());
+    v.insert("ticker".to_string(), "Срочно: {anons} · сейчас {title}".to_string());
+    assert_eq!(render_template("{ticker}", &v), "Срочно: Скоро: концерт · сейчас News");
+    // braces in a value that are no variable stay as they are
+    v.insert("name".to_string(), "Шоу {Live}".to_string());
+    assert_eq!(render_template("{name}", &v), "Шоу {Live}");
+    // a loop of variables ends
+    v.insert("a".to_string(), "<{a}>".to_string());
+    assert_eq!(render_template("{a}", &v), "<<<<{a}>>>>");
+}
+
+#[test]
 fn last_window_for_next_up_plate() {
     let mut r = rule("next", "n", 0);
     r.timing.last = Some(Dur::secs(30));
@@ -358,4 +391,42 @@ fn plate_layers_stack_above_the_plates() {
     }
     assert_eq!(cfg.new_plate_layer("Ещё", false), 21, "a free id in the range");
     assert_eq!(cfg.new_plate_layer("И ещё", false), 19, "then below the plates");
+}
+
+#[test]
+fn scoped_template_reads_the_rule_values() {
+    let mut vars = HashMap::new();
+    vars.insert("next_title".to_string(), "Заставка".to_string());
+    vars.insert("films/next_title".to_string(), "Фильм".to_string());
+    vars.insert("title".to_string(), "Сейчас".to_string());
+    let t = scope_template("{title} → {next_title} {gone}", &vars, "films");
+    assert_eq!(t, "{title} → {films/next_title} {gone}");
+    assert_eq!(render_template(&t, &vars), "Сейчас → Фильм ");
+    assert_eq!(render_template(&scope_template("{next_title}", &vars, "other"), &vars), "Заставка");
+}
+
+#[test]
+fn entrance_and_exit_files_play_around_the_main_one() {
+    use super::{PlateVideo, VideoMode};
+    let mut v = PlateVideo::new("loop.webm");
+    v.intro = "in.webm".into();
+    v.outro = "out.webm".into();
+    // in 1 s, main 2 s, out 0.5 s: the main file round and round
+    let j = v.joined(1000, 2000);
+    let total = 3500;
+    assert_eq!(j.frame_at(500, None, total), 500);
+    assert_eq!(j.frame_at(1500, None, total), 1500);
+    assert_eq!(j.frame_at(3500, None, total), 1500);
+    assert_eq!(j.frame_at(10_000, Some(200), total), 3200);
+    assert_eq!(j.outro_ms(total), 500);
+    // held: the main file once, then its last frame
+    v.mode = VideoMode::Once;
+    let h = v.joined(1000, 2000);
+    assert_eq!(h.frame_at(9000, None, total), 2999);
+    // no entrance: the loop from the start
+    v.intro.clear();
+    v.mode = VideoMode::Loop;
+    let n = v.joined(0, 2000);
+    assert_eq!(n.frame_at(2500, None, 2500), 500);
+    assert_eq!(n.outro_ms(2500), 500);
 }

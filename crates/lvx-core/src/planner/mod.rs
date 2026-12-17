@@ -145,6 +145,9 @@ pub struct PlanRequest {
     pub current_block: Option<String>,
     /// Main items already aired in the current block.
     pub block_items_done: usize,
+    /// Something of the current block already aired (its intro or a
+    /// `block_start` rule): the block is not opened again.
+    pub block_opened: bool,
     /// Already decided items placed first (retimed from `from`). Used when
     /// the engine keeps the rest of the current block and replans after it.
     pub prefix: Vec<RundownItem>,
@@ -154,7 +157,7 @@ pub struct PlanRequest {
 
 impl PlanRequest {
     pub fn new(from: WallTime, until: WallTime) -> Self {
-        PlanRequest { from, until, current_block: None, block_items_done: 0, prefix: vec![], after_block: None }
+        PlanRequest { from, until, current_block: None, block_items_done: 0, block_opened: false, prefix: vec![], after_block: None }
     }
 }
 

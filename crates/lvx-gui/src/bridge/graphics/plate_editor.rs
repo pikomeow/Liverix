@@ -31,6 +31,7 @@ pub fn connect(ui: &AppWindow) {
     g.on_plate_style_apply(|i| with(move |c| apply_style(c, i.max(0) as usize)));
     g.on_plate_style_remove(|i| with(move |c| remove_style(c, i.max(0) as usize)));
     g.on_pick_plate_video(|| with(pick_video));
+    g.on_pick_plate_part(|i| with(move |c| pick_part(c, i == 1)));
     g.on_plate_video_area(|| with(|c| about(c, Defaults::Area)));
     g.on_pe_seek(|_| with(preview));
     g.on_pe_play(|| with(play));
@@ -44,6 +45,8 @@ pub fn connect(ui: &AppWindow) {
 pub struct EditorState {
     /// Video whose details are shown (or being read).
     about: Option<String>,
+    /// Entrance and exit files whose lengths are shown (or being read).
+    parts_about: Option<(String, String)>,
     /// Playing the show since then.
     play: Option<(Instant, slint::Timer)>,
     /// A preview is being drawn; `again`: the plate changed meanwhile.
@@ -85,6 +88,63 @@ fn pick_video(c: &mut Ctx) {
             g.set_pv_on(true);
         }
         about(c, Defaults::All);
+    });
+}
+
+/// A file of its own for the entrance (`outro` false) or the exit.
+fn pick_part(c: &mut Ctx, outro: bool) {
+    let title = if outro { "Видео выхода плашки" } else { "Видео входа плашки" };
+    let Some(path) = rfd::FileDialog::new().set_title(title).add_filter("Видео с прозрачностью", &["webm", "mov", "mkv"]).pick_file()
+    else {
+        return;
+    };
+    super::use_file(c, path, crate::net::upload::Kind::Asset, move |c, path| {
+        if let Some(ui) = c.window() {
+            let g = ui.global::<Gfx>();
+            if outro {
+                g.set_pv_outro(s(path));
+            } else {
+                g.set_pv_intro(s(path));
+            }
+        }
+        super::props_changed(c);
+    });
+}
+
+/// Read the lengths of the entrance and exit files on the server.
+fn about_parts(c: &mut Ctx) {
+    let Some(ui) = c.window() else { return };
+    let g = ui.global::<Gfx>();
+    let files = (g.get_pv_intro().trim().to_string(), g.get_pv_outro().trim().to_string());
+    let ch = c.model.ch();
+    c.gfx.pe.parts_about = Some(files.clone());
+    if ch.is_empty() {
+        return;
+    }
+    let (intro, outro) = files.clone();
+    c.worker.spawn(move |api| {
+        let len = |path: &str| -> Result<u32, String> {
+            if path.is_empty() {
+                return Ok(0);
+            }
+            let url = format!("/channels/{ch}/graphics/video?path={}", super::fonts::encode(path));
+            api.get::<VideoAbout>(&url).map(|v| v.duration_ms).map_err(|e| format!("{path}: {e}"))
+        };
+        let r = (len(&intro), len(&outro));
+        Ok(Msg::Apply(Box::new(move |c: &mut Ctx| {
+            let Some(ui) = c.window() else { return };
+            let g = ui.global::<Gfx>();
+            if (g.get_pv_intro().trim(), g.get_pv_outro().trim()) != (files.0.as_str(), files.1.as_str()) {
+                return;
+            }
+            let (i, o) = r;
+            g.set_pv_intro_ms(*i.as_ref().unwrap_or(&0) as i32);
+            g.set_pv_outro_ms(*o.as_ref().unwrap_or(&0) as i32);
+            if let Some(e) = i.err().or(o.err()) {
+                g.set_pv_error(s(format!("Не читается: {e}")));
+            }
+            preview(c);
+        })))
     });
 }
 
@@ -184,7 +244,8 @@ fn play(c: &mut Ctx) {
             let g = ui.global::<Gfx>();
             let Some((start, _)) = &c.gfx.pe.play else { return };
             let t = start.elapsed().as_millis() as f32;
-            let end = g.get_pv_duration() as f32;
+            let parts = !g.get_pv_intro().trim().is_empty() || !g.get_pv_outro().trim().is_empty();
+            let end = (g.get_pv_duration() + if parts { g.get_pv_intro_ms() + g.get_pv_outro_ms() } else { 0 }) as f32;
             if !g.get_pe_open() || t >= end {
                 c.gfx.pe.play = None;
                 g.set_pe_playing(false);
@@ -352,6 +413,7 @@ pub fn open(c: &mut Ctx) {
     }
     c.gfx.pe.play = None;
     c.gfx.pe.about = None;
+    c.gfx.pe.parts_about = None;
     // a video plate opens on the frame it holds
     let hold = selected_plate(c).and_then(|(i, _)| match &c.gfx.draft.as_ref()?.elements.get(i)?.kind {
         ElementKind::Plate { video: Some(v), .. } => Some(v.mark_a_ms),
@@ -400,6 +462,10 @@ pub fn preview(c: &mut Ctx) {
     if g.get_pv_on() && !path.is_empty() && c.gfx.pe.about.as_deref() != Some(path.as_str()) {
         about(c, Defaults::None);
     }
+    let files = (g.get_pv_intro().trim().to_string(), g.get_pv_outro().trim().to_string());
+    if g.get_pv_on() && c.gfx.pe.parts_about.as_ref() != Some(&files) {
+        about_parts(c);
+    }
     if c.gfx.pe.busy {
         c.gfx.pe.again = true;
         return;
@@ -408,7 +474,7 @@ pub fn preview(c: &mut Ctx) {
     g.set_pe_busy(true);
     let Some(el) = cfg.elements.get(sel) else { return };
     let phase = match &el.kind {
-        ElementKind::Plate { video: Some(v), .. } => Some(phase(v, &el.animation, g.get_pe_time().max(0.0) as u32)),
+        ElementKind::Plate { video: Some(v), .. } => Some(phase(&shown(&g, v), &el.animation, g.get_pe_time().max(0.0) as u32)),
         _ => None,
     };
     let video = phase.is_some();
@@ -429,6 +495,8 @@ pub fn preview(c: &mut Ctx) {
         let (b, header) = r.ok().unzip();
         let header = header.flatten();
         let warnings = warnings(header.as_deref(), &labels);
+        // where the plate is on the frame picture: the handles to move it
+        let frame_box = header.as_deref().and_then(parse_box).filter(|_| frame);
         let cropped = b.and_then(|b| match header.as_deref().and_then(parse_box) {
             _ if frame => whole(&b),
             Some(bx) if video => crop_to_box(&b, bx),
@@ -443,6 +511,8 @@ pub fn preview(c: &mut Ctx) {
             let g = ui.global::<Gfx>();
             g.set_pe_busy(c.gfx.pe.busy);
             g.set_pe_warnings(vec_model(warnings.into_iter().map(SharedString::from).collect()));
+            let [bx, by, bw, bh] = frame_box.unwrap_or_default().map(|v| v as f32);
+            g.set_pe_box(slint::ModelRc::new(slint::VecModel::from(vec![bx, by, bw, bh])));
             match cropped {
                 Some((w, h, rgba)) => {
                     g.set_pe_preview(Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, w, h)));
@@ -457,6 +527,16 @@ pub fn preview(c: &mut Ctx) {
 /// The moment `t` ms into a video plate's show as the render API takes
 /// it: time since shown, time since it began to leave (past mark B of a
 /// mode with an outro).
+/// The video as it plays on air: with an entrance / exit of their own,
+/// one time line through the files (lengths as read).
+fn shown(g: &Gfx, v: &PlateVideo) -> PlateVideo {
+    if !v.has_parts() || g.get_pv_duration() <= 0 {
+        return v.clone();
+    }
+    let intro = if v.intro.trim().is_empty() { 0 } else { g.get_pv_intro_ms().max(0) as u32 };
+    v.joined(intro, g.get_pv_duration() as u32)
+}
+
 fn phase(v: &PlateVideo, anim: &lvx_core::graphics::Animation, t: u32) -> (Option<i64>, Option<i64>) {
     let d_in = if anim.anim_in == AnimKind::None { 0 } else { anim.duration.ms().max(0) };
     if v.mode.has_outro() && t > v.mark_b_ms { (None, Some((t - v.mark_b_ms) as i64)) } else { (Some(d_in + t as i64), None) }

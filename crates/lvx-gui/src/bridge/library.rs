@@ -225,6 +225,7 @@ fn media_row(c: &Ctx, row: usize, m: &MediaItem) -> MediaRow {
         shared: m.shared,
         rights_off: super::shared::off_air(m).into(),
         checked: c.lib.checked.contains(&m.id),
+        playable: super::preview::playable(m),
         has_thumb: thumb.is_some(),
         thumb: thumb.unwrap_or_default(),
         ..Default::default()
@@ -403,6 +404,7 @@ pub(super) fn open_edit(c: &mut Ctx, row: i32) {
     g.set_e_volume(format!("{}", m.volume_db).into());
     g.set_e_weight(format!("{}", m.weight).into());
     g.set_e_enabled(m.enabled);
+    g.set_e_playable(super::preview::playable(&m));
     g.set_e_folder(folders::option_index(c, &m.folder));
     g.set_e_volume_error(SharedString::new());
     g.set_e_weight_error(SharedString::new());
