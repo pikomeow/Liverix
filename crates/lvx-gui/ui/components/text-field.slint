@@ -23,6 +23,12 @@ export component TextField inherits VerticalLayout {
     in property <bool> mono: false;
     in property <InputType> input-type: InputType.text;
     in property <color> container-color: Theme.color.surface;
+    // reads as plain text until hovered or focused (rows of a list)
+    in property <bool> quiet: false;
+    // a short box (32px) for list rows
+    in property <bool> compact: false;
+    // medium weight: the main text of a row
+    in property <bool> strong: false;
     out property <bool> has-focus: input.has-focus;
     callback edited(string);
     callback accepted(string);
@@ -38,13 +44,14 @@ export component TextField inherits VerticalLayout {
     min-width: 96px;
 
     box := Rectangle {
-        height: Theme.control-height + Theme.dense(0px, 8px);
+        height: root.compact ? 32px : Theme.control-height + Theme.dense(0px, 8px);
         border-radius: Theme.radius-xs;
         border-width: (root.has-focus || root.invalid) && root.enabled ? 2px : 1px;
         border-color: !root.enabled ? Theme.color.on-surface.with-alpha(Theme.disabled-container)
             : root.invalid ? Theme.color.error
             : root.has-focus ? Theme.color.primary
             : touch.has-hover ? Theme.color.on-surface
+            : root.quiet ? transparent
             : Theme.color.outline;
         // a faint tint while focused; every state change eases in
         background: root.has-focus && root.enabled ? root.accent.with-alpha(Theme.dark ? 0.06 : 0.04) : transparent;
@@ -97,6 +104,7 @@ export component TextField inherits VerticalLayout {
                     vertical-alignment: center;
                     font-size: Theme.body-large.size;
                     font-family: root.mono ? Theme.mono-font : Theme.font;
+                    font-weight: root.strong ? 500 : 400;
                     color: root.enabled ? Theme.color.on-surface : Theme.color.on-surface.with-alpha(Theme.disabled-content);
                     selection-background-color: Theme.color.primary-container;
                     selection-foreground-color: Theme.color.on-primary-container;
