@@ -142,16 +142,7 @@ pub fn connect(ui: &AppWindow) {
     g.on_view_changed(|| {});
     g.on_mode_changed(|| with(replan));
     g.on_save(|| with(save));
-    g.on_revert(|| {
-        with(|c| {
-            let saved = c.grid.saved.clone();
-            mutate(c, None, move |set| {
-                if let Some(s) = saved {
-                    *set = s;
-                }
-            });
-        })
-    });
+    g.on_revert(|| with(revert));
     g.on_undo(|| with(undo));
     g.on_redo(|| with(redo));
     g.on_menu_action(|a| with(move |c| menu_action(c, a.as_str())));
@@ -847,6 +838,18 @@ fn toggle_day(c: &mut Ctx, i: usize) {
             *sch.week.slot_mut(wd) = if assigned { None } else { Some(id) };
         }
     });
+    refresh(c);
+}
+
+/// Back to the saved schedules (with undo). The block list, the details
+/// pane and the selection are rebuilt too: rows left from the discarded
+/// draft would send later edits to blocks that no longer exist.
+fn revert(c: &mut Ctx) {
+    let Some(saved) = c.grid.saved.clone() else { return };
+    mutate(c, None, move |set| *set = saved);
+    c.grid.last_edit = None;
+    let blocks = c.grid.draft.as_ref().and_then(|d| template(d, c.grid.sched, c.grid.tpl)).map_or(0, |t| t.blocks.len());
+    c.grid.block = c.grid.block.filter(|&i| i < blocks);
     refresh(c);
 }
 
