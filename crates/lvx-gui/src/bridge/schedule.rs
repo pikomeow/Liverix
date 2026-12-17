@@ -1075,9 +1075,12 @@ fn timeline_changed(c: &mut Ctx) {
     let p = &c.grid.plan;
     let gaps = p.items.iter().filter(|i| i.is_slate()).count();
     g.set_gaps(gaps as i32);
-    g.set_conflicts(p.warnings.len() as i32);
+    // what already aired is in the as-run log: a forecast of the past
+    // (ads already used up by their daily caps…) warns about nothing real
+    let upcoming: Vec<_> = p.warnings.iter().filter(|w| w.at.is_none_or(|t| t >= now)).collect();
+    g.set_conflicts(upcoming.len() as i32);
     g.set_warnings(vec_model(
-        p.warnings
+        upcoming
             .iter()
             .map(|w| {
                 SharedString::from(format!(

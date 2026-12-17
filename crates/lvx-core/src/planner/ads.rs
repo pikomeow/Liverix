@@ -38,7 +38,8 @@ where
         let cands = self.eligible_spots(brk, t);
         let (spots, used) = select_spots(brk, cands, target, bookends);
         if spots.is_empty() {
-            self.warn(WarningKind::EmptySource, Some(t), format!("ad break '{}' has no eligible spots", brk.id));
+            let name = if brk.name.trim().is_empty() { &brk.id } else { &brk.name };
+            self.warn(WarningKind::EmptySource, Some(t), format!("ad break '{name}' has no eligible spots"));
             return vec![];
         }
 
