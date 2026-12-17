@@ -83,6 +83,9 @@ where
             self.open_block(inst, &mut t);
         }
         if items_done > 0 {
+            // a timed insertion the item on air was cut for comes first:
+            // rules owed after that item must not push it past its time
+            self.owed_timed_rules(inst, &mut t);
             self.owed_after_rules(inst, &src, &mut t, items_done, block_start);
         }
         let mut pr = Progress { src, count: items_done, last_main: None, block_start, alt_tries: 8 };
@@ -347,6 +350,36 @@ where
             |r| matches!(&r.trigger, Trigger::BeforeCategory { category } if cat.is_some_and(|c| c.eq_ignore_ascii_case(category))),
             &ctx,
         )
+    }
+
+    /// A replan continuing the block at `t`, the end of the item on air:
+    /// a timed rule that cuts content (`truncate`) due right then was
+    /// decided inside that item by the previous plan, which is gone —
+    /// place it again, at `t`, before anything else.
+    fn owed_timed_rules(&mut self, inst: &Inst<'a>, t: &mut WallTime) {
+        if !inst.block.rules {
+            return;
+        }
+        let (from, to) = (add_ms(*t, -5_000), add_ms(*t, 1_000));
+        let ctx = self.block_ctx(inst.block, *t);
+        let last_fired = &self.st.rule_last_fired;
+        let due = self.firing_rules(
+            |r| {
+                r.time_conflict == crate::rules::TimeConflict::Truncate
+                    && r.trigger.occurrence(from, to).is_some_and(|at| last_fired.get(&r.id).is_none_or(|f| *f < at))
+            },
+            &ctx,
+        );
+        let mark = self.out.len();
+        for r in due {
+            self.apply_rule(r, t, Some(inst));
+        }
+        for (index, item) in self.out[mark..].iter_mut().enumerate() {
+            if index == 0 {
+                item.fixed_start = Some(item.start);
+            }
+            item.optional = false;
+        }
     }
 
     /// A replan continuing the block of the item on air: the rules that

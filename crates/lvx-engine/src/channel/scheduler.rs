@@ -419,6 +419,59 @@ mod tests {
         assert_eq!(aired[1], "news", "aired: {aired:?}");
     }
 
+    /// An ad at a fixed time that cuts the item on air still airs when the
+    /// channel replans during that item and an ident "every N items" is
+    /// owed after it (issue #48).
+    #[test]
+    fn timed_ad_survives_a_replan_with_an_owed_ident() {
+        use lvx_core::rules::{Conditions, InsertAction, InsertionRule, SelectMode, TimeConflict, Trigger};
+        let mut d = data();
+        d.library.upsert(MediaItem::new("ad", "ad.mp4", MediaKind::Ad, Dur::secs(20)));
+        d.library.upsert(MediaItem::new("ident", "ident.mp4", MediaKind::Jingle, Dur::secs(10)));
+        let rule = |id: &str, trigger, action, optional| InsertionRule {
+            time_conflict: Default::default(),
+            id: id.into(),
+            name: id.into(),
+            enabled: true,
+            trigger,
+            action,
+            conditions: Conditions::default(),
+            select: SelectMode::Sequential,
+            probability: 1.0,
+            no_repeat: false,
+            priority: 0,
+            group: None,
+            optional,
+            skip_on_manual: true,
+        };
+        let mut ad = rule(
+            "ads",
+            Trigger::AtTimes { times: vec![chrono::NaiveTime::from_hms_opt(6, 10, 0).unwrap()] },
+            InsertAction::Media { items: vec!["ad".into()] },
+            false,
+        );
+        ad.time_conflict = TimeConflict::Truncate;
+        d.rules.rules.push(ad);
+        d.rules.rules.push(rule(
+            "ident",
+            Trigger::EveryNItems { n: 1 },
+            InsertAction::Jingle { category: None, items: vec!["ident".into()] },
+            true,
+        ));
+        let mut s = Scheduler::new(PlanState::default(), MemHistory::new());
+        s.replan_hard(&d, at(6, 0));
+        let a = s.take_next(&d, at(6, 0)).unwrap();
+        assert_eq!((a.media.as_str(), a.duration_ms), ("a", 600_000));
+        s.on_start(&a);
+        s.replan_soft(&d, &a, at(6, 10));
+        assert_eq!(s.rundown.items[0].media, "ad");
+        // something replans the channel while "a" airs
+        s.replan_hard(&d, at(6, 10));
+        let next: Vec<&str> = s.rundown.items.iter().take(2).map(|i| i.media.as_str()).collect();
+        assert_eq!(next, ["ad", "ident"]);
+        assert_eq!(s.rundown.items[0].start, at(6, 10));
+    }
+
     /// A one-block day of playlist "day" and a scene rule after its passes.
     fn scene_day() -> ChannelData {
         use lvx_core::rules::{Conditions, InsertAction, InsertionRule, SelectMode, Trigger};
