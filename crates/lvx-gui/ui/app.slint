@@ -131,12 +131,17 @@ export component AppWindow inherits Window {
         self.roomy = self.width >= 1440px;
         self.tight = self.width < 900px;
         App.narrow = self.narrow;
+        App.roomy = self.roomy;
         MenuBounds.width = self.width;
         WindowChrome.resized();
     }
     changed height => {
         MenuBounds.height = self.height;
         WindowChrome.resized();
+    }
+    property <int> refocus: App.refocus;
+    changed refocus => {
+        keys.focus();
     }
 
     title: "Liverix — управление эфиром";
@@ -369,6 +374,7 @@ export component AppWindow inherits Window {
         self.narrow = self.width < 1200px;
         self.roomy = self.width >= 1440px;
         App.narrow = self.narrow;
+        App.roomy = self.roomy;
         MenuBounds.width = self.width;
         MenuBounds.height = self.height;
         Theme.density = self.density;

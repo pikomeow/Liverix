@@ -25,10 +25,13 @@ export component PlaylistsScreen inherits Page {
         padding: Theme.sp4;
         padding-right: 0;
         spacing: Theme.sp1;
-        PlaylistListPanel {
+        // with the sheet open on a smaller window the list steps aside, so
+        // the editor keeps its whole toolbar (Сохранить) instead of going
+        // under the sheet
+        if !sheet.open || App.roomy: PlaylistListPanel {
             width: Pl.list-width;
         }
-        Splitter {
+        if !sheet.open || App.roomy: Splitter {
             size <=> Pl.list-width;
             minimum: 200px;
             maximum: 480px;
